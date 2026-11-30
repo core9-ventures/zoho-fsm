@@ -8,7 +8,13 @@ import { useSession } from "../session";
 /** Email + password sign-in against the FieldServe server. */
 export function Login() {
   const { signIn } = useSession();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => {
+    try {
+      return localStorage.getItem("fs.lastEmail") ?? "";
+    } catch {
+      return "";
+    }
+  });
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,6 +37,11 @@ export function Login() {
     setBusy(true);
     try {
       await signIn(email, password);
+      try {
+        localStorage.setItem("fs.lastEmail", email.trim());
+      } catch {
+        /* ignore */
+      }
     } catch (err) {
       if (err instanceof ApiError) {
         const fields: Record<string, string> = {};
@@ -55,7 +66,7 @@ export function Login() {
         <p className="text-muted-foreground mt-1 text-sm">Sign in to continue.</p>
       </div>
 
-      <form onSubmit={submit} noValidate className="bg-card space-y-4 rounded-xl border p-4">
+      <form onSubmit={submit} noValidate method="post" autoComplete="on" className="bg-card space-y-4 rounded-xl border p-4">
         {error && (
           <p role="alert" className="border-destructive/50 text-destructive rounded-md border px-3 py-2 text-sm">
             {error}
@@ -68,6 +79,7 @@ export function Login() {
           </label>
           <input
             id="email"
+            name="username"
             type="email"
             inputMode="email"
             autoComplete="username"
@@ -87,6 +99,7 @@ export function Login() {
           <div className="relative">
             <input
               id="password"
+              name="password"
               type={show ? "text" : "password"}
               autoComplete="current-password"
               value={password}

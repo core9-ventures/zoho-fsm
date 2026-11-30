@@ -64,7 +64,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => onSessionLost(() => setUser(null)), []);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const me = await authApi.login(email.trim(), password);
+    let me: SessionUser;
+    try {
+      me = await authApi.login(email.trim(), password);
+    } catch (e) {
+      // No signal: a technician who signed in online before on this phone can still open the saved jobs.
+      if (!(e instanceof ApiError && e.isNetwork)) throw e;
+      const offline = await authApi.loginOffline(email, password);
+      if (offline) {
+        setUser(offline);
+        return;
+      }
+      throw authApi.hasOfflineLogin(email)
+        ? new ApiError("Email or password is wrong.", 401)
+        : new ApiError(
+            "No signal. Offline sign-in works only for a technician who has already signed in on this phone with a signal.",
+            0,
+          );
+    }
     if (!roleOf(me)) {
       await authApi.logout();
       throw new ApiError(NOT_SUPPORTED, 403);

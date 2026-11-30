@@ -1,6 +1,7 @@
 import type { SessionUser, TokenResponse } from "@/modules/auth/auth.schema";
-import { openUserDb, wipeLocalData } from "../local/db";
-import { http, request } from "./http";
+import { closeLocalData, openUserDb } from "../local/db";
+import { http, request, setOfflineSession } from "./http";
+import { offlineLogin } from "./offlineLogin";
 import { clearTokens, readTokens, saveTokens } from "./tokens";
 
 export type { SessionUser };
@@ -33,9 +34,29 @@ export const authApi = {
     const res = await request<TokenResponse>("POST", "/auth/token", { body: { email, password }, auth: false });
     saveTokens(res);
     rememberUser(res.user);
-    if (keepsDataOnPhone(res.user)) await openUserDb(res.user.id);
+    setOfflineSession(null);
+    if (keepsDataOnPhone(res.user)) {
+      await openUserDb(res.user.id);
+      await offlineLogin.remember(email, password, res.user);
+    }
     return res.user;
   },
+
+  /**
+   * No signal: a technician who signed in online before on this phone can open the saved jobs. The password is
+   * checked against the saved hash; the server sign-in is repeated by the first call that has a signal.
+   * Returns null when this phone has no offline sign-in for that email and password.
+   */
+  async loginOffline(email: string, password: string): Promise<SessionUser | null> {
+    const user = await offlineLogin.verify(email, password);
+    if (!user) return null;
+    rememberUser(user);
+    setOfflineSession({ email: email.trim(), password });
+    await openUserDb(user.id);
+    return user;
+  },
+
+  hasOfflineLogin: (email: string) => offlineLogin.has(email),
 
   /** The signed-in user (used to restore a session when the app opens). */
   async me(opts: { quick?: boolean } = {}): Promise<SessionUser> {
@@ -70,8 +91,10 @@ export const authApi = {
     } finally {
       clearTokens();
       forgetUser();
-      // Changes that were never sent stay on the phone until this user signs in again with a signal.
-      await wipeLocalData({ keepUnsent: true });
+      setOfflineSession(null);
+      // A technician's jobs and unsent changes stay on the phone (in their own database) for the next sign-in.
+      // Office users have no phone data. Closing only: nothing is deleted.
+      await closeLocalData();
     }
   },
 

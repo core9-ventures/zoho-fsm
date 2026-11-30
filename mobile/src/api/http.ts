@@ -1,6 +1,8 @@
 import { apiBaseUrl, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from "../config";
 import { reportOutcome } from "../local/connection";
 import { wipeLocalData } from "../local/db";
+import type { TokenResponse } from "@/modules/auth/auth.schema";
+import { offlineLogin } from "./offlineLogin";
 import { clearTokens, readTokens, saveTokens, type Tokens } from "./tokens";
 
 /** The server's response envelope. */
@@ -44,7 +46,9 @@ const sessionLost = () => {
   } catch {
     /* ignore */
   }
-  // Changes that were never sent stay on the phone for the next sign-in.
+  // The server ended this session: offline sign-in ends too. Changes never sent stay for the next sign-in.
+  offlineSession = null;
+  offlineLogin.forget();
   void wipeLocalData({ keepUnsent: true });
   lostListeners.forEach((fn) => fn());
 };
@@ -137,10 +141,49 @@ async function parse<T>(res: Response): Promise<T> {
   return json.data as T;
 }
 
+// ---- Signed in offline: no tokens yet. The first call with a signal repeats the sign-in quietly. ----
+let offlineSession: { email: string; password: string } | null = null;
+let reauthing: Promise<Tokens> | null = null;
+
+/** Set by an offline sign-in (credentials kept in memory only), cleared when the server sign-in succeeds. */
+export const setOfflineSession = (creds: { email: string; password: string } | null) => {
+  offlineSession = creds;
+};
+
+function reauth(): Promise<Tokens> {
+  const creds = offlineSession;
+  reauthing ??= (async () => {
+    try {
+      const res = await send("POST", "/auth/token", { body: creds }, null);
+      const json = (await res.json().catch(() => null)) as Envelope<TokenResponse> | null;
+      if (res.status >= 500) throw new ApiError("The server is not available right now.", 0);
+      if (!res.ok || !json?.success || !json.data) {
+        // The server refuses this password (changed, or account closed): offline sign-in ends too.
+        offlineSession = null;
+        offlineLogin.forget();
+        sessionLost();
+        throw new ApiError("Your session ended. Please sign in again.", 401);
+      }
+      saveTokens(json.data);
+      try {
+        localStorage.setItem("fs.user", JSON.stringify(json.data.user));
+      } catch {
+        /* ignore */
+      }
+      offlineSession = null;
+      return json.data;
+    } finally {
+      setTimeout(() => (reauthing = null), 0);
+    }
+  })();
+  return reauthing;
+}
+
 /** Sends the call; when the access token has expired it is refreshed once and the call repeated. */
 async function execute(method: string, path: string, opts: Options): Promise<Response> {
   const useAuth = opts.auth !== false;
-  const tokens = useAuth ? readTokens() : null;
+  let tokens = useAuth ? readTokens() : null;
+  if (useAuth && !tokens && offlineSession) tokens = await reauth(); // a network error here keeps the offline session
   if (useAuth && !tokens) {
     sessionLost();
     throw new ApiError("Please sign in.", 401);

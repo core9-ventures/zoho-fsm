@@ -104,6 +104,19 @@ async function unsentChanges(): Promise<number> {
   }
 }
 
+/** Closes the phone database without deleting it (a technician signing out keeps the jobs for the next sign-in). */
+export async function closeLocalData(): Promise<void> {
+  if (!isLocalDbAvailable()) return;
+  const pending = opening;
+  opening = null;
+  try {
+    await pending;
+  } catch {
+    /* ignore */
+  }
+  await closeCurrent();
+}
+
 /**
  * Closes and deletes the phone database: used when the user signs out or the session ends.
  * With `keepUnsent`, nothing is deleted while changes are still waiting to be sent: they stay on the phone (in this
