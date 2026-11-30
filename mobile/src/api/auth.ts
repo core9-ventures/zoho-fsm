@@ -1,6 +1,7 @@
 import type { SessionUser, TokenResponse } from "@/modules/auth/auth.schema";
 import { closeLocalData, openUserDb } from "../local/db";
-import { http, request, setOfflineSession } from "./http";
+import { syncCache } from "../local/cache";
+import { ApiError, http, request, setOfflineSession } from "./http";
 import { offlineLogin } from "./offlineLogin";
 import { clearTokens, readTokens, saveTokens } from "./tokens";
 
@@ -53,6 +54,15 @@ export const authApi = {
     rememberUser(user);
     setOfflineSession({ email: email.trim(), password });
     await openUserDb(user.id);
+    // The jobs are copied to the phone by the first sync. Without it there is nothing to work with offline.
+    if (!(await syncCache.state())) {
+      setOfflineSession(null);
+      await closeLocalData();
+      throw new ApiError(
+        "No jobs are saved on this phone yet. Sign in once with a signal and wait until the top bar says Synced, then you can work offline.",
+        0,
+      );
+    }
     return user;
   },
 

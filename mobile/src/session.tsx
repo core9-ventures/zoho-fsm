@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, authApi, onSessionLost, type SessionUser } from "./api";
 import { outboxStatus } from "./local/outbox";
+import { syncStatus } from "./local/sync";
 
 /** Which set of screens the signed-in user gets. */
 export type Role = "TECHNICIAN" | "OFFICE";
@@ -93,6 +94,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Changes that were never sent are kept on the phone for the next sign-in: say so before leaving.
     const waiting = outboxStatus.get().pending + outboxStatus.get().failed;
     if (
+      user?.role === "TECHNICIAN" &&
+      syncStatus.get().available &&
+      syncStatus.get().lastSyncedAt === null &&
+      !window.confirm(
+        "Your jobs are not saved on this phone yet (the top bar does not say Synced). If you sign out now you cannot work offline until you sign in again with a signal. Sign out anyway?",
+      )
+    )
+      return;
+    if (
       waiting > 0 &&
       !window.confirm(
         `${waiting} change${waiting === 1 ? " has" : "s have"} not reached the server yet. They stay on this phone and are sent when you sign in again with a signal. Sign out anyway?`,
@@ -101,7 +111,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     await authApi.logout();
     setUser(null);
-  }, []);
+  }, [user]);
 
   const value = useMemo<Session>(
     () => ({ user, role: user ? roleOf(user) : null, restoring, signIn, signOut }),
