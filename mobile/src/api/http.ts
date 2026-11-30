@@ -91,7 +91,10 @@ async function send(method: string, path: string, opts: Options, accessToken: st
       signal: controller.signal,
     });
     reportOutcome(true);
-    return res;
+    // Read the whole answer while the timer still runs: on a weak signal the headers can arrive and the body then
+    // stall forever, which would leave the screen (and the sync) waiting with no way out.
+    const body = [101, 204, 205, 304].includes(res.status) ? null : await res.arrayBuffer();
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
   } catch (e) {
     reportOutcome(false);
     const timedOut = e instanceof DOMException && e.name === "AbortError";

@@ -12,6 +12,7 @@ import { flushOutbox, outboxStatus, refreshOutboxStatus, sweepOrphanFiles } from
  */
 
 const FULL_COPY_EVERY_MS = 24 * 3600_000;
+const SYNC_GIVE_UP_MS = 120_000;
 
 export type SyncStatus = {
   /** False in the browser preview (no phone database): nothing to sync. */
@@ -57,7 +58,22 @@ let running: Promise<void> | null = null;
 /** Runs one sync (a call while one is running joins it). Never throws: the result is in `syncStatus`. */
 export function syncNow(opts: { full?: boolean } = {}): Promise<void> {
   if (!isLocalDbAvailable()) return Promise.resolve();
-  running ??= (async () => {
+  if (running) return running;
+  let giveUp: ReturnType<typeof setTimeout>;
+  const watchdog = new Promise<void>((resolve) => {
+    // Safety net: a sync that never ends must not leave the Sync buttons disabled for good.
+    giveUp = setTimeout(() => {
+      set({ error: "Syncing took too long. Check your connection and try again.", syncing: false });
+      running = null;
+      resolve();
+    }, SYNC_GIVE_UP_MS);
+  });
+  running = Promise.race([run(opts), watchdog]).finally(() => clearTimeout(giveUp));
+  return running;
+}
+
+async function run(opts: { full?: boolean }): Promise<void> {
+  {
     set({ syncing: true });
     try {
       if (!(await getDb())) return;
@@ -81,6 +97,5 @@ export function syncNow(opts: { full?: boolean } = {}): Promise<void> {
       set({ syncing: false });
       running = null;
     }
-  })();
-  return running;
+  }
 }
