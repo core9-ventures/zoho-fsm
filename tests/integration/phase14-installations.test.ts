@@ -433,10 +433,10 @@ describe("record type (new installation, uninstallation, tampering)", () => {
   it("an uninstallation or tampering can reuse a Device ID and SIM that are already installed", async () => {
     const installed = input();
     const id = await make(techA, dbA, installed);
-    const removal = await installationsService.create(dbA, techA, { ...installed, kind: "UNINSTALLATION" });
-    ids.push(removal.id);
     const tamper = await installationsService.create(dbA, techA, { ...installed, kind: "TAMPERING" });
     ids.push(tamper.id);
+    const removal = await installationsService.create(dbA, techA, { ...installed, kind: "UNINSTALLATION" });
+    ids.push(removal.id);
     expect((await installationsService.get(dbA, techA, removal.id)).kind).toBe("UNINSTALLATION");
     expect((await installationsService.get(dbA, techA, tamper.id)).kind).toBe("TAMPERING");
     // A second new installation with the same Device ID is still refused.
@@ -445,7 +445,7 @@ describe("record type (new installation, uninstallation, tampering)", () => {
   });
 
   it("the list filters by type and the office can correct the type", async () => {
-    const id = await make(techA, dbA, { kind: "TAMPERING" });
+    const id = await make(techA, dbA, { kind: "TAMPERING", vehicleNo: `TF-${stamp}` });
     const only = await installationsService.list(dbA, techA, installationListQuerySchema.parse({ kind: "TAMPERING" }));
     expect(only.items.some((x) => x.id === id)).toBe(true);
     expect(only.items.every((x) => x.kind === "TAMPERING")).toBe(true);
@@ -468,7 +468,7 @@ describe("what is required per type", () => {
 
   it("an uninstallation or tampering needs only the vehicle number and Device ID", async () => {
     for (const kind of ["UNINSTALLATION", "TAMPERING"] as const) {
-      const ok = createInstallationSchema.parse({ ...bare, deviceId: `D-${stamp}-${kind}`, kind, customerId: "", simNo: "", location: "", deviceType: "", fill: { lat: 31.5, lng: 74.3, accuracy: 10 } });
+      const ok = createInstallationSchema.parse({ ...bare, vehicleNo: `AB-${stamp}-${kind}`, deviceId: `D-${stamp}-${kind}`, kind, customerId: "", simNo: "", location: "", deviceType: "", fill: { lat: 31.5, lng: 74.3, accuracy: 10 } });
       const r = await installationsService.create(dbA, techA, ok);
       ids.push(r.id);
       expect(await installationsService.get(dbA, techA, r.id)).toMatchObject({ kind, customerName: "", deviceType: "", location: "" });
@@ -479,5 +479,104 @@ describe("what is required per type", () => {
 
   it("a SIM number that is given must still be valid", () => {
     expect(createInstallationSchema.safeParse({ ...bare, kind: "TAMPERING", customerId: "", simNo: "123", location: "", deviceType: "" }).success).toBe(false);
+  });
+});
+
+describe("vehicle lookup (fills an uninstallation or tampering form)", () => {
+  const plate = `LK-${stamp}`;
+
+  it("finds the latest record of a vehicle, ignoring case, spaces and dashes", async () => {
+    await make(techA, dbA, { vehicleNo: plate, installDate: "2026-10-01", location: "Old place" });
+    await make(techA, dbA, { vehicleNo: plate, installDate: "2026-11-01", location: "Newer place" });
+    const found = await installationsService.lookupVehicle(dbA, ` ${plate.toLowerCase().replace("-", " ")} `);
+    expect(found).toMatchObject({ vehicleNo: plate, location: "Newer place", kind: "INSTALLATION", customerId });
+    expect(found?.deviceId).toBeTruthy();
+    expect(found?.simNo).toBeTruthy();
+  });
+
+  it("searches the whole company, not only the technician's own records", async () => {
+    const other = `LK-B-${stamp}`;
+    await make(techB, dbB, { vehicleNo: other });
+    expect((await installationsService.lookupVehicle(dbA, other))?.vehicleNo).toBe(other);
+  });
+
+  it("prefers an installation over a later uninstallation", async () => {
+    const p = `LK-C-${stamp}`;
+    await make(techA, dbA, { vehicleNo: p, installDate: "2026-09-01", location: "Fitted here" });
+    await make(techA, dbA, { vehicleNo: p, installDate: "2026-12-01", kind: "UNINSTALLATION", location: "Removed here" });
+    expect((await installationsService.lookupVehicle(dbA, p))?.location).toBe("Fitted here");
+  });
+
+  it("returns null for an unknown vehicle, a too short number and a held record", async () => {
+    expect(await installationsService.lookupVehicle(dbA, `ZZ-NOPE-${stamp}`)).toBeNull();
+    expect(await installationsService.lookupVehicle(dbA, "LK")).toBeNull();
+    const held = `LK-H-${stamp}`;
+    const r = await installationsService.hold(dbA, techA, { ...input({ vehicleNo: held }), holdReason: "waiting", fill: null });
+    ids.push(r.id);
+    expect(await installationsService.lookupVehicle(dbA, held)).toBeNull();
+  });
+});
+
+describe("order of records of a vehicle", () => {
+  const veh = (n: string) => `OR-${n}-${stamp}`;
+  const bare = (vehicleNo: string, kind: "INSTALLATION" | "UNINSTALLATION" | "TAMPERING") =>
+    input({ vehicleNo, kind, deviceId: `OD-${stamp}-${++seq}`, ...(kind === "INSTALLATION" ? {} : { customerId: "", simNo: "", location: "", deviceType: "" }) });
+  const save = async (as: CurrentUser, d: AppDb, vehicleNo: string, kind: "INSTALLATION" | "UNINSTALLATION" | "TAMPERING") => {
+    const r = await installationsService.create(d, as, bare(vehicleNo, kind));
+    ids.push(r.id);
+    return r.id;
+  };
+
+  it("a vehicle with no record may be uninstalled or tampered with first", async () => {
+    await save(techA, dbA, veh("a"), "UNINSTALLATION");
+    await save(techA, dbA, veh("b"), "TAMPERING");
+  });
+
+  it("an installed or tampered vehicle can be tampered with or uninstalled", async () => {
+    const p = veh("c");
+    await save(techA, dbA, p, "INSTALLATION");
+    await save(techA, dbA, p, "TAMPERING");
+    await save(techA, dbA, p, "TAMPERING");
+    await save(techA, dbA, p, "UNINSTALLATION");
+  });
+
+  it("an uninstalled vehicle cannot be uninstalled or tampered with again, by any technician", async () => {
+    const p = veh("d");
+    await save(techA, dbA, p, "UNINSTALLATION");
+    for (const kind of ["UNINSTALLATION", "TAMPERING"] as const) {
+      await expect(save(techA, dbA, p.toLowerCase().replace("-", " "), kind)).rejects.toMatchObject({ code: "VEHICLE_UNINSTALLED" });
+      await expect(save(techB, dbB, p, kind)).rejects.toBeInstanceOf(ConflictError);
+    }
+  });
+
+  it("an uninstalled vehicle can be installed again, and then uninstalled again", async () => {
+    const p = veh("e");
+    await save(techA, dbA, p, "UNINSTALLATION");
+    await save(techA, dbA, p, "INSTALLATION");
+    await save(techA, dbA, p, "UNINSTALLATION");
+  });
+
+  it("finishing a held uninstallation of an uninstalled vehicle is refused too", async () => {
+    const p = veh("f");
+    await save(techA, dbA, p, "UNINSTALLATION");
+    const held = await installationsService.hold(dbA, techA, { ...bare(p, "UNINSTALLATION"), holdReason: "later", fill: null });
+    ids.push(held.id);
+    await expect(installationsService.completeHeld(dbA, techA, held.id, bare(p, "UNINSTALLATION"))).rejects.toMatchObject({ code: "VEHICLE_UNINSTALLED" });
+  });
+
+  it("the office can still correct a record to break the order", async () => {
+    const p = veh("g");
+    await save(techA, dbA, p, "UNINSTALLATION");
+    const id = await save(techA, dbA, p, "INSTALLATION");
+    await installationsService.update(db, id, bare(p, "UNINSTALLATION"));
+    expect((await installationsService.get(db, dispatcher, id)).kind).toBe("UNINSTALLATION");
+  });
+
+  it("the lookup reports the latest record of any type", async () => {
+    const p = veh("h");
+    await save(techA, dbA, p, "INSTALLATION");
+    await save(techA, dbA, p, "UNINSTALLATION");
+    const found = await installationsService.lookupVehicle(dbA, p);
+    expect(found).toMatchObject({ kind: "INSTALLATION", latestKind: "UNINSTALLATION" });
   });
 });

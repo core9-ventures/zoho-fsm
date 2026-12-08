@@ -3,7 +3,9 @@ import type {
   CustomerChoice,
   InstallationDetail,
   InstallationListItem,
+  VehicleLookup,
 } from "@/modules/installations/installations.schema";
+import { compactVehicleNo, kindOf } from "@/modules/installations/installations.schema";
 import type { FieldJob, FieldJobDetail, FieldJobList } from "../api/jobTypes";
 import type { SyncResponse } from "../api/syncTypes";
 import { getDb } from "./db";
@@ -177,6 +179,48 @@ export const installationsCache = {
         await db.all<{ data: string }>("SELECT data FROM installation_details WHERE id = ? AND deleted = 0", [id])
       )[0];
       return row ? parse<InstallationDetail>(row.data) : null;
+    }, null),
+
+  /**
+   * The latest finished record of a vehicle among the records saved on this phone (the technician's own), or null.
+   * An installation is preferred over a removal or tampering, as on the server.
+   */
+  findVehicle: (vehicleNo: string): Promise<VehicleLookup | null> =>
+    safe(async () => {
+      const db = await getDb();
+      if (!db) return null;
+      const wanted = compactVehicleNo(vehicleNo);
+      if (wanted.length < 3) return null;
+      const rows = await db.all<{ data: string }>(
+        "SELECT data FROM installations WHERE deleted = 0 AND status = 'COMPLETED' AND search_text LIKE ? ORDER BY created_at DESC LIMIT 200",
+        [`%${wanted.slice(0, 2).toLowerCase()}%`],
+      );
+      const same = rows.map((r) => parse<InstallationListItem>(r.data)).filter((i) => compactVehicleNo(i.vehicleNo) === wanted);
+      // Newest first by the date of the work, then by when it was saved.
+      same.sort((a, b) => b.installDate.localeCompare(a.installDate) || b.createdAt.localeCompare(a.createdAt));
+      const item = same.find((i) => kindOf(i.kind) === "INSTALLATION") ?? same[0];
+      if (!item) return null;
+      const detail = await installationsCache.loadDetail(item.id);
+      let customerId = detail?.customerId ?? null;
+      if (!customerId && item.customerName) {
+        const c = (await db.all<{ id: string }>("SELECT id FROM customers WHERE name = ? AND deleted = 0", [item.customerName]))[0];
+        customerId = c?.id ?? null;
+      }
+      return {
+        vehicleNo: item.vehicleNo,
+        deviceId: item.deviceId,
+        customerId,
+        customerName: item.customerName,
+        deviceType: item.deviceType,
+        simNo: detail?.simNo ?? "",
+        location: item.location,
+        latitude: detail?.latitude ?? null,
+        longitude: detail?.longitude ?? null,
+        kind: kindOf(item.kind),
+        installDate: item.installDate,
+        latestKind: kindOf(same[0].kind),
+        latestDate: same[0].installDate,
+      };
     }, null),
 
   /** Forgets one record (after a held record was discarded on the server). */

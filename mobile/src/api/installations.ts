@@ -7,6 +7,7 @@ import type {
   InstallationListItem,
   InstallationBase,
   InstallationListQuery,
+  VehicleLookup,
 } from "@/modules/installations/installations.schema";
 import { customersCache, installationsCache } from "../local/cache";
 import { optimistic } from "../local/optimistic";
@@ -25,7 +26,11 @@ export type {
   InstallationListItem,
   InstallationListQuery,
   PagedResult,
+  VehicleLookup,
 };
+
+/** A search that has not answered after this long continues on the phone's saved records. */
+const LOOKUP_SLOW_MS = 8_000;
 
 /** Optional filters of the list screens (page, search, status, ...). */
 type ListQuery = Partial<Pick<InstallationListQuery, "page" | "pageSize" | "search" | "status" | "customerId">>;
@@ -45,6 +50,35 @@ export const fieldInstallations = {
       (res) => installationsCache.saveList(res.items),
       () => installationsCache.loadList(q),
     ),
+  /**
+   * The latest finished record of a vehicle, to fill an uninstallation or tampering form. With a signal it asks the
+   * server (every vehicle of the company); without one (or when the server is too slow) it searches only the records
+   * saved on this phone, and `source` says so.
+   */
+  lookupVehicle: async (vehicleNo: string): Promise<{ record: VehicleLookup | null; source: "server" | "phone" }> => {
+    const fromPhone = async () => ({ record: await installationsCache.findVehicle(vehicleNo), source: "phone" as const });
+    const SLOW = Symbol("slow");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const server = http.get<VehicleLookup | null>("/field/installations/lookup", { vehicleNo });
+      const first = await Promise.race([
+        server,
+        new Promise<typeof SLOW>((resolve) => {
+          timer = setTimeout(() => resolve(SLOW), LOOKUP_SLOW_MS);
+        }),
+      ]);
+      if (first === SLOW) {
+        server.catch(() => undefined);
+        return await fromPhone();
+      }
+      return { record: first, source: "server" };
+    } catch (e) {
+      if (e instanceof ApiError && e.isNetwork) return fromPhone();
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  },
   get: async (id: string) => {
     // A record created on the phone has a temporary id until the server has saved it.
     const real = await resolveId(id);

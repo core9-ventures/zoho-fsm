@@ -29,12 +29,15 @@ import {
   DEVICE_TYPES,
   INSTALLATION_KINDS,
   KIND_LABEL,
+  alreadyUninstalledMessage,
   kindOf,
   type InstallationKind,
   INSTALLATION_CHECKLIST as CHECKLIST,
   type CustomerChoice,
   type InstallationDetail,
+  type VehicleLookup,
 } from "@/modules/installations/installations.schema";
+import { useVehicleAutofill, type VehicleAutofill, type VehicleSearchResult } from "@/lib/use-vehicle-autofill";
 import { HeldPhotos } from "./held-photos";
 import { InstallationPhotos, type PendingFile } from "./installation-photos";
 
@@ -53,6 +56,49 @@ function readFill(timeout: number): Promise<Fill | null> {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+/** Asks the server for the latest record of this vehicle in the company (needs a signal). */
+async function searchVehicle(vehicleNo: string): Promise<VehicleSearchResult> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15_000);
+  try {
+    const res = await fetch(`/api/v1/field/installations/lookup?vehicleNo=${encodeURIComponent(vehicleNo)}`, {
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error("search failed");
+    const body = (await res.json()) as { data: VehicleLookup | null };
+    return { record: body.data ?? null, source: "server" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Says what the search for the vehicle's earlier record is doing or found. */
+function VehicleLookupNote({ lookup }: { lookup: VehicleAutofill }) {
+  if (lookup.status === "idle") return null;
+  let text: string;
+  let tone = "text-muted-foreground";
+  if (lookup.status === "searching") text = "Searching for an earlier record of this vehicle…";
+  else if (lookup.status === "found" && lookup.record.latestKind === "UNINSTALLATION") {
+    text = alreadyUninstalledMessage(lookup.record.vehicleNo, lookup.record.latestDate);
+    tone = "text-destructive";
+  } else if (lookup.status === "found") {
+    text = `Record found. Details filled from the ${KIND_LABEL[lookup.record.kind].toLowerCase()} of ${lookup.record.installDate}. Change anything that is different.`;
+    tone = "text-emerald-700";
+  } else if (lookup.status === "none") {
+    text = "No earlier record found for this vehicle. Fill the form yourself.";
+    tone = "text-destructive";
+  } else {
+    text = "Could not search. Fill the form yourself.";
+    tone = "text-destructive";
+  }
+  return (
+    <p role="status" aria-live="polite" className={`mt-1.5 flex items-center gap-2 text-xs ${tone}`}>
+      {lookup.status === "searching" && <Loader2 className="size-3.5 animate-spin" />}
+      {text}
+    </p>
+  );
+}
 
 type FieldKey = "vehicleNo" | "deviceId" | "company" | "date" | "location" | "deviceType" | "simNo";
 type Errors = Partial<Record<FieldKey, string>>;
@@ -108,6 +154,26 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
 
   const [showChecklist, setShowChecklist] = useState(false);
   const allChecked = checked.length === CHECKLIST.length;
+
+  // Uninstallation and tampering: the vehicle's earlier record fills the form (only fields still empty).
+  const lookup = useVehicleAutofill({
+    enabled: !held && kind !== "INSTALLATION",
+    vehicleNo,
+    search: searchVehicle,
+    onFound: (r) => {
+      if (r.latestKind === "UNINSTALLATION") return; // already uninstalled: nothing to fill, saving is refused
+      if (!deviceId.trim() && r.deviceId) setDeviceId(r.deviceId);
+      if (!company && r.customerId && customers.some((c) => c.id === r.customerId)) setCompany(r.customerId);
+      if (!deviceType && (DEVICE_TYPES as readonly string[]).includes(r.deviceType)) setDeviceType(r.deviceType);
+      if (!simNo.trim() && r.simNo) setSimNo(r.simNo);
+      if (!location.trim() && r.location) {
+        setLocation(r.location);
+        if (!pin && r.latitude != null && r.longitude != null) setPin({ lat: r.latitude, lng: r.longitude });
+      }
+    },
+  });
+  // A vehicle whose latest record is an uninstallation can only be installed again: saving is held back.
+  const removed = lookup.status === "found" && lookup.record.latestKind === "UNINSTALLATION";
 
   function reset() {
     setVehicleNo("");
@@ -288,7 +354,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || lookup.status === "searching" || removed) return;
     const next: Errors = {};
     if (!vehicleNo.trim()) next.vehicleNo = "Enter the vehicle number.";
     if (!deviceId.trim()) next.deviceId = "Enter the device ID.";
@@ -407,6 +473,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
               onChange={(e) => setVehicleNo(e.target.value)}
               autoCapitalize="characters"
             />
+            <VehicleLookupNote lookup={lookup} />
           </Field>
           <Field label="Device ID" htmlFor="deviceId" error={errors.deviceId}>
             <Input
@@ -532,7 +599,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
         />
       </Field>
 
-      <Button type="submit" className="w-full" disabled={busy}>
+      <Button type="submit" className="w-full" disabled={busy || lookup.status === "searching" || removed}>
         {busy && <Loader2 className="animate-spin" />}
         {busy ? "Saving…" : "Add Record"}
       </Button>

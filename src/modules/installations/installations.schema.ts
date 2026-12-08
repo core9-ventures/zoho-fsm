@@ -251,6 +251,35 @@ export type InstallationDetail = Omit<InstallationListItem, "fileCount" | "thumb
   photos: MediaDto[];
 };
 
+/** GET .../installations/lookup?vehicleNo= — the vehicle number whose earlier record fills an uninstallation or tampering form. */
+export const vehicleLookupQuerySchema = z.object({ vehicleNo: z.string().trim().min(1).max(30) });
+
+/** What an earlier record of a vehicle gives to a new form. */
+export type VehicleLookup = {
+  vehicleNo: string;
+  deviceId: string;
+  customerId: string | null;
+  customerName: string;
+  deviceType: string;
+  simNo: string;
+  location: string;
+  latitude: number | null;
+  longitude: number | null;
+  /** The record it came from. */
+  kind: InstallationKind;
+  installDate: string;
+  /** The vehicle's latest finished record of any type: an uninstalled vehicle can only be installed again. */
+  latestKind: InstallationKind;
+  latestDate: string;
+};
+
+/** "CHECKING was already uninstalled on 2026-12-08. …" — why an uninstallation or tampering is refused. */
+export const alreadyUninstalledMessage = (vehicleNo: string, date: string) =>
+  `${vehicleNo} was already uninstalled on ${date}. Choose New installation if it is being fitted again.`;
+
+/** "lex 12-34" and "LEX1234" are the same vehicle. */
+export const compactVehicleNo = (v: string) => v.replace(/[^a-z0-9]/gi, "").toUpperCase();
+
 /** A saved site (service address) of a company; the location of an installation can be picked from these. */
 export type SiteChoice = { id: string; label: string; lat: number | null; lng: number | null };
 export type CustomerChoice = { id: string; name: string; sites: SiteChoice[] };

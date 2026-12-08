@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Eraser, LocateFixed, PauseCircle, X } from "lucide-react";
+import { ChevronDown, Eraser, Loader2, LocateFixed, PauseCircle, X } from "lucide-react";
+import { useVehicleAutofill, type VehicleAutofill } from "@/lib/use-vehicle-autofill";
 import { useBlocker, useNavigate } from "react-router-dom";
 import {
   ApiError,
@@ -18,6 +19,7 @@ import {
   DEVICE_TYPES,
   INSTALLATION_KINDS,
   KIND_LABEL,
+  alreadyUninstalledMessage,
   kindOf,
   INSTALLATION_CHECKLIST as CHECKLIST,
   INSTALLATION_SLOTS,
@@ -145,6 +147,26 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   }
 
   const sites = useMemo(() => customers.find((c) => c.id === company)?.sites ?? [], [customers, company]);
+
+  // ---- Uninstallation and tampering: the vehicle's earlier record fills the form (only fields still empty). ----
+  const lookup = useVehicleAutofill({
+    enabled: !held && kind !== "INSTALLATION",
+    vehicleNo,
+    search: fieldInstallations.lookupVehicle,
+    onFound: (r) => {
+      if (r.latestKind === "UNINSTALLATION") return; // already uninstalled: nothing to fill, saving is refused
+      if (!deviceId.trim() && r.deviceId) setDeviceId(r.deviceId);
+      if (!company && r.customerId && customers.some((c) => c.id === r.customerId)) setCompany(r.customerId);
+      if (!deviceType && (DEVICE_TYPES as readonly string[]).includes(r.deviceType)) setDeviceType(r.deviceType);
+      if (!simNo.trim() && r.simNo) setSimNo(r.simNo);
+      if (!location.trim() && r.location) {
+        setLocation(r.location);
+        if (!pin && r.latitude != null && r.longitude != null) setPin({ lat: r.latitude, lng: r.longitude });
+      }
+    },
+  });
+  // A vehicle whose latest record is an uninstallation can only be installed again: saving is held back.
+  const removed = lookup.status === "found" && lookup.record.latestKind === "UNINSTALLATION";
 
   function reset() {
     setVehicleNo("");
@@ -283,7 +305,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   // ---- Add Record ----
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || lookup.status === "searching" || removed) return;
     const next: Errors = {};
     if (!vehicleNo.trim()) next.vehicleNo = "Enter the vehicle number.";
     if (!deviceId.trim()) next.deviceId = "Enter the device ID.";
@@ -444,6 +466,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
         <Field label="Vehicle No." htmlFor="vehicleNo" error={errors.vehicleNo}>
           <input id="vehicleNo" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} autoCapitalize="characters" aria-invalid={!!errors.vehicleNo} className={inputClass} />
         </Field>
+        <VehicleLookupNote lookup={lookup} />
         <Field label="Device ID" htmlFor="deviceId" error={errors.deviceId}>
           <input id="deviceId" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} autoCapitalize="characters" aria-invalid={!!errors.deviceId} className={inputClass} />
         </Field>
@@ -578,7 +601,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       </Field>
 
       <div className="flex flex-col gap-2 pb-2">
-        <Button type="submit" busy={busy && !holdOpen}>
+        <Button type="submit" busy={busy && !holdOpen} disabled={lookup.status === "searching" || removed}>
           Add Record
         </Button>
         <Button variant="outline" onClick={() => setHoldOpen(true)} disabled={busy}>
@@ -670,6 +693,35 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
         }
       />
     </form>
+  );
+}
+
+/** Says what the search for the vehicle's earlier record is doing or found. */
+function VehicleLookupNote({ lookup }: { lookup: VehicleAutofill }) {
+  if (lookup.status === "idle") return null;
+  const phoneOnly = "source" in lookup && lookup.source === "phone";
+  const scope = phoneOnly ? " Searched the records saved on this phone only." : "";
+  let text: string;
+  let tone = "text-muted-foreground";
+  if (lookup.status === "searching") text = "Searching for an earlier record of this vehicle…";
+  else if (lookup.status === "found" && lookup.record.latestKind === "UNINSTALLATION") {
+    text = `${alreadyUninstalledMessage(lookup.record.vehicleNo, lookup.record.latestDate)}${scope}`;
+    tone = "text-destructive";
+  } else if (lookup.status === "found") {
+    text = `Record found. Details filled from the ${KIND_LABEL[lookup.record.kind].toLowerCase()} of ${lookup.record.installDate}. Change anything that is different.${scope}`;
+    tone = "text-green-700";
+  } else if (lookup.status === "none") {
+    text = `No earlier record found for this vehicle. Fill the form yourself.${scope}`;
+    tone = "text-destructive";
+  } else {
+    text = "Could not search. Fill the form yourself.";
+    tone = "text-destructive";
+  }
+  return (
+    <p role="status" aria-live="polite" className={`-mt-2 flex items-center gap-2 text-xs ${tone}`}>
+      {lookup.status === "searching" && <Loader2 className="size-3.5 animate-spin" />}
+      {text}
+    </p>
   );
 }
 

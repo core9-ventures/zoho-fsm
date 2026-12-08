@@ -9,6 +9,7 @@ import type {
   InstallationListItem,
   InstallationListQuery,
   InstallationStatus,
+  VehicleLookup,
 } from "./installations.schema";
 import type { CurrentUser } from "@/lib/auth";
 import type { AppDb } from "@/lib/db";
@@ -16,7 +17,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@
 import { paged, toSkipTake, type PagedResult } from "@/lib/pagination";
 import { baseType, deleteStoredFile, nameForType, safeFileName, saveFile } from "@/lib/storage";
 import { nullIfEmpty } from "@/lib/validation";
-import { isInstallationSlot, kindOf, type InstallationBase } from "./installations.schema";
+import { alreadyUninstalledMessage, compactVehicleNo, isInstallationSlot, kindOf, type InstallationBase } from "./installations.schema";
 import { mediaKindOf } from "@/modules/work-orders";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 
@@ -180,6 +181,33 @@ async function uniqueOrThrow(db: AppDb, input: { deviceId: string; simNo: string
   await simFreeOrThrow(db, input.simNo, exceptId);
 }
 
+/** The finished records of a vehicle in the company (spaces, dashes and case ignored), the latest first. Held ones are left out. */
+async function completedOfVehicle(db: AppDb, vehicleNo: string) {
+  const wanted = compactVehicleNo(vehicleNo);
+  if (!wanted) return [];
+  // A cheap pre-filter in the database (the first letters/digits), then the exact comparison.
+  const rows = await db.installation.findMany({
+    where: { status: "COMPLETED", vehicleNo: { contains: wanted.slice(0, 2), mode: "insensitive" } },
+    orderBy: [{ installDate: "desc" }, { createdAt: "desc" }],
+    take: 200,
+    include: { customer: { select: { name: true } } },
+  });
+  return rows.filter((r) => compactVehicleNo(r.vehicleNo) === wanted);
+}
+
+/**
+ * What can follow what, for a technician: a vehicle that is already uninstalled can only be installed again.
+ * (An installation or tampering can be followed by an uninstallation or tampering; a vehicle with no record at all may
+ * have been fitted before this app, so anything goes.) The office is not held to this: it corrects records.
+ */
+async function orderOrThrow(db: AppDb, actor: CurrentUser, input: { kind: string; vehicleNo: string }) {
+  if (actor.role !== "TECHNICIAN" || kindOf(input.kind) === "INSTALLATION") return;
+  const last = (await completedOfVehicle(db, input.vehicleNo))[0];
+  if (!last || kindOf(last.kind) !== "UNINSTALLATION") return;
+  const message = alreadyUninstalledMessage(last.vehicleNo, day(last.installDate));
+  throw new ConflictError(message, { vehicleNo: [message] }, "VEHICLE_UNINSTALLED");
+}
+
 function dataOf(input: InstallationInput | HoldInstallationInput) {
   return {
     customerId: input.customerId || null,
@@ -317,6 +345,7 @@ export const installationsService = {
     fillRequired(input);
     if (input.customerId) await customerOrThrow(db, input.customerId);
     await uniqueOrThrow(db, input, id);
+    await orderOrThrow(db, actor, input);
     const saved = await db.installation.update({
       where: { id },
       data: {
@@ -337,6 +366,7 @@ export const installationsService = {
     fillRequired(input);
     if (input.customerId) await customerOrThrow(db, input.customerId);
     await uniqueOrThrow(db, input);
+    await orderOrThrow(db, actor, input);
     return db.installation.create({ data: { companyId, ...dataOf(input), ...fillData(input.fill) }, select: { id: true } });
   },
 
@@ -440,6 +470,32 @@ export const installationsService = {
       total,
       q,
     );
+  },
+
+  /**
+   * The latest finished record of a vehicle in the company (an installation is preferred over a removal or tampering),
+   * or null. Used to fill an uninstallation or tampering form. Held records are skipped.
+   */
+  async lookupVehicle(db: AppDb, vehicleNo: string): Promise<VehicleLookup | null> {
+    if (compactVehicleNo(vehicleNo).length < 3) return null;
+    const same = await completedOfVehicle(db, vehicleNo);
+    const r = same.find((x) => kindOf(x.kind) === "INSTALLATION") ?? same[0];
+    if (!r) return null;
+    return {
+      vehicleNo: r.vehicleNo,
+      deviceId: r.deviceId,
+      customerId: r.customerId,
+      customerName: r.customer?.name ?? "",
+      deviceType: r.deviceType,
+      simNo: r.simNo ?? "",
+      location: r.location,
+      latitude: num(r.latitude),
+      longitude: num(r.longitude),
+      kind: kindOf(r.kind),
+      installDate: day(r.installDate),
+      latestKind: kindOf(same[0].kind),
+      latestDate: day(same[0].installDate),
+    };
   },
 
   async get(db: AppDb, actor: CurrentUser, id: string): Promise<InstallationDetail> {
