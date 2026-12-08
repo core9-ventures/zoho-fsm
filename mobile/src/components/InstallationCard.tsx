@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { InstallationListItem } from "../api";
 import { formatDay } from "../lib/format";
+import { KIND_LABEL, kindOf } from "@/modules/installations/installations.schema";
 import { Badge } from "../ui/kit";
 import { AuthImage } from "./AuthImage";
 
@@ -17,6 +18,7 @@ export function InstallationCard({ i }: { i: InstallationListItem }) {
         <p className="flex items-center gap-2 font-medium">
           {i.vehicleNo || <span className="text-muted-foreground italic">No vehicle no. yet</span>}
           {held && <Badge tone="amber">On hold</Badge>}
+          {kindOf(i.kind) !== "INSTALLATION" && <Badge tone="blue">{KIND_LABEL[kindOf(i.kind)]}</Badge>}
         </p>
         <p className="text-muted-foreground truncate text-sm">
           {[i.customerName, i.deviceType].filter(Boolean).join(" · ") || "Not filled in yet"}

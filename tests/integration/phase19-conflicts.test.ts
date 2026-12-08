@@ -274,7 +274,7 @@ describe("Offline Phase 5 — installations changed by the office", () => {
 describe("mergeWithServer", () => {
   const base = {
     customerId: "c1", vehicleNo: "AB-1", deviceId: "D1", simNo: "", installDate: "2026-11-04", location: "L",
-    latitude: "", longitude: "", deviceType: "DMS camera", hasTempSensor: false, checklist: ["A", "B"], notes: "",
+    latitude: "", longitude: "", deviceType: "DMS camera", kind: "INSTALLATION", hasTempSensor: false, checklist: ["A", "B"], notes: "",
   };
 
   it("keeps the server's value for every field the technician left alone", () => {

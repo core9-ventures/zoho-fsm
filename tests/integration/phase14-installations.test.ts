@@ -423,3 +423,36 @@ describe("office puts a completed installation on hold", () => {
     expect(got.fillHistory[0]).toMatchObject({ lat: 31.52, lng: 74.35, accuracy: 12 });
   });
 });
+
+describe("record type (new installation, uninstallation, tampering)", () => {
+  it("is a new installation by default and an unknown type is refused", () => {
+    expect(input().kind).toBe("INSTALLATION");
+    expect(createInstallationSchema.safeParse({ ...input(), kind: "REPAIR" }).success).toBe(false);
+  });
+
+  it("an uninstallation or tampering can reuse a Device ID and SIM that are already installed", async () => {
+    const installed = input();
+    const id = await make(techA, dbA, installed);
+    const removal = await installationsService.create(dbA, techA, { ...installed, kind: "UNINSTALLATION" });
+    ids.push(removal.id);
+    const tamper = await installationsService.create(dbA, techA, { ...installed, kind: "TAMPERING" });
+    ids.push(tamper.id);
+    expect((await installationsService.get(dbA, techA, removal.id)).kind).toBe("UNINSTALLATION");
+    expect((await installationsService.get(dbA, techA, tamper.id)).kind).toBe("TAMPERING");
+    // A second new installation with the same Device ID is still refused.
+    await expect(installationsService.create(dbA, techA, { ...installed, simNo: "03001239999" })).rejects.toBeInstanceOf(ConflictError);
+    expect(id).toBeTruthy();
+  });
+
+  it("the list filters by type and the office can correct the type", async () => {
+    const id = await make(techA, dbA, { kind: "TAMPERING" });
+    const only = await installationsService.list(dbA, techA, installationListQuerySchema.parse({ kind: "TAMPERING" }));
+    expect(only.items.some((x) => x.id === id)).toBe(true);
+    expect(only.items.every((x) => x.kind === "TAMPERING")).toBe(true);
+    const news = await installationsService.list(dbA, techA, installationListQuerySchema.parse({ kind: "INSTALLATION" }));
+    expect(news.items.some((x) => x.id === id)).toBe(false);
+
+    await installationsService.update(db, id, input({ kind: "UNINSTALLATION" }));
+    expect((await installationsService.get(db, dispatcher, id)).kind).toBe("UNINSTALLATION");
+  });
+});

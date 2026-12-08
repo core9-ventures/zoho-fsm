@@ -27,6 +27,10 @@ import {
 } from "@/modules/installations/installations.actions";
 import {
   DEVICE_TYPES,
+  INSTALLATION_KINDS,
+  KIND_LABEL,
+  kindOf,
+  type InstallationKind,
   INSTALLATION_CHECKLIST as CHECKLIST,
   type CustomerChoice,
   type InstallationDetail,
@@ -79,6 +83,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     held?.latitude != null && held?.longitude != null ? { lat: held.latitude, lng: held.longitude } : null,
   );
   const [deviceType, setDeviceType] = useState(held?.deviceType ?? "");
+  const [kind, setKind] = useState<InstallationKind>(kindOf(held?.kind));
   const [simNo, setSimNo] = useState(held?.simNo ?? "");
   const [checked, setChecked] = useState<string[]>(held ? held.checklist : [...CHECKLIST]);
   const [notes, setNotes] = useState(held?.notes ?? "");
@@ -159,6 +164,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     hasTempSensor: files.current.temp,
     checklist: checked as (typeof CHECKLIST)[number][],
     notes,
+    kind,
   });
 
   // ---- Leaving the page with unsaved information: ask to hold it (or discard) first. ----
@@ -381,6 +387,15 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
           </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
+          <Field label="Type" htmlFor="kind">
+            <NativeSelect id="kind" value={kind} onChange={(e) => setKind(kindOf(e.target.value))}>
+              {INSTALLATION_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABEL[k]}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
           <Field label="Vehicle No." htmlFor="vehicleNo" error={errors.vehicleNo}>
             <Input
               id="vehicleNo"

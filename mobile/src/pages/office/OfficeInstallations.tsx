@@ -10,7 +10,7 @@ import { formatDateTime, formatDay } from "../../lib/format";
 import { distanceKm } from "../../lib/geo";
 import { Badge, Button, LoadError, Spinner } from "../../ui/kit";
 import { KV, PageHeader, Section } from "../../ui/parts";
-import { INSTALLATION_SLOTS, INSTALLATION_TEMP_SLOTS } from "@/modules/installations/installations.schema";
+import { INSTALLATION_SLOTS, INSTALLATION_TEMP_SLOTS, KIND_LABEL, kindOf } from "@/modules/installations/installations.schema";
 
 const SLOT_LABEL: Record<string, string> = Object.fromEntries([...INSTALLATION_SLOTS, ...INSTALLATION_TEMP_SLOTS].map((s) => [s.key, s.label]));
 
@@ -27,6 +27,16 @@ export function OfficeInstallations() {
         searchPlaceholder="Search vehicle, device ID, location, company"
         version={version}
         filters={[
+          {
+            key: "kind",
+            label: "Type",
+            options: [
+              { value: "", label: "All" },
+              { value: "INSTALLATION", label: "New installation" },
+              { value: "UNINSTALLATION", label: "Uninstallation" },
+              { value: "TAMPERING", label: "Tampering" },
+            ],
+          },
           {
             key: "status",
             label: "Status",
@@ -46,6 +56,7 @@ export function OfficeInstallations() {
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-medium">{i.vehicleNo || "(no vehicle no.)"}</p>
                 {i.status === "ON_HOLD" ? <Badge tone="amber">On hold</Badge> : <Badge tone="green">Completed</Badge>}
+                {kindOf(i.kind) !== "INSTALLATION" && <Badge tone="blue">{KIND_LABEL[kindOf(i.kind)]}</Badge>}
               </div>
               <p className="text-muted-foreground text-sm">{[i.customerName, i.deviceType].filter(Boolean).join(" · ")}</p>
               <p className="text-muted-foreground text-xs">
@@ -135,6 +146,7 @@ export function OfficeInstallationDetail() {
       <Section>
         <KV
           rows={[
+            ["Type", KIND_LABEL[kindOf(i.kind)]],
             ["Device type", i.deviceType],
             ["Device ID", i.deviceId],
             ["SIM No.", i.simNo],

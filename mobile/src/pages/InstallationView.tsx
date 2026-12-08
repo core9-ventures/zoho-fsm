@@ -5,7 +5,7 @@ import { fieldInstallations } from "../api";
 import { AuthImage } from "../components/AuthImage";
 import { useAsync } from "../data/useAsync";
 import { formatDateTime, formatDay } from "../lib/format";
-import { INSTALLATION_SLOTS, INSTALLATION_TEMP_SLOTS } from "@/modules/installations/installations.schema";
+import { INSTALLATION_SLOTS, INSTALLATION_TEMP_SLOTS, KIND_LABEL, kindOf } from "@/modules/installations/installations.schema";
 import { LoadError, Spinner } from "../ui/kit";
 
 const SLOT_LABEL: Record<string, string> = Object.fromEntries(
@@ -24,6 +24,7 @@ export function InstallationView() {
   if (i.status === "ON_HOLD") return <Navigate to={`/new-installation/${i.id}`} replace />;
 
   const rows: [string, string | null][] = [
+    ["Type", KIND_LABEL[kindOf(i.kind)]],
     ["Company", i.customerName],
     ["Date", formatDay(i.installDate)],
     ["Device type", i.deviceType],

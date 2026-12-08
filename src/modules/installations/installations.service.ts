@@ -16,7 +16,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@
 import { paged, toSkipTake, type PagedResult } from "@/lib/pagination";
 import { baseType, deleteStoredFile, nameForType, safeFileName, saveFile } from "@/lib/storage";
 import { nullIfEmpty } from "@/lib/validation";
-import { isInstallationSlot, type InstallationBase } from "./installations.schema";
+import { isInstallationSlot, kindOf, type InstallationBase } from "./installations.schema";
 import { mediaKindOf } from "@/modules/work-orders";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 
@@ -72,6 +72,7 @@ const MERGE_FIELDS = [
   "latitude",
   "longitude",
   "deviceType",
+  "kind",
   "hasTempSensor",
   "checklist",
   "notes",
@@ -117,6 +118,7 @@ async function currentValues(db: AppDb, id: string): Promise<FormValues> {
     latitude: r.latitude == null ? "" : Number(r.latitude).toFixed(6),
     longitude: r.longitude == null ? "" : Number(r.longitude).toFixed(6),
     deviceType: r.deviceType,
+    kind: r.kind,
     hasTempSensor: r.hasTempSensor,
     checklist: r.checklist,
     notes: r.notes ?? "",
@@ -143,6 +145,7 @@ async function deviceFreeOrThrow(db: AppDb, deviceId: string, exceptId?: string)
   if (!deviceId.trim()) return;
   const used = await db.installation.findFirst({
     where: {
+      kind: "INSTALLATION",
       deviceId: { equals: deviceId.trim(), mode: "insensitive" },
       ...(exceptId ? { id: { not: exceptId } } : {}),
     },
@@ -158,6 +161,7 @@ async function simFreeOrThrow(db: AppDb, simNo: string, exceptId?: string) {
   if (!simNo.trim()) return;
   const used = await db.installation.findFirst({
     where: {
+      kind: "INSTALLATION",
       simNo: { equals: simNo.trim(), mode: "insensitive" },
       ...(exceptId ? { id: { not: exceptId } } : {}),
     },
@@ -169,7 +173,9 @@ async function simFreeOrThrow(db: AppDb, simNo: string, exceptId?: string) {
 }
 
 /** Device ID and SIM number must each be unused. */
-async function uniqueOrThrow(db: AppDb, input: { deviceId: string; simNo: string }, exceptId?: string) {
+async function uniqueOrThrow(db: AppDb, input: { deviceId: string; simNo: string; kind?: string }, exceptId?: string) {
+  // An uninstallation or a tampering is about a device that is already installed: the Device ID and SIM repeat there.
+  if (input.kind && input.kind !== "INSTALLATION") return;
   await deviceFreeOrThrow(db, input.deviceId, exceptId);
   await simFreeOrThrow(db, input.simNo, exceptId);
 }
@@ -185,6 +191,7 @@ function dataOf(input: InstallationInput | HoldInstallationInput) {
     latitude: input.latitude === "" ? null : new Prisma.Decimal(Number(input.latitude).toFixed(6)),
     longitude: input.longitude === "" ? null : new Prisma.Decimal(Number(input.longitude).toFixed(6)),
     deviceType: input.deviceType,
+    kind: input.kind,
     hasTempSensor: input.hasTempSensor,
     checklist: [...new Set(input.checklist)],
     notes: nullIfEmpty(input.notes),
@@ -366,6 +373,7 @@ export const installationsService = {
       ...(actor.role === "TECHNICIAN" ? { createdById: actor.id } : {}),
       ...(q.customerId ? { customerId: q.customerId } : {}),
       ...(q.status ? { status: q.status } : {}),
+      ...(q.kind ? { kind: q.kind } : {}),
       ...(q.from || q.to
         ? {
             installDate: {
@@ -415,6 +423,7 @@ export const installationsService = {
         deviceId: r.deviceId,
         customerName: r.customer?.name ?? "",
         deviceType: r.deviceType,
+        kind: kindOf(r.kind),
         location: r.location,
         installDate: day(r.installDate),
         createdBy: r.createdById ? (nameOf.get(r.createdById) ?? null) : null,
@@ -453,6 +462,7 @@ export const installationsService = {
       deviceId: r.deviceId,
       customerName: r.customer?.name ?? "",
       deviceType: r.deviceType,
+      kind: kindOf(r.kind),
       location: r.location,
       installDate: day(r.installDate),
       createdBy: author?.fullName ?? null,

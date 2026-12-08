@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { dbFor, requirePermission, requireRole, requireUser } from "@/lib/auth";
 import { NotFoundError } from "@/lib/errors";
 import { formatDay } from "@/lib/format";
-import { installationsService, type InstallationDetail } from "@/modules/installations";
+import { KIND_LABEL, installationsService, kindOf, type InstallationDetail } from "@/modules/installations";
 
 export const metadata: Metadata = { title: "Installation" };
 
@@ -58,6 +58,7 @@ export default async function MyInstallationPage({ params }: { params: Promise<{
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-2 gap-4">
+            <Row label="Type">{KIND_LABEL[kindOf(i.kind)]}</Row>
             <Row label="Device ID">{i.deviceId}</Row>
             <Row label="Device type">{i.deviceType}</Row>
             <Row label="SIM no.">{i.simNo}</Row>

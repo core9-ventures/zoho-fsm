@@ -15,6 +15,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { deleteInstallationFileAction, updateInstallationAction } from "@/modules/installations/installations.actions";
 import {
   DEVICE_TYPES,
+  INSTALLATION_KINDS,
+  KIND_LABEL,
+  kindOf,
+  type InstallationKind,
   INSTALLATION_CHECKLIST as CHECKLIST,
   INSTALLATION_VIDEO_SECONDS,
   INSTALLATION_SLOTS,
@@ -43,6 +47,7 @@ export function InstallationEditor({
   const [latitude, setLatitude] = useState(i.latitude == null ? "" : String(i.latitude));
   const [longitude, setLongitude] = useState(i.longitude == null ? "" : String(i.longitude));
   const [deviceType, setDeviceType] = useState(i.deviceType);
+  const [kind, setKind] = useState<InstallationKind>(kindOf(i.kind));
   const [checked, setChecked] = useState<string[]>(i.checklist);
   const [notes, setNotes] = useState(i.notes ?? "");
   const [errors, setErrors] = useState<Errors>({});
@@ -82,6 +87,7 @@ export function InstallationEditor({
         latitude,
         longitude,
         deviceType: deviceType as (typeof DEVICE_TYPES)[number],
+        kind,
         hasTempSensor: i.hasTempSensor,
         checklist: checked as (typeof CHECKLIST)[number][],
         notes,
@@ -106,6 +112,15 @@ export function InstallationEditor({
           <CardTitle className="text-base">Details</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
+          <Field label="Type" htmlFor="kind">
+            <NativeSelect id="kind" value={kind} onChange={(e) => setKind(kindOf(e.target.value))}>
+              {INSTALLATION_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABEL[k]}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
           <Field label="Vehicle No." htmlFor="vehicleNo" error={errors.vehicleNo}>
             <Input id="vehicleNo" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} />
           </Field>

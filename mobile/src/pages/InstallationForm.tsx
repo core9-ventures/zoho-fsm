@@ -10,11 +10,15 @@ import {
   type InstallationDetail,
   type InstallationInput,
 } from "../api";
+import type { InstallationKind } from "@/modules/installations/installations.schema";
 import { PhotoGrid, type PhotoItem } from "../components/PhotoGrid";
 import { GEO_MESSAGE, readPosition, type Fix } from "../lib/geo";
 import { todayLocal } from "../lib/format";
 import {
   DEVICE_TYPES,
+  INSTALLATION_KINDS,
+  KIND_LABEL,
+  kindOf,
   INSTALLATION_CHECKLIST as CHECKLIST,
   INSTALLATION_SLOTS,
   INSTALLATION_VIDEO_SECONDS,
@@ -61,6 +65,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     held?.latitude != null && held?.longitude != null ? { lat: held.latitude, lng: held.longitude } : null,
   );
   const [deviceType, setDeviceType] = useState(held?.deviceType ?? "");
+  const [kind, setKind] = useState<InstallationKind>(kindOf(held?.kind));
   const [simNo, setSimNo] = useState(held?.simNo ?? "");
   const [checked, setChecked] = useState<string[]>(held ? held.checklist : [...CHECKLIST]);
   const [notes, setNotes] = useState(held?.notes ?? "");
@@ -78,6 +83,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
           latitude: held.latitude != null ? held.latitude.toFixed(6) : "",
           longitude: held.longitude != null ? held.longitude.toFixed(6) : "",
           deviceType: held.deviceType,
+          kind: kindOf(held.kind),
           hasTempSensor: held.hasTempSensor,
           checklist: held.checklist,
           notes: held.notes ?? "",
@@ -160,6 +166,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   }
 
   const values = () => ({
+    kind,
     vehicleNo,
     deviceId,
     simNo,
@@ -422,6 +429,15 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       )}
 
       <section className="bg-card space-y-4 rounded-xl border p-4">
+        <Field label="Type" htmlFor="kind" hint="What you did on the vehicle.">
+          <select id="kind" value={kind} onChange={(e) => setKind(kindOf(e.target.value))} className={inputClass}>
+            {INSTALLATION_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </Field>
         <h2 className="font-semibold">Add new record</h2>
         <Field label="Vehicle No." htmlFor="vehicleNo" error={errors.vehicleNo}>
           <input id="vehicleNo" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} autoCapitalize="characters" aria-invalid={!!errors.vehicleNo} className={inputClass} />

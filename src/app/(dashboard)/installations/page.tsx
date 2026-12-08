@@ -10,7 +10,13 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { formatDay } from "@/lib/format";
-import { installationListQuerySchema, installationsService } from "@/modules/installations";
+import {
+  INSTALLATION_KINDS,
+  KIND_LABEL,
+  installationListQuerySchema,
+  installationsService,
+  kindOf,
+} from "@/modules/installations";
 
 export const metadata: Metadata = { title: "Installations" };
 
@@ -22,7 +28,9 @@ export default async function InstallationsPage({ searchParams }: { searchParams
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/installations");
   const db = dbFor(user);
-  const q = installationListQuerySchema.parse(sp);
+  // Three tabs: new installations (the default), uninstallations and tamperings.
+  const kind = kindOf(Array.isArray(sp.kind) ? sp.kind[0] : sp.kind);
+  const q = installationListQuerySchema.parse({ ...sp, kind });
   const [result, customers] = await Promise.all([
     installationsService.list(db, user, q),
     installationsService.customerOptions(db),
@@ -32,8 +40,27 @@ export default async function InstallationsPage({ searchParams }: { searchParams
     <div className="mx-auto max-w-6xl space-y-4">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Installations</h1>
-        <p className="text-muted-foreground text-sm">Devices technicians installed on new vehicles.</p>
+        <p className="text-muted-foreground text-sm">
+          Devices technicians installed, removed or found tampered on vehicles.
+        </p>
       </div>
+
+      <nav aria-label="Record type" className="flex gap-1 border-b">
+        {INSTALLATION_KINDS.map((k) => (
+          <Link
+            key={k}
+            href={k === "INSTALLATION" ? "/installations" : `/installations?kind=${k}`}
+            aria-current={k === kind ? "page" : undefined}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+              k === kind
+                ? "border-primary text-foreground"
+                : "text-muted-foreground hover:text-foreground border-transparent"
+            }`}
+          >
+            {KIND_LABEL[k]}
+          </Link>
+        ))}
+      </nav>
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <SearchInput placeholder="Search vehicle, device ID, location, company" />
@@ -73,7 +100,7 @@ export default async function InstallationsPage({ searchParams }: { searchParams
             {result.items.length === 0 && (
               <TableRow>
                 <TableCell colSpan={9} className="text-muted-foreground py-10 text-center">
-                  No installations yet.
+                  No {KIND_LABEL[kind].toLowerCase()} records yet.
                 </TableCell>
               </TableRow>
             )}

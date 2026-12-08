@@ -6,6 +6,18 @@ import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 /** The device kinds an installer can pick (kept as text in the database, so the list can grow without a migration). */
 export const DEVICE_TYPES = ["DMS camera", "GPS tracker", "Dashcam", "Temperature sensor kit"] as const;
 
+/** What the technician did on the vehicle. New installation is the default; the three share one form. */
+export const INSTALLATION_KINDS = ["INSTALLATION", "UNINSTALLATION", "TAMPERING"] as const;
+export type InstallationKind = (typeof INSTALLATION_KINDS)[number];
+export const KIND_LABEL: Record<InstallationKind, string> = {
+  INSTALLATION: "New installation",
+  UNINSTALLATION: "Uninstallation",
+  TAMPERING: "Tampering",
+};
+/** Read a kind from text (a URL or an old saved copy); anything unknown is a new installation. */
+export const kindOf = (v: unknown): InstallationKind =>
+  (INSTALLATION_KINDS as readonly string[]).includes(String(v)) ? (v as InstallationKind) : "INSTALLATION";
+
 /** The service checklist of a new installation; every item is ticked by default on the form. */
 export const INSTALLATION_CHECKLIST = [
   "Verify Camera Angles",
@@ -91,6 +103,7 @@ export const installationBaseSchema = z
     latitude: z.string(),
     longitude: z.string(),
     deviceType: z.string(),
+    kind: z.string(),
     hasTempSensor: z.boolean(),
     checklist: z.array(z.string()),
     notes: z.string(),
@@ -115,6 +128,8 @@ export const createInstallationSchema = z
     latitude: latitudeText,
     longitude: longitudeText,
     deviceType: z.enum(DEVICE_TYPES, { errorMap: () => ({ message: "Choose the device type." }) }),
+    /** New installation (default), uninstallation or tampering. */
+    kind: z.enum(INSTALLATION_KINDS).default("INSTALLATION"),
     hasTempSensor: z.boolean(),
     checklist: z.array(z.enum(INSTALLATION_CHECKLIST)).max(INSTALLATION_CHECKLIST.length),
     notes: optionalText(2000),
@@ -144,6 +159,7 @@ export const holdInstallationSchema = z
     latitude: latitudeText,
     longitude: longitudeText,
     deviceType: z.union([z.literal(""), z.enum(DEVICE_TYPES)]),
+    kind: z.enum(INSTALLATION_KINDS).default("INSTALLATION"),
     hasTempSensor: z.boolean(),
     checklist: z.array(z.enum(INSTALLATION_CHECKLIST)).max(INSTALLATION_CHECKLIST.length),
     notes: optionalText(2000),
@@ -168,6 +184,7 @@ export type PutOnHoldInput = z.infer<typeof putOnHoldSchema>;
 export const installationListQuerySchema = pagedQuerySchema.pick({ page: true, pageSize: true, search: true }).extend({
   customerId: idParam.optional(),
   status: z.enum(INSTALLATION_STATUSES).optional(),
+  kind: z.enum(INSTALLATION_KINDS).optional(),
   from: day.optional(),
   to: day.optional(),
 });
@@ -179,6 +196,7 @@ export type InstallationListItem = {
   deviceId: string;
   customerName: string;
   deviceType: string;
+  kind: InstallationKind;
   location: string;
   installDate: string;
   createdBy: string | null;

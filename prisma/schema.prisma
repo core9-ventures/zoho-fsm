@@ -1009,6 +1009,8 @@ model Installation {
   latitude      Decimal?  @db.Decimal(9, 6)
   longitude     Decimal?  @db.Decimal(9, 6)
   deviceType    String
+  /// What the technician did: INSTALLATION (default), UNINSTALLATION or TAMPERING. Same form and photos for all three.
+  kind          String    @default("INSTALLATION")
   /// The temperature probe and sensor photo labels are expected.
   hasTempSensor Boolean   @default(false)
   /// The service checklist items that were ticked.
@@ -1038,4 +1040,5 @@ model Installation {
   @@index([companyId, vehicleNo])
   @@index([companyId, customerId])
   @@index([companyId, status])
+  @@index([companyId, kind])
 }

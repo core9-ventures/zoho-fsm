@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDay } from "@/lib/format";
-import type { InstallationListItem } from "@/modules/installations";
+import { KIND_LABEL, kindOf, type InstallationListItem } from "@/modules/installations";
 
 /** One installation as a tappable card (vehicle, company, device, date, a few photo previews). */
 export function InstallationCard({ i }: { i: InstallationListItem }) {
@@ -17,6 +17,7 @@ export function InstallationCard({ i }: { i: InstallationListItem }) {
         <p className="flex items-center gap-2 font-medium">
           {i.vehicleNo || <span className="text-muted-foreground italic">No vehicle no. yet</span>}
           {held && <Badge variant="outline" className="border-amber-500/60 text-amber-600">On hold</Badge>}
+          {kindOf(i.kind) !== "INSTALLATION" && <Badge variant="secondary">{KIND_LABEL[kindOf(i.kind)]}</Badge>}
         </p>
         <p className="text-muted-foreground truncate text-sm">
           {[i.customerName, i.deviceType].filter(Boolean).join(" · ") || "Not filled in yet"}
