@@ -129,6 +129,7 @@ export function InstallationEditor({
           </Field>
           <Field label="Company Name" htmlFor="company" error={errors.customerId}>
             <NativeSelect id="company" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+              <option value="">Choose a company…</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}

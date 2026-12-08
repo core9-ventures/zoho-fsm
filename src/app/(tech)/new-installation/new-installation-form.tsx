@@ -292,13 +292,16 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     const next: Errors = {};
     if (!vehicleNo.trim()) next.vehicleNo = "Enter the vehicle number.";
     if (!deviceId.trim()) next.deviceId = "Enter the device ID.";
-    if (!company) next.company = "Choose a company.";
+    // A removal or tampering needs only the vehicle number and Device ID: the rest may be unknown at that moment.
+    const full = kind === "INSTALLATION";
+    if (full && !company) next.company = "Choose a company.";
     if (!date) next.date = "Choose the date.";
-    if (!location.trim()) next.location = "Enter the location.";
-    if (!deviceType) next.deviceType = "Choose the device type.";
+    if (full && !location.trim()) next.location = "Enter the location.";
+    if (full && !deviceType) next.deviceType = "Choose the device type.";
     const simDigits = simNo.replace(/\D/g, "").length;
-    if (!simNo.trim()) next.simNo = "Enter the SIM number.";
-    else if ((simDigits < 10 || simDigits > 15)) next.simNo = "A SIM number has 10 to 15 digits.";
+    if (!simNo.trim()) {
+      if (full) next.simNo = "Enter the SIM number.";
+    } else if (simDigits < 10 || simDigits > 15) next.simNo = "A SIM number has 10 to 15 digits.";
     setErrors(next);
     setFormError(null);
     setWarning(null);

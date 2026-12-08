@@ -456,3 +456,28 @@ describe("record type (new installation, uninstallation, tampering)", () => {
     expect((await installationsService.get(db, dispatcher, id)).kind).toBe("UNINSTALLATION");
   });
 });
+
+describe("what is required per type", () => {
+  const bare = { vehicleNo: "AB-1", deviceId: "D-1", installDate: "2026-12-08", latitude: "", longitude: "", hasTempSensor: false, checklist: [], notes: "" };
+
+  it("a new installation still needs company, SIM, location and device type", () => {
+    const r = createInstallationSchema.safeParse({ ...bare, kind: "INSTALLATION", customerId: "", simNo: "", location: "", deviceType: "" });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues.map((i) => i.path[0]).sort()).toEqual(["customerId", "deviceType", "location", "simNo"]);
+  });
+
+  it("an uninstallation or tampering needs only the vehicle number and Device ID", async () => {
+    for (const kind of ["UNINSTALLATION", "TAMPERING"] as const) {
+      const ok = createInstallationSchema.parse({ ...bare, deviceId: `D-${stamp}-${kind}`, kind, customerId: "", simNo: "", location: "", deviceType: "", fill: { lat: 31.5, lng: 74.3, accuracy: 10 } });
+      const r = await installationsService.create(dbA, techA, ok);
+      ids.push(r.id);
+      expect(await installationsService.get(dbA, techA, r.id)).toMatchObject({ kind, customerName: "", deviceType: "", location: "" });
+    }
+    expect(createInstallationSchema.safeParse({ ...bare, kind: "TAMPERING", vehicleNo: "", customerId: "", simNo: "", location: "", deviceType: "" }).success).toBe(false);
+    expect(createInstallationSchema.safeParse({ ...bare, kind: "TAMPERING", deviceId: "", customerId: "", simNo: "", location: "", deviceType: "" }).success).toBe(false);
+  });
+
+  it("a SIM number that is given must still be valid", () => {
+    expect(createInstallationSchema.safeParse({ ...bare, kind: "TAMPERING", customerId: "", simNo: "123", location: "", deviceType: "" }).success).toBe(false);
+  });
+});

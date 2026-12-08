@@ -315,7 +315,7 @@ export const installationsService = {
       ? mergeWithServer(await currentValues(db, id), asked.base, asked)
       : { input: asked, merged: [] as string[] };
     fillRequired(input);
-    await customerOrThrow(db, input.customerId);
+    if (input.customerId) await customerOrThrow(db, input.customerId);
     await uniqueOrThrow(db, input, id);
     const saved = await db.installation.update({
       where: { id },
@@ -335,7 +335,7 @@ export const installationsService = {
   async create(db: AppDb, actor: CurrentUser, input: InstallationInput): Promise<{ id: string }> {
     const companyId = companyOf(actor);
     fillRequired(input);
-    await customerOrThrow(db, input.customerId);
+    if (input.customerId) await customerOrThrow(db, input.customerId);
     await uniqueOrThrow(db, input);
     return db.installation.create({ data: { companyId, ...dataOf(input), ...fillData(input.fill) }, select: { id: true } });
   },
@@ -363,7 +363,7 @@ export const installationsService = {
   async update(db: AppDb, id: string, input: InstallationInput): Promise<{ id: string }> {
     const row = await db.installation.findFirst({ where: { id }, select: { id: true } });
     if (!row) throw new NotFoundError("Installation", id);
-    await customerOrThrow(db, input.customerId);
+    if (input.customerId) await customerOrThrow(db, input.customerId);
     await uniqueOrThrow(db, input, id);
     return db.installation.update({ where: { id }, data: dataOf(input), select: { id: true } });
   },

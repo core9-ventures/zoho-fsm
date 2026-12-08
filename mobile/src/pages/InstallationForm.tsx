@@ -287,16 +287,18 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     const next: Errors = {};
     if (!vehicleNo.trim()) next.vehicleNo = "Enter the vehicle number.";
     if (!deviceId.trim()) next.deviceId = "Enter the device ID.";
-    if (!company) next.company = "Choose a company.";
+    // A removal or tampering needs only the vehicle number and Device ID: the rest may be unknown at that moment.
+    const full = kind === "INSTALLATION";
+    if (full && !company) next.company = "Choose a company.";
     if (!date) next.date = "Choose the date.";
-    if (!location.trim()) next.location = "Enter the location.";
-    if (!deviceType) next.deviceType = "Choose the device type.";
-    if (!simNo.trim()) next.simNo = "Enter the SIM number.";
+    if (full && !location.trim()) next.location = "Enter the location.";
+    if (full && !deviceType) next.deviceType = "Choose the device type.";
+    if (full && !simNo.trim()) next.simNo = "Enter the SIM number.";
 
     // The same rules as the server (SIM digits, coordinates, lengths).
     const parsed = createInstallationSchema.safeParse({
       ...values(),
-      customerId: company || "x",
+      customerId: company || (full ? "x" : ""),
       deviceType,
       fill: null,
     });

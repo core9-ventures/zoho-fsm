@@ -116,27 +116,46 @@ const day = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-11-04.")
   .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)), "Enter a real date.");
 
-export const createInstallationSchema = z
-  .object({
-    customerId: idParam,
-    vehicleNo: requiredText(30, "Vehicle number"),
-    deviceId: requiredText(60, "Device ID"),
-    /** Phone number of the SIM; optional. */
-    simNo: simNumber.refine((s) => s !== "", { message: "Enter the SIM number." }),
-    installDate: day,
-    location: requiredText(200, "Location"),
-    latitude: latitudeText,
-    longitude: longitudeText,
-    deviceType: z.enum(DEVICE_TYPES, { errorMap: () => ({ message: "Choose the device type." }) }),
-    /** New installation (default), uninstallation or tampering. */
-    kind: z.enum(INSTALLATION_KINDS).default("INSTALLATION"),
-    hasTempSensor: z.boolean(),
-    checklist: z.array(z.enum(INSTALLATION_CHECKLIST)).max(INSTALLATION_CHECKLIST.length),
-    notes: optionalText(2000),
-    /** Where the technician was when saving; required for a technician (checked in the service). */
-    fill: fillLocationSchema.nullish(),
-    /** What the phone started from, so changes made by the office in the meantime are kept (technician app only). */
-    base: installationBaseSchema.nullish(),
+/** A text field that may stay empty (a removal or tampering record does not know it yet). */
+const looseCompany = z.union([z.literal(""), idParam]);
+const looseDevice = z.union([z.literal(""), z.enum(DEVICE_TYPES)]);
+
+/**
+ * A new installation needs every field. An uninstallation or a tampering needs only the vehicle number and the
+ * Device ID: the technician often does not know the SIM number, company or device type at that moment.
+ */
+const createFields = z.object({
+  customerId: looseCompany,
+  vehicleNo: requiredText(30, "Vehicle number"),
+  deviceId: requiredText(60, "Device ID"),
+  /** Phone number of the SIM; required for a new installation only. */
+  simNo: simNumber,
+  installDate: day,
+  location: z.string().trim().max(200),
+  latitude: latitudeText,
+  longitude: longitudeText,
+  deviceType: looseDevice,
+  /** New installation (default), uninstallation or tampering. */
+  kind: z.enum(INSTALLATION_KINDS).default("INSTALLATION"),
+  hasTempSensor: z.boolean(),
+  checklist: z.array(z.enum(INSTALLATION_CHECKLIST)).max(INSTALLATION_CHECKLIST.length),
+  notes: optionalText(2000),
+  /** Where the technician was when saving; required for a technician (checked in the service). */
+  fill: fillLocationSchema.nullish(),
+  /** What the phone started from, so changes made by the office in the meantime are kept (technician app only). */
+  base: installationBaseSchema.nullish(),
+});
+
+export const createInstallationSchema = createFields
+  .superRefine((v, ctx) => {
+    if (v.kind !== "INSTALLATION") return;
+    const need = (ok: boolean, path: string, message: string) => {
+      if (!ok) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    };
+    need(v.customerId !== "", "customerId", "Choose a company.");
+    need(v.simNo !== "", "simNo", "Enter the SIM number.");
+    need(v.location !== "", "location", "Location is required.");
+    need(v.deviceType !== "", "deviceType", "Choose the device type.");
   })
   .refine((v) => (v.latitude === "") === (v.longitude === ""), {
     message: "Give both latitude and longitude, or neither.",
