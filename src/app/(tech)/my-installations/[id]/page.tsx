@@ -62,6 +62,7 @@ export default async function MyInstallationPage({ params }: { params: Promise<{
             <Row label="Device ID">{i.deviceId}</Row>
             <Row label="Device type">{i.deviceType}</Row>
             <Row label="SIM no.">{i.simNo}</Row>
+            <Row label="IMEI">{i.imei}</Row>
             <Row label="Location">
               {i.location}
               {map && (

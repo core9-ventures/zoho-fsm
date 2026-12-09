@@ -5,6 +5,7 @@ import type { AppDb } from "@/lib/db";
 import { ForbiddenError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { formatIn } from "@/lib/tz";
+import { devicesService } from "@/modules/devices";
 import { fieldService, type FieldJobDetail } from "@/modules/field";
 import { installationsService, type InstallationDetail } from "@/modules/installations";
 
@@ -117,6 +118,14 @@ export const syncService = {
       customers = await installationsService.customerOptions(db);
     }
 
+    // ---- Device stock: free devices (a problem here must not stop the jobs from syncing) ----
+    let devices = null;
+    try {
+      devices = await devicesService.forPhone(db, from);
+    } catch (e) {
+      logger.warn({ err: e instanceof Error ? e.message : String(e) }, "sync.devices_skipped");
+    }
+
     return {
       serverTime: serverTime.toISOString(),
       full: from === null,
@@ -126,6 +135,7 @@ export const syncService = {
       installations,
       installationDetails,
       customers,
+      devices,
     };
   },
 };

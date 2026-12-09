@@ -96,6 +96,7 @@ describe("mobile API flow", () => {
       vehicleNo: `mob-${stamp}`,
       deviceId: `MOBDEV-${stamp}`,
       simNo: `0344${stamp.replace(/\D/g, "").padEnd(7, "1").slice(0, 7)}`,
+      imei: `5${stamp.replace(/\D/g, "").padEnd(14, "2").slice(0, 14)}`,
       installDate: "2026-11-24",
       location: "Lahore",
       latitude: "",

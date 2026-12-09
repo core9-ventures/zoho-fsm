@@ -150,6 +150,7 @@ export function OfficeInstallationDetail() {
             ["Device type", i.deviceType],
             ["Device ID", i.deviceId],
             ["SIM No.", i.simNo],
+            ["IMEI", i.imei],
             ["Location", i.location],
             ["Notes", i.notes],
           ]}

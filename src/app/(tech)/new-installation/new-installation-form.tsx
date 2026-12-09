@@ -37,6 +37,8 @@ import {
   type InstallationDetail,
   type VehicleLookup,
 } from "@/modules/installations/installations.schema";
+import { useDeviceAutofill, type DeviceAutofill, type DeviceSearchResult } from "@/lib/use-device-autofill";
+import type { DeviceLookup } from "@/modules/devices/devices.schema";
 import { useVehicleAutofill, type VehicleAutofill, type VehicleSearchResult } from "@/lib/use-vehicle-autofill";
 import { HeldPhotos } from "./held-photos";
 import { InstallationPhotos, type PendingFile } from "./installation-photos";
@@ -73,6 +75,42 @@ async function searchVehicle(vehicleNo: string): Promise<VehicleSearchResult> {
   }
 }
 
+/** Asks the server whether this Device ID is in the device stock (needs a signal). */
+async function searchDevice(deviceId: string): Promise<DeviceSearchResult> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15_000);
+  try {
+    const res = await fetch(`/api/v1/field/devices/lookup?deviceId=${encodeURIComponent(deviceId)}`, { signal: ctrl.signal });
+    if (!res.ok) throw new Error("search failed");
+    const body = (await res.json()) as { data: DeviceLookup | null };
+    return { record: body.data ?? null, source: "server" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Says what the search of the device stock is doing or found. */
+function DeviceStockNote({ stock }: { stock: DeviceAutofill }) {
+  if (stock.status === "idle") return null;
+  let text: string;
+  let tone = "text-muted-foreground";
+  if (stock.status === "searching") text = "Searching the device stock…";
+  else if (stock.status === "found" && stock.record.status === "USED") {
+    text = `Device ${stock.record.deviceId} is already installed${stock.record.vehicleNo ? ` on vehicle ${stock.record.vehicleNo}` : ""}.`;
+    tone = "text-destructive";
+  } else if (stock.status === "found") {
+    text = "Device found in stock. SIM, device type and IMEI filled in. Change anything that is different.";
+    tone = "text-emerald-700";
+  } else if (stock.status === "none") text = "Not in the device stock. Fill the SIM, device type and IMEI yourself.";
+  else text = "Could not search the device stock. Fill the SIM, device type and IMEI yourself.";
+  return (
+    <p role="status" aria-live="polite" className={`mt-1.5 flex items-center gap-2 text-xs ${tone}`}>
+      {stock.status === "searching" && <Loader2 className="size-3.5 animate-spin" />}
+      {text}
+    </p>
+  );
+}
+
 /** Says what the search for the vehicle's earlier record is doing or found. */
 function VehicleLookupNote({ lookup }: { lookup: VehicleAutofill }) {
   if (lookup.status === "idle") return null;
@@ -100,7 +138,7 @@ function VehicleLookupNote({ lookup }: { lookup: VehicleAutofill }) {
   );
 }
 
-type FieldKey = "vehicleNo" | "deviceId" | "company" | "date" | "location" | "deviceType" | "simNo";
+type FieldKey = "vehicleNo" | "deviceId" | "company" | "date" | "location" | "deviceType" | "simNo" | "imei";
 type Errors = Partial<Record<FieldKey, string>>;
 
 /** Maps the server's field names to the form's. */
@@ -112,6 +150,7 @@ const SERVER_FIELD: Record<string, FieldKey> = {
   location: "location",
   deviceType: "deviceType",
   simNo: "simNo",
+  imei: "imei",
 };
 
 /**
@@ -131,6 +170,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
   const [deviceType, setDeviceType] = useState(held?.deviceType ?? "");
   const [kind, setKind] = useState<InstallationKind>(kindOf(held?.kind));
   const [simNo, setSimNo] = useState(held?.simNo ?? "");
+  const [imei, setImei] = useState(held?.imei ?? "");
   const [checked, setChecked] = useState<string[]>(held ? held.checklist : [...CHECKLIST]);
   const [notes, setNotes] = useState(held?.notes ?? "");
   const [errors, setErrors] = useState<Errors>({});
@@ -166,6 +206,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
       if (!company && r.customerId && customers.some((c) => c.id === r.customerId)) setCompany(r.customerId);
       if (!deviceType && (DEVICE_TYPES as readonly string[]).includes(r.deviceType)) setDeviceType(r.deviceType);
       if (!simNo.trim() && r.simNo) setSimNo(r.simNo);
+      if (!imei.trim() && r.imei) setImei(r.imei);
       if (!location.trim() && r.location) {
         setLocation(r.location);
         if (!pin && r.latitude != null && r.longitude != null) setPin({ lat: r.latitude, lng: r.longitude });
@@ -174,6 +215,20 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
   });
   // A vehicle whose latest record is an uninstallation can only be installed again: saving is held back.
   const removed = lookup.status === "found" && lookup.record.latestKind === "UNINSTALLATION";
+
+  // New installation: the device stock fills SIM, type and IMEI from the Device ID (only fields still empty).
+  const stock = useDeviceAutofill({
+    enabled: !held && kind === "INSTALLATION",
+    deviceId,
+    search: searchDevice,
+    onFound: (d) => {
+      if (d.status !== "FREE") return; // already installed: nothing to fill, saving is refused by the server
+      if (!simNo.trim() && d.simNo) setSimNo(d.simNo);
+      if (!imei.trim() && d.imei) setImei(d.imei);
+      if (!deviceType && (DEVICE_TYPES as readonly string[]).includes(d.deviceType)) setDeviceType(d.deviceType);
+    },
+  });
+  const searching = lookup.status === "searching" || stock.status === "searching";
 
   function reset() {
     setVehicleNo("");
@@ -184,6 +239,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     setPin(null);
     setDeviceType("");
     setSimNo("");
+    setImei("");
     setChecked([...CHECKLIST]);
     setNotes("");
     setReason("");
@@ -223,6 +279,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     vehicleNo,
     deviceId,
     simNo,
+    imei,
     installDate: date,
     location,
     latitude: pin ? pin.lat.toFixed(6) : "",
@@ -234,7 +291,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
   });
 
   // ---- Leaving the page with unsaved information: ask to hold it (or discard) first. ----
-  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, location, pin, deviceType, simNo, checked, notes]);
+  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, location, pin, deviceType, simNo, imei, checked, notes]);
   const initialSnapshot = useRef<string | null>(null);
   if (initialSnapshot.current === null) initialSnapshot.current = snapshot;
   const dirty = snapshot !== initialSnapshot.current || photoCount > 0;
@@ -354,7 +411,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy || lookup.status === "searching" || removed) return;
+    if (busy || searching || removed) return;
     const next: Errors = {};
     if (!vehicleNo.trim()) next.vehicleNo = "Enter the vehicle number.";
     if (!deviceId.trim()) next.deviceId = "Enter the device ID.";
@@ -364,6 +421,9 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     if (!date) next.date = "Choose the date.";
     if (full && !location.trim()) next.location = "Enter the location.";
     if (full && !deviceType) next.deviceType = "Choose the device type.";
+    if (!imei.trim()) {
+      if (full) next.imei = "Enter the IMEI number.";
+    } else if (!/^\d{15}$/.test(imei.trim())) next.imei = "An IMEI has exactly 15 digits.";
     const simDigits = simNo.replace(/\D/g, "").length;
     if (!simNo.trim()) {
       if (full) next.simNo = "Enter the SIM number.";
@@ -482,6 +542,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
               value={deviceId}
               onChange={(e) => setDeviceId(e.target.value)}
             />
+            <DeviceStockNote stock={stock} />
           </Field>
           <Field label="Company Name" htmlFor="company" error={errors.company}>
             <NativeSelect id="company" value={company} onChange={(e) => setCompany(e.target.value)}>
@@ -525,6 +586,17 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
               placeholder="800-123-4567"
               value={simNo}
               onChange={(e) => setSimNo(e.target.value)}
+              autoComplete="off"
+            />
+          </Field>
+          <Field label="IMEI" htmlFor="imei" error={errors.imei}>
+            <Input
+              id="imei"
+              inputMode="numeric"
+              placeholder="15 digits"
+              maxLength={15}
+              value={imei}
+              onChange={(e) => setImei(e.target.value.replace(/\D/g, ""))}
               autoComplete="off"
             />
           </Field>
@@ -599,7 +671,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
         />
       </Field>
 
-      <Button type="submit" className="w-full" disabled={busy || lookup.status === "searching" || removed}>
+      <Button type="submit" className="w-full" disabled={busy || searching || removed}>
         {busy && <Loader2 className="animate-spin" />}
         {busy ? "Saving…" : "Add Record"}
       </Button>

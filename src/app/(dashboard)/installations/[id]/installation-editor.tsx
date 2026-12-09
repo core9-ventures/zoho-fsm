@@ -42,6 +42,7 @@ export function InstallationEditor({
   const [vehicleNo, setVehicleNo] = useState(i.vehicleNo);
   const [deviceId, setDeviceId] = useState(i.deviceId);
   const [simNo, setSimNo] = useState(i.simNo ?? "");
+  const [imei, setImei] = useState(i.imei ?? "");
   const [installDate, setInstallDate] = useState(i.installDate);
   const [location, setLocation] = useState(i.location);
   const [latitude, setLatitude] = useState(i.latitude == null ? "" : String(i.latitude));
@@ -82,6 +83,7 @@ export function InstallationEditor({
         vehicleNo,
         deviceId,
         simNo,
+        imei,
         installDate,
         location,
         latitude,
@@ -170,6 +172,9 @@ export function InstallationEditor({
           </Field>
           <Field label="SIM No." htmlFor="simNo" error={errors.simNo}>
             <Input id="simNo" value={simNo} onChange={(e) => setSimNo(e.target.value)} />
+          </Field>
+          <Field label="IMEI" htmlFor="imei" error={errors.imei}>
+            <Input id="imei" inputMode="numeric" maxLength={15} value={imei} onChange={(e) => setImei(e.target.value.replace(/\D/g, ""))} />
           </Field>
         </CardContent>
       </Card>

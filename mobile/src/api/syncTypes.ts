@@ -1,3 +1,4 @@
+import type { DeviceChoice } from "@/modules/devices/devices.schema";
 import type {
   CustomerChoice,
   InstallationDetail,
@@ -21,4 +22,6 @@ export type SyncResponse = {
   installationDetails: InstallationDetail[];
   /** Companies and sites; null when nothing changed. */
   customers: CustomerChoice[] | null;
+  /** Free devices of the device stock: a full copy replaces the phone's, otherwise upserts and removals. Null: keep. */
+  devices: { upserts: DeviceChoice[]; removedIds: string[] } | null;
 };

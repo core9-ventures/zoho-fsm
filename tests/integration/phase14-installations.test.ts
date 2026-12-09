@@ -59,6 +59,7 @@ const input = (over: Partial<Record<keyof InstallationInput, unknown>> = {}) =>
     vehicleNo: ` jv-${stamp} `,
     deviceId: `DEV-${stamp}-${++seq}`,
     simNo: `03${String(stamp).replace(/\D/g, "").slice(-6).padStart(6, "0")}${String(seq).padStart(3, "0")}`,
+    imei: `8${String(stamp).replace(/\D/g, "").slice(-8).padStart(8, "0")}${String(seq).padStart(6, "0")}`,
     installDate: "2026-11-04",
     location: "Lahore",
     latitude: "",
@@ -460,10 +461,10 @@ describe("record type (new installation, uninstallation, tampering)", () => {
 describe("what is required per type", () => {
   const bare = { vehicleNo: "AB-1", deviceId: "D-1", installDate: "2026-12-08", latitude: "", longitude: "", hasTempSensor: false, checklist: [], notes: "" };
 
-  it("a new installation still needs company, SIM, location and device type", () => {
+  it("a new installation still needs company, SIM, IMEI, location and device type", () => {
     const r = createInstallationSchema.safeParse({ ...bare, kind: "INSTALLATION", customerId: "", simNo: "", location: "", deviceType: "" });
     expect(r.success).toBe(false);
-    if (!r.success) expect(r.error.issues.map((i) => i.path[0]).sort()).toEqual(["customerId", "deviceType", "location", "simNo"]);
+    if (!r.success) expect(r.error.issues.map((i) => i.path[0]).sort()).toEqual(["customerId", "deviceType", "imei", "location", "simNo"]);
   });
 
   it("an uninstallation or tampering needs only the vehicle number and Device ID", async () => {

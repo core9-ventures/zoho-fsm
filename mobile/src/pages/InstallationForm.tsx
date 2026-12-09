@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Eraser, Loader2, LocateFixed, PauseCircle, X } from "lucide-react";
+import { useDeviceAutofill, type DeviceAutofill } from "@/lib/use-device-autofill";
 import { useVehicleAutofill, type VehicleAutofill } from "@/lib/use-vehicle-autofill";
 import { useBlocker, useNavigate } from "react-router-dom";
 import {
@@ -29,7 +30,7 @@ import {
 import { Button, Field, Modal, inputClass } from "../ui/kit";
 import { useToast } from "../ui/toast";
 
-type FieldKey = "vehicleNo" | "deviceId" | "company" | "date" | "location" | "deviceType" | "simNo" | "notes";
+type FieldKey = "vehicleNo" | "deviceId" | "company" | "date" | "location" | "deviceType" | "simNo" | "imei" | "notes";
 type Errors = Partial<Record<FieldKey, string>>;
 
 /** Where the server's (and the shared schema's) field names show up on this form. */
@@ -43,6 +44,7 @@ const FIELD_OF: Record<string, FieldKey> = {
   longitude: "location",
   deviceType: "deviceType",
   simNo: "simNo",
+  imei: "imei",
   notes: "notes",
 };
 
@@ -69,6 +71,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   const [deviceType, setDeviceType] = useState(held?.deviceType ?? "");
   const [kind, setKind] = useState<InstallationKind>(kindOf(held?.kind));
   const [simNo, setSimNo] = useState(held?.simNo ?? "");
+  const [imei, setImei] = useState(held?.imei ?? "");
   const [checked, setChecked] = useState<string[]>(held ? held.checklist : [...CHECKLIST]);
   const [notes, setNotes] = useState(held?.notes ?? "");
   // What this form started from. Sent with a save, so the server keeps what the office changed on the record in the
@@ -80,6 +83,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
           vehicleNo: held.vehicleNo,
           deviceId: held.deviceId,
           simNo: held.simNo ?? "",
+          imei: held.imei ?? "",
           installDate: held.installDate,
           location: held.location,
           latitude: held.latitude != null ? held.latitude.toFixed(6) : "",
@@ -119,7 +123,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   const [clearOpen, setClearOpen] = useState(false);
 
   // ---- Leaving with unsaved information: ask to put it on hold (or discard) first. ----
-  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, location, pin, deviceType, simNo, checked, notes]);
+  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, location, pin, deviceType, simNo, imei, checked, notes]);
   const initial = useRef<string | null>(null);
   if (initial.current === null) initial.current = snapshot;
   const dirty = snapshot !== initial.current || (!held && local.length > 0);
@@ -159,6 +163,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       if (!company && r.customerId && customers.some((c) => c.id === r.customerId)) setCompany(r.customerId);
       if (!deviceType && (DEVICE_TYPES as readonly string[]).includes(r.deviceType)) setDeviceType(r.deviceType);
       if (!simNo.trim() && r.simNo) setSimNo(r.simNo);
+      if (!imei.trim() && r.imei) setImei(r.imei);
       if (!location.trim() && r.location) {
         setLocation(r.location);
         if (!pin && r.latitude != null && r.longitude != null) setPin({ lat: r.latitude, lng: r.longitude });
@@ -167,6 +172,20 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   });
   // A vehicle whose latest record is an uninstallation can only be installed again: saving is held back.
   const removed = lookup.status === "found" && lookup.record.latestKind === "UNINSTALLATION";
+
+  // New installation: the device stock fills SIM, type and IMEI from the Device ID (only fields still empty).
+  const stock = useDeviceAutofill({
+    enabled: !held && kind === "INSTALLATION",
+    deviceId,
+    search: fieldInstallations.lookupDevice,
+    onFound: (d) => {
+      if (d.status !== "FREE") return; // already installed: nothing to fill, saving is refused by the server
+      if (!simNo.trim() && d.simNo) setSimNo(d.simNo);
+      if (!imei.trim() && d.imei) setImei(d.imei);
+      if (!deviceType && (DEVICE_TYPES as readonly string[]).includes(d.deviceType)) setDeviceType(d.deviceType);
+    },
+  });
+  const searching = lookup.status === "searching" || stock.status === "searching";
 
   function reset() {
     setVehicleNo("");
@@ -177,6 +196,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     setPin(null);
     setDeviceType("");
     setSimNo("");
+    setImei("");
     setChecked([...CHECKLIST]);
     setNotes("");
     setReason("");
@@ -192,6 +212,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     vehicleNo,
     deviceId,
     simNo,
+    imei,
     installDate: date,
     location,
     latitude: pin ? pin.lat.toFixed(6) : "",
@@ -305,7 +326,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   // ---- Add Record ----
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy || lookup.status === "searching" || removed) return;
+    if (busy || searching || removed) return;
     const next: Errors = {};
     if (!vehicleNo.trim()) next.vehicleNo = "Enter the vehicle number.";
     if (!deviceId.trim()) next.deviceId = "Enter the device ID.";
@@ -316,6 +337,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     if (full && !location.trim()) next.location = "Enter the location.";
     if (full && !deviceType) next.deviceType = "Choose the device type.";
     if (full && !simNo.trim()) next.simNo = "Enter the SIM number.";
+    if (full && !imei.trim()) next.imei = "Enter the IMEI number.";
 
     // The same rules as the server (SIM digits, coordinates, lengths).
     const parsed = createInstallationSchema.safeParse({
@@ -470,6 +492,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
         <Field label="Device ID" htmlFor="deviceId" error={errors.deviceId}>
           <input id="deviceId" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} autoCapitalize="characters" aria-invalid={!!errors.deviceId} className={inputClass} />
         </Field>
+        <DeviceStockNote stock={stock} />
         <Field label="Company Name" htmlFor="company" error={errors.company}>
           <select id="company" value={company} onChange={(e) => setCompany(e.target.value)} aria-invalid={!!errors.company} className={inputClass}>
             <option value="">Choose a company…</option>
@@ -547,6 +570,9 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
         <Field label="SIM No." htmlFor="simNo" error={errors.simNo} hint="10 to 15 digits.">
           <input id="simNo" type="tel" inputMode="tel" placeholder="0300 1234567" value={simNo} onChange={(e) => setSimNo(e.target.value)} autoComplete="off" aria-invalid={!!errors.simNo} className={inputClass} />
         </Field>
+        <Field label="IMEI" htmlFor="imei" error={errors.imei} hint="15 digits.">
+          <input id="imei" type="tel" inputMode="numeric" maxLength={15} placeholder="15 digits" value={imei} onChange={(e) => setImei(e.target.value.replace(/\D/g, ""))} autoComplete="off" aria-invalid={!!errors.imei} className={inputClass} />
+        </Field>
       </section>
 
       <section className="bg-card rounded-xl border">
@@ -601,7 +627,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       </Field>
 
       <div className="flex flex-col gap-2 pb-2">
-        <Button type="submit" busy={busy && !holdOpen} disabled={lookup.status === "searching" || removed}>
+        <Button type="submit" busy={busy && !holdOpen} disabled={searching || removed}>
           Add Record
         </Button>
         <Button variant="outline" onClick={() => setHoldOpen(true)} disabled={busy}>
@@ -696,6 +722,30 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   );
 }
 
+/** Says what the search of the device stock is doing or found. */
+function DeviceStockNote({ stock }: { stock: DeviceAutofill }) {
+  if (stock.status === "idle") return null;
+  const phoneOnly = "source" in stock && stock.source === "phone";
+  const scope = phoneOnly ? " Searched the stock saved on this phone only." : "";
+  let text: string;
+  let tone = "text-muted-foreground";
+  if (stock.status === "searching") text = "Searching the device stock…";
+  else if (stock.status === "found" && stock.record.status === "USED") {
+    text = `Device ${stock.record.deviceId} is already installed${stock.record.vehicleNo ? ` on vehicle ${stock.record.vehicleNo}` : ""}.${scope}`;
+    tone = "text-destructive";
+  } else if (stock.status === "found") {
+    text = `Device found in stock. SIM, device type and IMEI filled in. Change anything that is different.${scope}`;
+    tone = "text-green-700";
+  } else if (stock.status === "none") text = `Not in the device stock. Fill the SIM, device type and IMEI yourself.${scope}`;
+  else text = "Could not search the device stock. Fill the SIM, device type and IMEI yourself.";
+  return (
+    <p role="status" aria-live="polite" className={`-mt-2 flex items-center gap-2 text-xs ${tone}`}>
+      {stock.status === "searching" && <Loader2 className="size-3.5 animate-spin" />}
+      {text}
+    </p>
+  );
+}
+
 /** Says what the search for the vehicle's earlier record is doing or found. */
 function VehicleLookupNote({ lookup }: { lookup: VehicleAutofill }) {
   if (lookup.status === "idle") return null;
@@ -731,6 +781,7 @@ const FIELD_NAME: Record<string, string> = {
   vehicleNo: "vehicle number",
   deviceId: "device ID",
   simNo: "SIM number",
+  imei: "IMEI",
   installDate: "date",
   location: "location",
   latitude: "position",

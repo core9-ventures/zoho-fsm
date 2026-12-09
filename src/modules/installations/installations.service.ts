@@ -68,6 +68,7 @@ const MERGE_FIELDS = [
   "vehicleNo",
   "deviceId",
   "simNo",
+  "imei",
   "installDate",
   "location",
   "latitude",
@@ -114,6 +115,7 @@ async function currentValues(db: AppDb, id: string): Promise<FormValues> {
     vehicleNo: r.vehicleNo,
     deviceId: r.deviceId,
     simNo: r.simNo ?? "",
+    imei: r.imei ?? "",
     installDate: day(r.installDate),
     location: r.location,
     latitude: r.latitude == null ? "" : Number(r.latitude).toFixed(6),
@@ -141,44 +143,89 @@ async function customerOrThrow(db: AppDb, customerId: string) {
   if (!customer) throw new BadRequestError("Choose a company.", { customerId: ["Choose a company."] });
 }
 
-/** A device can be installed once: refuse a Device ID that another (not deleted) installation already uses. */
+/**
+ * The new installation that still holds this Device ID, SIM or IMEI: the latest one, unless the device was uninstalled
+ * after it (then it is free to be installed again). Held records count as installed.
+ */
+async function holderOf(db: AppDb, field: "deviceId" | "simNo" | "imei", value: string, exceptId?: string) {
+  const equals = { equals: value.trim(), mode: "insensitive" as const };
+  const inst = await db.installation.findFirst({
+    where: { kind: "INSTALLATION", [field]: equals, ...(exceptId ? { id: { not: exceptId } } : {}) } as Prisma.InstallationWhereInput,
+    orderBy: { createdAt: "desc" },
+    select: { vehicleNo: true, deviceId: true, installDate: true, createdAt: true, status: true },
+  });
+  if (!inst) return null;
+  if (inst.status === "COMPLETED") {
+    // An uninstallation often has no SIM or IMEI (the technician does not know them then), so it counts when it names
+    // the same device as the installation, or the same value.
+    const removed = await db.installation.findFirst({
+      where: {
+        kind: "UNINSTALLATION",
+        status: "COMPLETED",
+        createdAt: { gt: inst.createdAt },
+        OR: [{ deviceId: { equals: inst.deviceId, mode: "insensitive" } }, { [field]: equals }],
+      } as Prisma.InstallationWhereInput,
+      select: { id: true },
+    });
+    if (removed) return null;
+  }
+  return inst;
+}
+
+/** A device can be installed once at a time: refuse a Device ID that is still installed on a vehicle. */
 async function deviceFreeOrThrow(db: AppDb, deviceId: string, exceptId?: string) {
   if (!deviceId.trim()) return;
-  const used = await db.installation.findFirst({
-    where: {
-      kind: "INSTALLATION",
-      deviceId: { equals: deviceId.trim(), mode: "insensitive" },
-      ...(exceptId ? { id: { not: exceptId } } : {}),
-    },
-    select: { vehicleNo: true, installDate: true },
-  });
+  const used = await holderOf(db, "deviceId", deviceId, exceptId);
   if (!used) return;
   const message = `Device ${deviceId.trim()} is already installed on vehicle ${used.vehicleNo} (${day(used.installDate)}).`;
   throw new ConflictError(message, { deviceId: [message] });
 }
 
-/** A SIM card goes in one device: refuse a SIM number that another (not deleted) installation already uses. */
+/** A SIM card goes in one device: refuse a SIM number that is still in use. */
 async function simFreeOrThrow(db: AppDb, simNo: string, exceptId?: string) {
   if (!simNo.trim()) return;
-  const used = await db.installation.findFirst({
-    where: {
-      kind: "INSTALLATION",
-      simNo: { equals: simNo.trim(), mode: "insensitive" },
-      ...(exceptId ? { id: { not: exceptId } } : {}),
-    },
-    select: { vehicleNo: true, installDate: true },
-  });
+  const used = await holderOf(db, "simNo", simNo, exceptId);
   if (!used) return;
   const message = `SIM ${simNo.trim()} is already used on vehicle ${used.vehicleNo || "(no vehicle no.)"} (${day(used.installDate)}).`;
   throw new ConflictError(message, { simNo: [message] });
 }
 
-/** Device ID and SIM number must each be unused. */
-async function uniqueOrThrow(db: AppDb, input: { deviceId: string; simNo: string; kind?: string }, exceptId?: string) {
-  // An uninstallation or a tampering is about a device that is already installed: the Device ID and SIM repeat there.
+/** An IMEI belongs to one device: refuse an IMEI that is still installed on a vehicle. */
+async function imeiFreeOrThrow(db: AppDb, imei: string, exceptId?: string) {
+  if (!imei.trim()) return;
+  const used = await holderOf(db, "imei", imei, exceptId);
+  if (!used) return;
+  const message = `IMEI ${imei.trim()} is already installed on vehicle ${used.vehicleNo} (${day(used.installDate)}).`;
+  throw new ConflictError(message, { imei: [message] });
+}
+
+/** Device ID, SIM number and IMEI must each be unused. */
+async function uniqueOrThrow(db: AppDb, input: { deviceId: string; simNo: string; imei?: string; kind?: string }, exceptId?: string) {
+  // An uninstallation or a tampering is about a device that is already installed: the Device ID, SIM and IMEI repeat there.
   if (input.kind && input.kind !== "INSTALLATION") return;
   await deviceFreeOrThrow(db, input.deviceId, exceptId);
   await simFreeOrThrow(db, input.simNo, exceptId);
+  await imeiFreeOrThrow(db, input.imei ?? "", exceptId);
+}
+
+/**
+ * Keeps the device stock in step with a finished record: a new installation marks the device USED, an uninstallation
+ * puts it back to FREE (a device that is not in stock is left alone).
+ */
+async function syncDeviceStock(db: AppDb, input: { kind?: string; deviceId: string }, installationId: string) {
+  const deviceId = input.deviceId.trim();
+  if (!deviceId) return;
+  const where = { deviceId: { equals: deviceId, mode: "insensitive" as const } };
+  if (kindOf(input.kind) === "INSTALLATION") {
+    await db.device.updateMany({ where, data: { status: "USED", installationId } });
+  } else if (kindOf(input.kind) === "UNINSTALLATION") {
+    await db.device.updateMany({ where, data: { status: "FREE", installationId: null } });
+  }
+}
+
+/** A deleted record no longer holds its device. */
+async function releaseDevices(db: AppDb, installationId: string) {
+  await db.device.updateMany({ where: { installationId }, data: { status: "FREE", installationId: null } });
 }
 
 /** The finished records of a vehicle in the company (spaces, dashes and case ignored), the latest first. Held ones are left out. */
@@ -214,6 +261,7 @@ function dataOf(input: InstallationInput | HoldInstallationInput) {
     vehicleNo: input.vehicleNo.toUpperCase(),
     deviceId: input.deviceId,
     simNo: nullIfEmpty(input.simNo),
+    imei: nullIfEmpty(input.imei),
     installDate: new Date(`${input.installDate}T00:00:00Z`),
     location: input.location,
     latitude: input.latitude === "" ? null : new Prisma.Decimal(Number(input.latitude).toFixed(6)),
@@ -358,6 +406,7 @@ export const installationsService = {
       },
       select: { id: true },
     });
+    await syncDeviceStock(db, input, id);
     return { ...saved, merged };
   },
 
@@ -367,7 +416,9 @@ export const installationsService = {
     if (input.customerId) await customerOrThrow(db, input.customerId);
     await uniqueOrThrow(db, input);
     await orderOrThrow(db, actor, input);
-    return db.installation.create({ data: { companyId, ...dataOf(input), ...fillData(input.fill) }, select: { id: true } });
+    const created = await db.installation.create({ data: { companyId, ...dataOf(input), ...fillData(input.fill) }, select: { id: true } });
+    await syncDeviceStock(db, input, created.id);
+    return created;
   },
 
   /**
@@ -488,6 +539,7 @@ export const installationsService = {
       customerName: r.customer?.name ?? "",
       deviceType: r.deviceType,
       simNo: r.simNo ?? "",
+      imei: r.imei ?? "",
       location: r.location,
       latitude: num(r.latitude),
       longitude: num(r.longitude),
@@ -529,6 +581,7 @@ export const installationsService = {
       holdAt: r.holdAt ? r.holdAt.toISOString() : null,
       fillHistory: Array.isArray(r.fillHistory) ? (r.fillHistory as unknown as FillPoint[]) : [],
       simNo: r.simNo,
+      imei: r.imei,
       fill:
         r.fillLatitude != null && r.fillLongitude != null
           ? { lat: Number(r.fillLatitude), lng: Number(r.fillLongitude), accuracy: r.fillAccuracy, at: (r.fillAt ?? r.createdAt).toISOString() }
@@ -616,12 +669,14 @@ export const installationsService = {
   async discardHeld(db: AppDb, actor: CurrentUser, id: string) {
     await heldMineOrThrow(db, actor, id);
     await db.installation.delete({ where: { id } });
+    await releaseDevices(db, id);
   },
 
   async remove(db: AppDb, id: string) {
     const row = await db.installation.findFirst({ where: { id }, select: { id: true } });
     if (!row) throw new NotFoundError("Installation", id);
     await db.installation.delete({ where: { id } });
+    await releaseDevices(db, id);
   },
 
   /** Used by the file route: may this user open files of this installation? */

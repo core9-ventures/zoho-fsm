@@ -171,6 +171,7 @@ model Company {
   payments                Payment[]
   maintenancePlans        MaintenancePlan[]
   installations           Installation[]
+  devices                 Device[]
   technicianLocations     TechnicianLocation[]
   notifications           Notification[]
   numberSequences         NumberSequence[]
@@ -1004,6 +1005,8 @@ model Installation {
   vehicleNo     String
   deviceId      String
   simNo         String?
+  /// The device's IMEI (15 digits). Required for a new installation, optional for an uninstallation or tampering.
+  imei          String?
   installDate   DateTime  @db.Date
   location      String
   latitude      Decimal?  @db.Decimal(9, 6)
@@ -1041,4 +1044,30 @@ model Installation {
   @@index([companyId, customerId])
   @@index([companyId, status])
   @@index([companyId, kind])
+}
+
+/// A device the office put in stock (uploaded from an Excel file). The new-installation form fills SIM, type and IMEI
+/// from it. FREE until a new installation uses it; back to FREE when it is uninstalled.
+model Device {
+  id             String    @id @default(cuid())
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id])
+  deviceId       String
+  simNo          String
+  deviceType     String
+  imei           String
+  /// FREE or USED.
+  status         String    @default("FREE")
+  /// The installation record that used it (null while FREE).
+  installationId String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  createdById    String?
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById    String?
+  deletedAt      DateTime? @db.Timestamptz(3)
+
+  @@index([companyId, deviceId])
+  @@index([companyId, simNo])
+  @@index([companyId, imei])
+  @@index([companyId, status])
 }

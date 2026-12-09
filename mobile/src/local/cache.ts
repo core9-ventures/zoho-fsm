@@ -1,4 +1,5 @@
 import type { PagedResult } from "@/lib/pagination";
+import { PHONE_STOCK_MAX, type DeviceChoice, type DeviceLookup } from "@/modules/devices/devices.schema";
 import type {
   CustomerChoice,
   InstallationDetail,
@@ -213,6 +214,7 @@ export const installationsCache = {
         customerName: item.customerName,
         deviceType: item.deviceType,
         simNo: detail?.simNo ?? "",
+        imei: detail?.imei ?? "",
         location: item.location,
         latitude: detail?.latitude ?? null,
         longitude: detail?.longitude ?? null,
@@ -262,6 +264,48 @@ export const customersCache = {
       return rows.map((r) => parse<CustomerChoice>(r.data));
     }, null),
 };
+
+// ---- Device stock (free devices of the office's stock, for the new-installation form) ----
+
+export const devicesCache = {
+  /** The saved stock entry of a Device ID (capital letters ignored), or null. Everything saved is a free device. */
+  find: (deviceId: string): Promise<DeviceLookup | null> =>
+    safe(async () => {
+      const db = await getDb();
+      if (!db) return null;
+      const row = (
+        await db.all<{ data: string }>("SELECT data FROM devices WHERE device_key = ? ORDER BY saved_at DESC LIMIT 1", [
+          deviceId.trim().toLowerCase(),
+        ])
+      )[0];
+      if (!row) return null;
+      return { ...parse<DeviceChoice>(row.data), status: "FREE", vehicleNo: "" };
+    }, null),
+
+  /** A device used on this phone (a new installation saved here) is no longer free. */
+  remove: (deviceId: string) =>
+    safe(async () => {
+      const db = await getDb();
+      await db?.batch([{ sql: "DELETE FROM devices WHERE device_key = ?", params: [deviceId.trim().toLowerCase()] }]);
+    }, undefined),
+};
+
+/** The statements that bring the saved stock in step with what the server sent (see `SyncResponse.devices`). */
+function deviceStatements(devices: NonNullable<SyncResponse["devices"]>, full: boolean, at: number): Statement[] {
+  return [
+    ...(full ? [{ sql: "DELETE FROM devices" }] : []),
+    ...devices.removedIds.map((id) => ({ sql: "DELETE FROM devices WHERE id = ?", params: [id] })),
+    ...devices.upserts.map((d) => ({
+      sql: "INSERT OR REPLACE INTO devices (id, device_key, data, saved_at) VALUES (?, ?, ?, ?)",
+      params: [d.id, d.deviceId.trim().toLowerCase(), JSON.stringify(d), at],
+    })),
+    // Only the newest devices are kept, so the phone database stays small.
+    {
+      sql: "DELETE FROM devices WHERE id NOT IN (SELECT id FROM devices ORDER BY saved_at DESC LIMIT ?)",
+      params: [PHONE_STOCK_MAX],
+    },
+  ];
+}
 
 // ---- Sync (the whole window in one go) ----
 
@@ -338,6 +382,8 @@ export const syncCache = {
             { sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('customers_saved', ?)", params: [String(at)] },
           ]
         : []),
+      // Device stock (only when the server could read it)
+      ...(res.devices ? deviceStatements(res.devices, res.full, at) : []),
       { sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_state', ?)", params: [JSON.stringify(state)] },
     ]);
     return state;

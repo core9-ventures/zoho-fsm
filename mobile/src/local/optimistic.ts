@@ -6,7 +6,7 @@ import type {
 } from "@/modules/installations/installations.schema";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 import type { FieldAction, FieldJob, FieldJobDetail } from "../api/jobTypes";
-import { customersCache, installationsCache, jobsCache } from "./cache";
+import { customersCache, devicesCache, installationsCache, jobsCache } from "./cache";
 import { getDb } from "./db";
 
 /**
@@ -152,6 +152,7 @@ export const optimistic = {
       holdBy: "",
       customerId: input.customerId || null,
       simNo: input.simNo || null,
+      imei: input.imei || null,
       fill: input.fill ? { lat: input.fill.lat, lng: input.fill.lng, accuracy: input.fill.accuracy, at: at.toISOString() } : null,
       fillHistory: existing?.fillHistory ?? [],
       holdAt: null,
@@ -182,5 +183,7 @@ export const optimistic = {
     };
     await installationsCache.saveDetail(detail);
     await installationsCache.saveList([item]);
+    // A new installation uses the device: it is no longer free in the phone's copy of the stock.
+    if (status === "COMPLETED" && detail.kind === "INSTALLATION" && detail.deviceId) await devicesCache.remove(detail.deviceId);
   },
 };

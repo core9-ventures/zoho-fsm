@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FieldJobDetail, FieldJobList } from "@/modules/field/field.schema";
+import type { DeviceChoice } from "@/modules/devices/devices.schema";
 import type {
   CustomerChoice,
   InstallationDetail,
@@ -32,4 +33,10 @@ export type SyncResponse = {
   installationDetails: InstallationDetail[];
   /** Companies and saved sites for the installation form; null when nothing changed. */
   customers: CustomerChoice[] | null;
+  /**
+   * The free devices of the device stock, so the new-installation form can fill SIM, type and IMEI without a signal.
+   * A full copy replaces the phone's stock; otherwise `upserts` are added or updated and `removedIds` dropped.
+   * Null when the stock could not be read (the phone keeps what it has).
+   */
+  devices: { upserts: DeviceChoice[]; removedIds: string[] } | null;
 };

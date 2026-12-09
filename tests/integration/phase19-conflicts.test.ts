@@ -76,6 +76,7 @@ const form = (over: Record<string, unknown> = {}) => ({
   vehicleNo: `cf-${stamp}`,
   deviceId: `CF-${stamp}-${++seq}`,
   simNo: `03${stamp.replace(/\D/g, "").slice(-6).padStart(6, "0")}${String(seq).padStart(3, "0")}`,
+  imei: `9${stamp.replace(/\D/g, "").slice(-8).padStart(8, "0")}${String(seq).padStart(6, "0")}`,
   installDate: "2026-11-04",
   location: "Lahore",
   latitude: "",
@@ -273,7 +274,7 @@ describe("Offline Phase 5 — installations changed by the office", () => {
 
 describe("mergeWithServer", () => {
   const base = {
-    customerId: "c1", vehicleNo: "AB-1", deviceId: "D1", simNo: "", installDate: "2026-11-04", location: "L",
+    customerId: "c1", vehicleNo: "AB-1", deviceId: "D1", simNo: "", imei: "", installDate: "2026-11-04", location: "L",
     latitude: "", longitude: "", deviceType: "DMS camera", kind: "INSTALLATION", hasTempSensor: false, checklist: ["A", "B"], notes: "",
   };
 

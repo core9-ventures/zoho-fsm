@@ -23,7 +23,7 @@ const sqliteModule = (() => {
 const holder: { db: Db | null } = { db: null };
 vi.mock("../../mobile/src/local/db", () => ({ getDb: async () => holder.db }));
 
-import { addDays, customersCache, installationsCache, jobsCache, jobsInWindow, syncCache } from "../../mobile/src/local/cache";
+import { addDays, customersCache, devicesCache, installationsCache, jobsCache, jobsInWindow, syncCache } from "../../mobile/src/local/cache";
 
 function memoryDb(): Db {
   const sql = new sqliteModule!.DatabaseSync(":memory:");
@@ -244,6 +244,40 @@ describe.skipIf(!sqliteModule)('sync: applying the server answer', () => {
     expect((await installationsCache.loadList({ status: 'ON_HOLD' }))!.items.map((i) => i.id)).toEqual(['i3']);
     expect(await installationsCache.loadDetail('i1')).not.toBeNull();
     expect((await customersCache.load())!.map((c) => c.name)).toEqual(['Acme']);
+  });
+
+  describe('device stock', () => {
+    const dev = (n: number) => ({ id: `d${n}`, deviceId: `Dev-${n}`, simNo: `0300000000${n}`, deviceType: 'DMS camera', imei: `35000000000000${n}` });
+    const count = async () => ((await holder.db!.all<{ n: number }>('SELECT COUNT(*) AS n FROM devices'))[0].n);
+
+    it('a full copy saves the free devices and a Device ID is found without caring about capital letters', async () => {
+      await syncCache.apply(answer({ devices: { upserts: [dev(1), dev(2)], removedIds: [] } }), 1000);
+      expect(await devicesCache.find('DEV-1')).toMatchObject({ simNo: '03000000001', status: 'FREE', vehicleNo: '' });
+      expect(await devicesCache.find('dev-9')).toBeNull();
+    });
+
+    it('a later answer adds changes and drops devices that are no longer free; null leaves the stock alone', async () => {
+      await syncCache.apply(answer({ devices: { upserts: [dev(1), dev(2)], removedIds: [] } }), 1000);
+      await syncCache.apply(answer({ full: false, devices: { upserts: [dev(3)], removedIds: ['d1'] } }), 2000);
+      expect(await devicesCache.find('Dev-1')).toBeNull();
+      expect(await devicesCache.find('Dev-3')).not.toBeNull();
+      await syncCache.apply(answer({ full: false, devices: null }), 3000);
+      expect(await count()).toBe(2);
+    });
+
+    it('a full copy replaces the stock, and a device used on the phone is dropped', async () => {
+      await syncCache.apply(answer({ devices: { upserts: [dev(1), dev(2)], removedIds: [] } }), 1000);
+      await syncCache.apply(answer({ devices: { upserts: [dev(4)], removedIds: [] } }), 2000);
+      expect(await count()).toBe(1);
+      await devicesCache.remove('DEV-4');
+      expect(await count()).toBe(0);
+    });
+
+    it('keeps at most 5,000 devices on the phone', async () => {
+      const many = Array.from({ length: 5003 }, (_, i) => ({ ...dev(1), id: `m${i}`, deviceId: `M-${i}` }));
+      await syncCache.apply(answer({ devices: { upserts: many, removedIds: [] } }), 1000);
+      expect(await count()).toBe(5000);
+    });
   });
 
   it('an incremental answer keeps the details that were not sent again, and updates the ones that were', async () => {

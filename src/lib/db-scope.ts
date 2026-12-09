@@ -31,6 +31,7 @@ export const TENANT_MODELS = new Set<string>([
   "WorkOrderIssue",
   "WorkOrderServiceForm",
   "Installation",
+  "Device",
   "TechnicianLocation",
   "Invoice",
   "InvoiceLine",
@@ -69,6 +70,7 @@ export const SOFT_DELETE_MODELS = new Set<string>([
   "WorkOrderIssue",
   "WorkOrderServiceForm",
   "Installation",
+  "Device",
   "TechnicianLocation",
   "Invoice",
   "InvoiceLine",
@@ -82,7 +84,7 @@ const STAMPED_MODELS = SOFT_DELETE_MODELS;
 
 /** Writes to these are recorded in AuditLog. */
 export const AUDITED_MODELS = new Set<string>(
-  [...SOFT_DELETE_MODELS].filter((m) => !["TechnicianLocation", "Notification"].includes(m)),
+  [...SOFT_DELETE_MODELS].filter((m) => !["TechnicianLocation", "Notification", "Device"].includes(m)),
 );
 
 const READ_OPS = new Set([

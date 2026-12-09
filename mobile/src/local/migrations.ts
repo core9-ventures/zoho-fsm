@@ -109,6 +109,19 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE outbox ADD COLUMN error_code TEXT`,
     ],
   },
+  {
+    version: 5,
+    statements: [
+      // The free devices of the office's device stock (newest 5,000), searched by Device ID on the new-installation form.
+      `CREATE TABLE IF NOT EXISTS devices (
+        id TEXT PRIMARY KEY,
+        device_key TEXT NOT NULL,
+        data TEXT NOT NULL,
+        saved_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS devices_key ON devices (device_key)`,
+    ],
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

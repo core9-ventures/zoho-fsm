@@ -73,11 +73,16 @@ export type InstallationStatus = (typeof INSTALLATION_STATUSES)[number];
 export const STATUS_LABEL: Record<InstallationStatus, string> = { COMPLETED: "Completed", ON_HOLD: "On hold" };
 
 /** SIM phone number: optional; when given, digits with spaces, + - ( ) allowed and 10 to 15 digits in all. */
-const simNumber = optionalText(30)
+export const simNumber = optionalText(30)
   .regex(/^[0-9+\-\s()]*$/, "Use digits, spaces, + and - only.")
   .refine((s) => s === "" || (s.replace(/\D/g, "").length >= 10 && s.replace(/\D/g, "").length <= 15), {
     message: "A SIM number has 10 to 15 digits.",
   });
+
+/** IMEI of the device: optional; when given, exactly 15 digits. */
+export const imeiNumber = optionalText(20).refine((s) => s === "" || /^\d{15}$/.test(s), {
+  message: "An IMEI has exactly 15 digits.",
+}).default("");
 
 /** The phone's position when the form is saved (from the browser's location, not typed). */
 export const fillLocationSchema = z.object({
@@ -98,6 +103,7 @@ export const installationBaseSchema = z
     vehicleNo: z.string(),
     deviceId: z.string(),
     simNo: z.string(),
+    imei: z.string(),
     installDate: z.string(),
     location: z.string(),
     latitude: z.string(),
@@ -130,6 +136,8 @@ const createFields = z.object({
   deviceId: requiredText(60, "Device ID"),
   /** Phone number of the SIM; required for a new installation only. */
   simNo: simNumber,
+  /** IMEI of the device; required for a new installation only. */
+  imei: imeiNumber,
   installDate: day,
   location: z.string().trim().max(200),
   latitude: latitudeText,
@@ -154,6 +162,7 @@ export const createInstallationSchema = createFields
     };
     need(v.customerId !== "", "customerId", "Choose a company.");
     need(v.simNo !== "", "simNo", "Enter the SIM number.");
+    need(v.imei !== "", "imei", "Enter the IMEI number.");
     need(v.location !== "", "location", "Location is required.");
     need(v.deviceType !== "", "deviceType", "Choose the device type.");
   })
@@ -173,6 +182,7 @@ export const holdInstallationSchema = z
     vehicleNo: z.string().trim().max(30),
     deviceId: z.string().trim().max(60),
     simNo: simNumber,
+    imei: imeiNumber,
     installDate: day,
     location: z.string().trim().max(200),
     latitude: latitudeText,
@@ -234,6 +244,7 @@ export type InstallationListItem = {
 export type InstallationDetail = Omit<InstallationListItem, "fileCount" | "thumbs"> & {
   customerId: string | null;
   simNo: string | null;
+  imei: string | null;
   /** Where the technician's phone was when the form was saved. */
   fill: { lat: number; lng: number; accuracy: number | null; at: string } | null;
   /** Earlier positions (oldest first), kept when the form was saved again after an office hold. */
@@ -262,6 +273,7 @@ export type VehicleLookup = {
   customerName: string;
   deviceType: string;
   simNo: string;
+  imei: string;
   location: string;
   latitude: number | null;
   longitude: number | null;
