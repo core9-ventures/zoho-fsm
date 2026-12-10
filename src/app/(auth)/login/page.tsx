@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Wrench } from "lucide-react";
 import { LoginForm } from "./login-form";
+import { APP_VERSION } from "@/lib/version";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -29,6 +30,7 @@ export default async function LoginPage({
           </Alert>
         )}
         <LoginForm callbackUrl={callbackUrl} />
+        <p className="text-muted-foreground text-center text-sm font-medium">Version {APP_VERSION}</p>
       </div>
     </main>
   );

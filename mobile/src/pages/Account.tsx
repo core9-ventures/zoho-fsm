@@ -4,6 +4,7 @@ import { apiBaseUrl } from "../config";
 import { useAsync } from "../data/useAsync";
 import { OfflineStatus } from "../components/OfflineStatus";
 import { useSession } from "../session";
+import { APP_VERSION } from "../version";
 
 /** Who is signed in (read from the server) and the server the app is connected to. */
 export function Account() {
@@ -59,6 +60,7 @@ export function Account() {
       >
         Sign out
       </button>
+      <p className="text-muted-foreground text-center text-sm font-medium">FieldServe version {APP_VERSION}</p>
     </div>
   );
 }

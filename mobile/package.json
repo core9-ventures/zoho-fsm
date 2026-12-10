@@ -1,7 +1,7 @@
 {
   "name": "fieldserve-mobile",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "FieldServe Android app (Capacitor + React). Online in Stage 1; offline comes in Stage 2.",
   "scripts": {

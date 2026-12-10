@@ -129,7 +129,7 @@ export function CustomerSheet({
             label="Notes"
             htmlFor="c-notes"
             error={e.notes?.message}
-            hint="Gate codes, preferred times, billing contact…"
+            hint="Yard access, preferred times, fleet manager contact…"
           >
             <Textarea id="c-notes" rows={3} {...register("notes")} />
           </Field>

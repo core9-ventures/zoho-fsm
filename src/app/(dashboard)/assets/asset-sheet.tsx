@@ -76,7 +76,7 @@ export function AssetSheet({
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>{asset ? `Edit ${asset.name}` : "New asset"}</SheetTitle>
-          <SheetDescription>Equipment you service at a customer site, with its warranty.</SheetDescription>
+          <SheetDescription>A customer vehicle and the tracking device fitted on it, with its warranty.</SheetDescription>
         </SheetHeader>
 
         <form id="asset-form" onSubmit={onSubmit} noValidate className="space-y-4 px-4">
@@ -112,11 +112,11 @@ export function AssetSheet({
             </NativeSelect>
           </Field>
           <Field label="Name" htmlFor="as-name" error={e.name?.message}>
-            <Input id="as-name" placeholder="Split AC — Bedroom" {...register("name")} aria-invalid={!!e.name} />
+            <Input id="as-name" placeholder="Toyota Hilux — LEA-1234" {...register("name")} aria-invalid={!!e.name} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Category" htmlFor="as-cat" error={e.category?.message}>
-              <Input id="as-cat" placeholder="Split AC, Chiller…" {...register("category")} />
+              <Input id="as-cat" placeholder="GPS tracker, Dashcam, MDVR…" {...register("category")} />
             </Field>
             <Field label="Status" htmlFor="as-status" error={e.status?.message}>
               <NativeSelect id="as-status" {...register("status")}>
@@ -128,14 +128,14 @@ export function AssetSheet({
               </NativeSelect>
             </Field>
             <Field label="Brand" htmlFor="as-brand" error={e.brand?.message}>
-              <Input id="as-brand" {...register("brand")} />
+              <Input id="as-brand" placeholder="Magnum, Teltonika…" {...register("brand")} />
             </Field>
             <Field label="Model" htmlFor="as-model" error={e.model?.message}>
-              <Input id="as-model" {...register("model")} />
+              <Input id="as-model" placeholder="FMB920" {...register("model")} />
             </Field>
           </div>
           <Field label="Serial number" htmlFor="as-serial" error={e.serialNo?.message}>
-            <Input id="as-serial" {...register("serialNo")} />
+            <Input id="as-serial" placeholder="Device ID, IMEI or serial number" {...register("serialNo")} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Install date" htmlFor="as-install" error={e.installDate?.message}>

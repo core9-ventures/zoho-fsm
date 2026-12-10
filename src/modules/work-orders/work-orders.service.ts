@@ -311,34 +311,41 @@ async function toDetail(
   };
 }
 
+/** The filter of the work orders list, shared with the Excel export. */
+export function workOrderListWhere(
+  q: Pick<WorkOrderListQuery, "search" | "status" | "priority" | "customerId">,
+): Prisma.WorkOrderWhereInput {
+  const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
+  const statusWhere: Prisma.WorkOrderWhereInput =
+    q.status === "open"
+      ? { status: { in: OPEN_WORK_ORDER_STATUSES } }
+      : q.status === "overdue"
+        ? { status: { in: OPEN_WORK_ORDER_STATUSES }, dueDate: { lt: new Date() } }
+        : q.status
+          ? { status: q.status as WorkOrderStatus }
+          : {};
+  return {
+    ...statusWhere,
+    ...(q.priority ? { priority: q.priority } : {}),
+    ...(q.customerId ? { customerId: q.customerId } : {}),
+    ...(has
+      ? {
+          OR: [
+            { number: has },
+            { title: has },
+            { zohoTicket: has },
+            { purchaseOrder: has },
+            { customer: { name: has } },
+            { asset: { name: has } },
+          ],
+        }
+      : {}),
+  };
+}
+
 export const workOrdersService = {
   async list(db: AppDb, q: WorkOrderListQuery): Promise<PagedResult<WorkOrderListItem>> {
-    const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
-    const statusWhere: Prisma.WorkOrderWhereInput =
-      q.status === "open"
-        ? { status: { in: OPEN_WORK_ORDER_STATUSES } }
-        : q.status === "overdue"
-          ? { status: { in: OPEN_WORK_ORDER_STATUSES }, dueDate: { lt: new Date() } }
-          : q.status
-            ? { status: q.status as WorkOrderStatus }
-            : {};
-    const where: Prisma.WorkOrderWhereInput = {
-      ...statusWhere,
-      ...(q.priority ? { priority: q.priority } : {}),
-      ...(q.customerId ? { customerId: q.customerId } : {}),
-      ...(has
-        ? {
-            OR: [
-              { number: has },
-              { title: has },
-              { zohoTicket: has },
-              { purchaseOrder: has },
-              { customer: { name: has } },
-              { asset: { name: has } },
-            ],
-          }
-        : {}),
-    };
+    const where = workOrderListWhere(q);
     const orderBy: Prisma.WorkOrderOrderByWithRelationInput[] =
       q.sortBy === "dueDate"
         ? [{ dueDate: { sort: q.sortDir, nulls: "last" } }, { createdAt: "desc" }]

@@ -118,15 +118,22 @@ const zoneOf = async (db: AppDb, companyId: string) =>
 
 const OPEN = ["NEW", "ESTIMATED"] as const;
 
+/** The filter of the requests list, shared with the Excel export. */
+export function requestListWhere(
+  q: Pick<RequestListQuery, "status" | "source" | "priority" | "search">,
+): Prisma.ServiceRequestWhereInput {
+  const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
+  return {
+    ...(q.status === "open" ? { status: { in: [...OPEN] } } : q.status === "all" ? {} : { status: q.status }),
+    ...(q.source ? { source: q.source } : {}),
+    ...(q.priority ? { priority: q.priority } : {}),
+    ...(has ? { OR: [{ number: has }, { title: has }, { zohoTicket: has }, { customer: { name: has } }] } : {}),
+  };
+}
+
 export const requestsService = {
   async list(db: AppDb, actor: CurrentUser, q: RequestListQuery): Promise<PagedResult<RequestDto>> {
-    const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
-    const where: Prisma.ServiceRequestWhereInput = {
-      ...(q.status === "open" ? { status: { in: [...OPEN] } } : q.status === "all" ? {} : { status: q.status }),
-      ...(q.source ? { source: q.source } : {}),
-      ...(q.priority ? { priority: q.priority } : {}),
-      ...(has ? { OR: [{ number: has }, { title: has }, { zohoTicket: has }, { customer: { name: has } }] } : {}),
-    };
+    const where = requestListWhere(q);
     const tz = await zoneOf(db, companyOf(actor));
     const skip = (q.page - 1) * q.pageSize;
     const [items, total] = await Promise.all([

@@ -4,6 +4,7 @@ import { NewWorkOrderButton } from "./work-order-sheet";
 import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { UrlSelect } from "@/components/data-table/url-select";
+import { ExportButton } from "@/components/domain/excel-import";
 import { PriorityText, WorkOrderStatusBadge } from "@/components/domain/badges";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -41,7 +42,10 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: S
           <h1 className="text-2xl font-semibold tracking-tight">Work orders</h1>
           <p className="text-muted-foreground text-sm">Every job from intake to completion.</p>
         </div>
-        <NewWorkOrderButton customers={customers} templates={templates} />
+        <div className="flex flex-wrap gap-2">
+          <ExportButton exportUrl="/api/v1/work-orders/export" />
+          <NewWorkOrderButton customers={customers} templates={templates} />
+        </div>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">

@@ -22,7 +22,7 @@ export function NewInstallation() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{data.held ? "Continue installation" : "New installation"}</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{data.held ? "Continue installation" : "Installation"}</h1>
         <p className="text-muted-foreground text-sm">
           {data.held
             ? "This record is on hold. Finish it and tap Add Record, or put it on hold again."

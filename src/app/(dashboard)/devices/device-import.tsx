@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Download, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { ExportButton } from "@/components/domain/excel-import";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -120,6 +121,7 @@ export function DeviceImport() {
               <Download /> Sample file
             </a>
           </Button>
+          <ExportButton exportUrl="/api/v1/devices/export" />
           <input
             ref={input}
             type="file"

@@ -37,7 +37,7 @@ export function MyInstallations() {
         <Link to="/my-jobs" className="text-muted-foreground inline-flex items-center gap-1 text-sm">
           <ArrowLeft className="size-4" /> My jobs
         </Link>
-        <h1 className="text-xl font-semibold">Completed installations</h1>
+        <h1 className="text-xl font-semibold">Completed jobs</h1>
         <p className="text-muted-foreground text-sm">{total} in total</p>
       </div>
       {items.length === 0 ? (

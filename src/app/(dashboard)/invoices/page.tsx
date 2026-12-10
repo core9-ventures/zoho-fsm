@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { UrlSelect } from "@/components/data-table/url-select";
+import { ExportButton } from "@/components/domain/excel-import";
 import { InvoiceStatusBadge } from "@/components/domain/badges";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -42,11 +43,14 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Sea
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
-        <p className="text-muted-foreground text-sm">
-          Create an invoice from a completed work order, issue it, then record payments. Partial payments are fine.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
+          <p className="text-muted-foreground text-sm">
+            Create an invoice from a completed work order, issue it, then record payments. Partial payments are fine.
+          </p>
+        </div>
+        <ExportButton exportUrl="/api/v1/invoices/export" />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">

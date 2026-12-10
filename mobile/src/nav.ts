@@ -25,7 +25,7 @@ export type NavItem = { to: string; label: string; icon: LucideIcon; phase: numb
 /** Technician: bottom tabs (the same three as the web app). */
 export const TECH_TABS: NavItem[] = [
   { to: "/my-jobs", label: "My jobs", icon: Briefcase, phase: 3 },
-  { to: "/new-installation", label: "New installation", icon: PlusCircle, phase: 3 },
+  { to: "/new-installation", label: "Installation", icon: PlusCircle, phase: 3 },
   { to: "/account", label: "Account", icon: User, phase: 3 },
 ];
 

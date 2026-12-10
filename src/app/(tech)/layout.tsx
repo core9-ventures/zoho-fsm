@@ -51,7 +51,7 @@ export default async function TechLayout({ children }: { children: React.ReactNo
           <CalendarCheck className="size-5" /> My jobs
         </Link>
         <Link href="/new-installation" className="flex flex-col items-center gap-1 py-3 text-xs font-medium">
-          <PlusCircle className="size-5" /> New installation
+          <PlusCircle className="size-5" /> Installation
         </Link>
         <Link href="/account" className="flex flex-col items-center gap-1 py-3 text-xs">
           <KeyRound className="size-5" /> Account

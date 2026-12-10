@@ -186,25 +186,33 @@ async function settle(db: AppDb, id: string) {
 const lockInvoice = (db: AppDb, id: string) =>
   db.$rawInContext((tx) => tx.$queryRaw`SELECT "id" FROM "Invoice" WHERE "id" = ${id} FOR UPDATE`);
 
+/** The filter of the invoices list, shared with the Excel export. `todayDate` is today in the company's time zone. */
+export function invoiceListWhere(
+  q: Pick<InvoiceListQuery, "search" | "status">,
+  todayDate: Date,
+): Prisma.InvoiceWhereInput {
+  const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
+  const statusWhere: Prisma.InvoiceWhereInput =
+    q.status === "all"
+      ? {}
+      : q.status === "open"
+        ? { status: { in: UNPAID } }
+        : q.status === "OVERDUE"
+          ? { status: { in: UNPAID }, dueDate: { lt: todayDate } }
+          : q.status === "SENT" || q.status === "PARTIALLY_PAID"
+            ? { status: q.status, OR: [{ dueDate: null }, { dueDate: { gte: todayDate } }] }
+            : { status: q.status };
+  return {
+    ...statusWhere,
+    ...(has ? { AND: [{ OR: [{ number: has }, { customer: { name: has } }, { workOrder: { number: has } }] }] } : {}),
+  };
+}
+
 export const invoicesService = {
   async list(db: AppDb, actor: CurrentUser, q: InvoiceListQuery): Promise<PagedResult<InvoiceListItem>> {
     const today = todayIn((await companyInfo(db, companyOf(actor))).timeZone);
     const todayDate = dateOrNull(today)!;
-    const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
-    const statusWhere: Prisma.InvoiceWhereInput =
-      q.status === "all"
-        ? {}
-        : q.status === "open"
-          ? { status: { in: UNPAID } }
-          : q.status === "OVERDUE"
-            ? { status: { in: UNPAID }, dueDate: { lt: todayDate } }
-            : q.status === "SENT" || q.status === "PARTIALLY_PAID"
-              ? { status: q.status, OR: [{ dueDate: null }, { dueDate: { gte: todayDate } }] }
-              : { status: q.status };
-    const where: Prisma.InvoiceWhereInput = {
-      ...statusWhere,
-      ...(has ? { AND: [{ OR: [{ number: has }, { customer: { name: has } }, { workOrder: { number: has } }] }] } : {}),
-    };
+    const where = invoiceListWhere(q, todayDate);
     const [items, total] = await Promise.all([
       db.invoice.findMany({
         where,

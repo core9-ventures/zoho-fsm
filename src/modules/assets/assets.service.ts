@@ -113,28 +113,36 @@ async function assertOwnership(db: AppDb, i: AssetInput) {
   }
 }
 
+/** The filter of the assets list, shared with the Excel export. */
+export function assetListWhere(
+  q: Pick<AssetListQuery, "customerId" | "status" | "warranty" | "search">,
+  today: string,
+): Prisma.AssetWhereInput {
+  const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
+  return {
+    ...(q.customerId ? { customerId: q.customerId } : {}),
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.warranty ? warrantyWhere(q.warranty, today) : {}),
+    ...(has
+      ? {
+          OR: [
+            { name: has },
+            { serialNo: has },
+            { brand: has },
+            { model: has },
+            { category: has },
+            { customer: { name: has } },
+          ],
+        }
+      : {}),
+  };
+}
+
 /** `timeZone` is the company's IANA zone: it decides what "today" is for warranty states. */
 export const assetsService = {
   async list(db: AppDb, q: AssetListQuery, timeZone: string): Promise<PagedResult<AssetDto>> {
     const today = todayIn(timeZone);
-    const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
-    const where: Prisma.AssetWhereInput = {
-      ...(q.customerId ? { customerId: q.customerId } : {}),
-      ...(q.status ? { status: q.status } : {}),
-      ...(q.warranty ? warrantyWhere(q.warranty, today) : {}),
-      ...(has
-        ? {
-            OR: [
-              { name: has },
-              { serialNo: has },
-              { brand: has },
-              { model: has },
-              { category: has },
-              { customer: { name: has } },
-            ],
-          }
-        : {}),
-    };
+    const where = assetListWhere(q, today);
     // Nulls last so "no warranty" assets do not crowd the top of a warranty sort.
     const orderBy: Prisma.AssetOrderByWithRelationInput[] =
       q.sortBy === "warrantyEndDate"

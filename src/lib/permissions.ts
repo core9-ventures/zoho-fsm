@@ -82,6 +82,9 @@ export function permissionForApi(pathname: string, method: string): PermissionRu
   if (/^work-orders\/[^/]+\/schedule$/.test(path)) return method === "GET" ? "dispatch:view" : "dispatch:edit";
   if (/^work-orders\/[^/]+\/status$/.test(path) && method === "POST") return ["workOrders:edit", "workOrders:close"];
   if (/^(requests|estimates)\/[^/]+\/convert$/.test(path) && method === "POST") return "workOrders:create";
+  // An Excel import adds records, so it needs "create" (it is a POST on a fixed name, not on a record id).
+  const importOf = method === "POST" ? /^(customers|assets|requests|users|service-items)\/import$/.exec(path) : null;
+  if (importOf) return `${API_RESOURCES[importOf[1]]}:create` as AppPermission;
   const resource =
     API_RESOURCES[Object.keys(API_RESOURCES).find((key) => path === key || path.startsWith(`${key}/`)) ?? ""];
   if (!resource) return null;

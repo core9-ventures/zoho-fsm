@@ -58,15 +58,22 @@ async function assertSkuFree(db: AppDb, sku: string, excludingId?: string) {
   }
 }
 
+/** The filter of the catalog list, shared with the Excel export. */
+export function catalogListWhere(
+  q: Pick<ServiceItemListQuery, "type" | "status" | "stock" | "search">,
+): Prisma.ServiceItemWhereInput {
+  const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
+  return {
+    ...(q.type ? { type: q.type } : {}),
+    ...(q.status === "active" ? { isActive: true } : q.status === "inactive" ? { isActive: false } : {}),
+    ...(q.stock === "low" ? { type: "PART", stockQty: { lte: LOW_STOCK_THRESHOLD } } : {}),
+    ...(has ? { OR: [{ name: has }, { sku: has }] } : {}),
+  };
+}
+
 export const catalogService = {
   async list(db: AppDb, q: ServiceItemListQuery): Promise<PagedResult<ServiceItemDto>> {
-    const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
-    const where: Prisma.ServiceItemWhereInput = {
-      ...(q.type ? { type: q.type } : {}),
-      ...(q.status === "active" ? { isActive: true } : q.status === "inactive" ? { isActive: false } : {}),
-      ...(q.stock === "low" ? { type: "PART", stockQty: { lte: LOW_STOCK_THRESHOLD } } : {}),
-      ...(has ? { OR: [{ name: has }, { sku: has }] } : {}),
-    };
+    const where = catalogListWhere(q);
     const orderBy: Prisma.ServiceItemOrderByWithRelationInput[] =
       q.sortBy === "stockQty"
         ? [{ stockQty: { sort: q.sortDir, nulls: "last" } }, { name: "asc" }]

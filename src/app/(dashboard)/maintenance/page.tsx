@@ -4,6 +4,7 @@ import Link from "next/link";
 import { NewPlanButton, PlanActions, RunNowButton } from "./maintenance-client";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { ExportButton } from "@/components/domain/excel-import";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { PRIORITY_LABEL } from "@/lib/statuses";
 import { checklistsService } from "@/modules/checklists";
@@ -33,6 +34,7 @@ export default async function MaintenancePage() {
           </p>
         </div>
         <div className="flex gap-2">
+          <ExportButton exportUrl="/api/v1/maintenance/export" />
           <RunNowButton />
           <NewPlanButton customers={customers} templates={templates} />
         </div>

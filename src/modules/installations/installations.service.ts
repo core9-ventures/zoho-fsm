@@ -320,6 +320,37 @@ function fillRequired(input: InstallationInput) {
   throw new BadRequestError(message, { form: [message] });
 }
 
+/** The filter of the installations list (also used by the Excel export). */
+export function installationListWhere(
+  actor: CurrentUser,
+  q: Pick<InstallationListQuery, "customerId" | "status" | "kind" | "from" | "to" | "search">,
+): Prisma.InstallationWhereInput {
+  return {
+    ...(actor.role === "TECHNICIAN" ? { createdById: actor.id } : {}),
+    ...(q.customerId ? { customerId: q.customerId } : {}),
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.kind ? { kind: q.kind } : {}),
+    ...(q.from || q.to
+      ? {
+          installDate: {
+            ...(q.from ? { gte: new Date(`${q.from}T00:00:00Z`) } : {}),
+            ...(q.to ? { lte: new Date(`${q.to}T00:00:00Z`) } : {}),
+          },
+        }
+      : {}),
+    ...(q.search
+      ? {
+          OR: [
+            { vehicleNo: { contains: q.search, mode: "insensitive" } },
+            { deviceId: { contains: q.search, mode: "insensitive" } },
+            { location: { contains: q.search, mode: "insensitive" } },
+            { customer: { name: { contains: q.search, mode: "insensitive" } } },
+          ],
+        }
+      : {}),
+  };
+}
+
 export const installationsService = {
   async customerOptions(db: AppDb): Promise<CustomerChoice[]> {
     const [customers, addresses] = await Promise.all([
@@ -450,30 +481,7 @@ export const installationsService = {
   },
 
   async list(db: AppDb, actor: CurrentUser, q: InstallationListQuery): Promise<PagedResult<InstallationListItem>> {
-    const where: Prisma.InstallationWhereInput = {
-      ...(actor.role === "TECHNICIAN" ? { createdById: actor.id } : {}),
-      ...(q.customerId ? { customerId: q.customerId } : {}),
-      ...(q.status ? { status: q.status } : {}),
-      ...(q.kind ? { kind: q.kind } : {}),
-      ...(q.from || q.to
-        ? {
-            installDate: {
-              ...(q.from ? { gte: new Date(`${q.from}T00:00:00Z`) } : {}),
-              ...(q.to ? { lte: new Date(`${q.to}T00:00:00Z`) } : {}),
-            },
-          }
-        : {}),
-      ...(q.search
-        ? {
-            OR: [
-              { vehicleNo: { contains: q.search, mode: "insensitive" } },
-              { deviceId: { contains: q.search, mode: "insensitive" } },
-              { location: { contains: q.search, mode: "insensitive" } },
-              { customer: { name: { contains: q.search, mode: "insensitive" } } },
-            ],
-          }
-        : {}),
-    };
+    const where = installationListWhere(actor, q);
     const [rows, total] = await Promise.all([
       db.installation.findMany({
         where,

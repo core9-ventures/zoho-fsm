@@ -175,14 +175,19 @@ const detailsData = (i: EstimateInput) => ({
   notes: nullIfEmpty(i.notes),
 });
 
+/** The filter of the estimates list, shared with the Excel export. */
+export function estimateListWhere(q: Pick<EstimateListQuery, "search" | "status">): Prisma.EstimateWhereInput {
+  const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
+  return {
+    ...(q.status !== "all" ? { status: q.status } : {}),
+    ...(has ? { OR: [{ number: has }, { customer: { name: has } }] } : {}),
+  };
+}
+
 export const estimatesService = {
   async list(db: AppDb, actor: CurrentUser, q: EstimateListQuery): Promise<PagedResult<EstimateListItem>> {
     const today = todayIn(await zoneOf(db, companyOf(actor)));
-    const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
-    const where: Prisma.EstimateWhereInput = {
-      ...(q.status !== "all" ? { status: q.status } : {}),
-      ...(has ? { OR: [{ number: has }, { customer: { name: has } }] } : {}),
-    };
+    const where = estimateListWhere(q);
     const [items, total] = await Promise.all([
       db.estimate.findMany({
         where,

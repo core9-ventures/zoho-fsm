@@ -120,7 +120,7 @@ export function MyJobs() {
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-muted-foreground text-sm font-semibold">
-            Completed installations{data.completed.totalCount > 0 ? ` (${data.completed.totalCount})` : ""}
+            Completed jobs{data.completed.totalCount > 0 ? ` (${data.completed.totalCount})` : ""}
           </h2>
           {data.completed.totalCount > data.completed.items.length && (
             <Link to="/my-installations" className="text-sm font-medium underline">

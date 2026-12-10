@@ -4,6 +4,7 @@ import { NewCustomerButton } from "./customers-client";
 import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { UrlSelect } from "@/components/data-table/url-select";
+import { ExcelImport, ExportButton } from "@/components/domain/excel-import";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -31,7 +32,16 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
             People and businesses you serve, with their sites and equipment.
           </p>
         </div>
-        <NewCustomerButton />
+        <div className="flex flex-wrap gap-2">
+          <ExcelImport
+            importUrl="/api/v1/customers/import"
+            sampleUrl="/api/v1/customers/sample"
+            noun="customers"
+            columns="Customer Name, Type, Email, Phone, Notes, Project, Site Label, Address, City, State, Postal Code, Country, Latitude, Longitude"
+          />
+          <ExportButton exportUrl="/api/v1/customers/export" />
+          <NewCustomerButton />
+        </div>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">

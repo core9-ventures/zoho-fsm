@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { APP_VERSION } from "@/lib/version";
 import { ChangePasswordForm } from "./change-password-form";
 
 export const metadata: Metadata = { title: "Account" };
@@ -11,6 +12,7 @@ export default function AccountPage() {
         <p className="text-muted-foreground text-sm">Changing your password signs out your other devices.</p>
       </div>
       <ChangePasswordForm />
+      <p className="text-muted-foreground text-center text-sm font-medium">FieldServe version {APP_VERSION}</p>
     </div>
   );
 }

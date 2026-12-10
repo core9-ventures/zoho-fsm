@@ -100,21 +100,26 @@ async function assertNotLastAdmin(db: AppDb, target: UserRow, message: string) {
   }
 }
 
+/** The filter of the users list, shared with the Excel export. */
+export function userListWhere(q: Pick<UserListQuery, "role" | "status" | "search">): Prisma.UserWhereInput {
+  return {
+    role: q.role ? q.role : { in: [...STAFF_ROLES] },
+    ...(q.status === "active" ? { isActive: true } : q.status === "inactive" ? { isActive: false } : {}),
+    ...(q.search
+      ? {
+          OR: [
+            { fullName: { contains: q.search, mode: "insensitive" } },
+            { email: { contains: q.search, mode: "insensitive" } },
+            { phone: { contains: q.search } },
+          ],
+        }
+      : {}),
+  };
+}
+
 export const usersService = {
   async list(db: AppDb, q: UserListQuery): Promise<PagedResult<UserDto>> {
-    const where: Prisma.UserWhereInput = {
-      role: q.role ? q.role : { in: [...STAFF_ROLES] },
-      ...(q.status === "active" ? { isActive: true } : q.status === "inactive" ? { isActive: false } : {}),
-      ...(q.search
-        ? {
-            OR: [
-              { fullName: { contains: q.search, mode: "insensitive" } },
-              { email: { contains: q.search, mode: "insensitive" } },
-              { phone: { contains: q.search } },
-            ],
-          }
-        : {}),
-    };
+    const where = userListWhere(q);
     const { items, total } = await usersRepository.list(
       db,
       where,

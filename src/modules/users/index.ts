@@ -1,5 +1,6 @@
 /** Public API of the users module. */
 export { usersService } from "./users.service";
+export { usersExcel } from "./users.excel";
 export {
   createUserSchema,
   DEFAULT_TECHNICIAN_PROFILE,

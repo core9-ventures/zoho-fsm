@@ -41,7 +41,7 @@ export function TechnicianProfileFields<T extends WithProfile>({
       <Field
         label="Skills"
         htmlFor="skills"
-        hint="Comma separated, e.g. HVAC, Electrical"
+        hint="Comma separated, e.g. GPS installation, Dashcam, Wiring"
         error={errors?.skills?.message ?? errors?.skills?.[0]?.message}
       >
         <Controller
@@ -53,7 +53,7 @@ export function TechnicianProfileFields<T extends WithProfile>({
               value={field.value.join(",")}
               onChange={(e) => field.onChange(e.target.value.split(","))}
               onBlur={() => field.onChange(field.value.map((s) => s.trim()).filter(Boolean))}
-              placeholder="HVAC, Refrigeration"
+              placeholder="GPS installation, Dashcam, Fuel sensor"
             />
           )}
         />

@@ -6,6 +6,7 @@ import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { UrlSelect } from "@/components/data-table/url-select";
 import { PriorityText } from "@/components/domain/badges";
+import { ExcelImport, ExportButton } from "@/components/domain/excel-import";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -50,7 +51,16 @@ export default async function RequestsPage({ searchParams }: { searchParams: Sea
             The intake queue: calls, emails and messages waiting to become work orders. Urgent and oldest first.
           </p>
         </div>
-        <NewRequestButton customers={customers} />
+        <div className="flex flex-wrap gap-2">
+          <ExcelImport
+            importUrl="/api/v1/requests/import"
+            sampleUrl="/api/v1/requests/sample"
+            noun="requests"
+            columns="Zoho Ticket, Customer Name, Site, Asset, Title, Description, Priority, Source, Category, Contact Name, Contact Phone, Contact Email, Preferred Visit"
+          />
+          <ExportButton exportUrl="/api/v1/requests/export" />
+          <NewRequestButton customers={customers} />
+        </div>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { dbFor, requirePermission, requireRole, requireUser } from "@/lib/auth";
 import { installationListQuerySchema, installationsService } from "@/modules/installations";
 
-export const metadata: Metadata = { title: "Completed installations" };
+export const metadata: Metadata = { title: "Completed jobs" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -25,7 +25,7 @@ export default async function MyInstallationsPage({ searchParams }: { searchPara
     <div className="space-y-4">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Completed installations</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Completed jobs</h1>
           <p className="text-muted-foreground text-sm">{result.totalCount} recorded by you.</p>
         </div>
         <Button asChild size="sm">

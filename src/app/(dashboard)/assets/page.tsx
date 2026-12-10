@@ -5,6 +5,7 @@ import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { UrlSelect } from "@/components/data-table/url-select";
 import { AssetStatusBadge, WarrantyBadge } from "@/components/domain/badges";
+import { ExcelImport, ExportButton } from "@/components/domain/excel-import";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
@@ -42,7 +43,16 @@ export default async function AssetsPage({ searchParams }: { searchParams: Searc
           <h1 className="text-2xl font-semibold tracking-tight">Assets</h1>
           <p className="text-muted-foreground text-sm">Customer equipment, warranty cover and service history.</p>
         </div>
-        <NewAssetButton customers={customers} />
+        <div className="flex flex-wrap gap-2">
+          <ExcelImport
+            importUrl="/api/v1/assets/import"
+            sampleUrl="/api/v1/assets/sample"
+            noun="assets"
+            columns="Customer Name, Site, Asset Name, Category, Brand, Model, Serial Number, Install Date, Warranty Ends, Status"
+          />
+          <ExportButton exportUrl="/api/v1/assets/export" />
+          <NewAssetButton customers={customers} />
+        </div>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">

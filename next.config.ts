@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
 import type { NextConfig } from "next";
 
+// The version shown on the sign-in and account pages comes from package.json, so it is changed in one place.
+const { version } = JSON.parse(readFileSync("./package.json", "utf8")) as { version: string };
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_APP_VERSION: version },
   // Loaded from node_modules at runtime instead of being bundled (worker threads / native-ish code).
   serverExternalPackages: ["pino", "bcryptjs", "sharp"],
   poweredByHeader: false,

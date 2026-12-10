@@ -4,6 +4,7 @@ import { NewEstimateButton } from "./estimates-client";
 import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { UrlSelect } from "@/components/data-table/url-select";
+import { ExportButton } from "@/components/domain/excel-import";
 import { EstimateStatusBadge } from "@/components/domain/badges";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -56,7 +57,10 @@ export default async function EstimatesPage({ searchParams }: { searchParams: Se
             Quotations for customers who want a price first. Approved estimates become work orders.
           </p>
         </div>
-        <NewEstimateButton customers={customers} requests={requests} openForRequest={fromRequest} />
+        <div className="flex flex-wrap gap-2">
+          <ExportButton exportUrl="/api/v1/estimates/export" />
+          <NewEstimateButton customers={customers} requests={requests} openForRequest={fromRequest} />
+        </div>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">

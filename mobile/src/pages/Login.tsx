@@ -4,6 +4,7 @@ import { ApiError } from "../api";
 import { apiBaseUrl, setApiBaseUrl } from "../config";
 import { Button, Field, Modal, inputClass } from "../ui/kit";
 import { useSession } from "../session";
+import { APP_VERSION } from "../version";
 
 /** Email + password sign-in against the FieldServe server. */
 export function Login() {
@@ -141,6 +142,7 @@ export function Login() {
         >
           Change server
         </button>
+        <p className="mt-3 text-sm font-medium">Version {APP_VERSION}</p>
       </div>
 
       <Modal

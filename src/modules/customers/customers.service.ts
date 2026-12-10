@@ -135,12 +135,15 @@ function searchWhere(search: string): Prisma.CustomerWhereInput {
   };
 }
 
+/** The filter of the customers list (type and search), shared with the Excel export. */
+export const customerListWhere = (q: Pick<CustomerListQuery, "type" | "search">): Prisma.CustomerWhereInput => ({
+  ...(q.type ? { type: q.type } : {}),
+  ...(q.search ? searchWhere(q.search) : {}),
+});
+
 export const customersService = {
   async list(db: AppDb, q: CustomerListQuery): Promise<PagedResult<CustomerListItem>> {
-    const where: Prisma.CustomerWhereInput = {
-      ...(q.type ? { type: q.type } : {}),
-      ...(q.search ? searchWhere(q.search) : {}),
-    };
+    const where = customerListWhere(q);
     const { items, total } = await customersRepository.list(
       db,
       where,

@@ -255,6 +255,23 @@ async function readUpload(file: File): Promise<SheetRow[]> {
   return readSheet(await file.arrayBuffer());
 }
 
+/** The filter of the stock list (also used by the Excel export). */
+export function deviceListWhere(q: Pick<DeviceListQuery, "status" | "search">): Prisma.DeviceWhereInput {
+  return {
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.search
+      ? {
+          OR: [
+            { deviceId: { contains: q.search, mode: "insensitive" } },
+            { simNo: { contains: q.search, mode: "insensitive" } },
+            { imei: { contains: q.search, mode: "insensitive" } },
+            { deviceType: { contains: q.search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+}
+
 export const devicesService = {
   /** Reads and checks an uploaded file without saving anything. */
   async preview(db: AppDb, file: File): Promise<ImportPreview> {
@@ -313,19 +330,7 @@ export const devicesService = {
   },
 
   async list(db: AppDb, q: DeviceListQuery): Promise<PagedResult<DeviceItem>> {
-    const where: Prisma.DeviceWhereInput = {
-      ...(q.status ? { status: q.status } : {}),
-      ...(q.search
-        ? {
-            OR: [
-              { deviceId: { contains: q.search, mode: "insensitive" } },
-              { simNo: { contains: q.search, mode: "insensitive" } },
-              { imei: { contains: q.search, mode: "insensitive" } },
-              { deviceType: { contains: q.search, mode: "insensitive" } },
-            ],
-          }
-        : {}),
-    };
+    const where = deviceListWhere(q);
     const [rows, total] = await Promise.all([
       db.device.findMany({ where, orderBy: [{ createdAt: "desc" }, { deviceId: "asc" }], ...toSkipTake(q) }),
       db.device.count({ where }),
