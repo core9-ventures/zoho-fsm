@@ -247,12 +247,14 @@ describe("company sites", () => {
 });
 
 describe("SIM format", () => {
-  it("is required, and needs 10 to 15 digits", () => {
+  it("is required, and needs 10 to 25 digits", () => {
     expect(createInstallationSchema.safeParse({ ...input(), simNo: "" }).success).toBe(false);
-    for (const bad of ["123", "0300-123", "1234567890123456", "abc"]) {
+    for (const bad of ["123", "0300-123", "12345678901234567890123456", "abc"]) {
       expect(createInstallationSchema.safeParse({ ...input(), simNo: bad }).success).toBe(false);
     }
     expect(createInstallationSchema.safeParse({ ...input(), simNo: "+92 300 1234567" }).success).toBe(true);
+    // The 19-digit SIM card serial (ICCID) printed on the card is accepted too.
+    expect(createInstallationSchema.safeParse({ ...input(), simNo: "8992300002913318757" }).success).toBe(true);
   });
 });
 

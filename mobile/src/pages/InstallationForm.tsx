@@ -567,7 +567,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
             ))}
           </select>
         </Field>
-        <Field label="SIM No." htmlFor="simNo" error={errors.simNo} hint="10 to 15 digits.">
+        <Field label="SIM No." htmlFor="simNo" error={errors.simNo} hint="10 to 25 digits.">
           <input id="simNo" type="tel" inputMode="tel" placeholder="0300 1234567" value={simNo} onChange={(e) => setSimNo(e.target.value)} autoComplete="off" aria-invalid={!!errors.simNo} className={inputClass} />
         </Field>
         <Field label="IMEI" htmlFor="imei" error={errors.imei} hint="15 digits.">

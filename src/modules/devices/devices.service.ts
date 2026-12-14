@@ -150,6 +150,7 @@ export async function sampleWorkbook(): Promise<Buffer> {
     ws.getCell(`C${r}`).dataValidation = {
       type: "list",
       allowBlank: true,
+      showErrorMessage: false, // a list of suggestions only: any other type can be typed
       formulae: [`"${DEVICE_TYPES.join(",")}"`],
     };
   }
@@ -158,8 +159,8 @@ export async function sampleWorkbook(): Promise<Buffer> {
     "How to fill the Devices sheet",
     "One row per device. Delete the dummy rows and type or paste your own. Keep the header row as it is.",
     "Device ID: required, unique.",
-    "SIM No: required, 10 to 15 digits, unique.",
-    `Device Type: required, one of: ${DEVICE_TYPES.join(", ")}.`,
+    "SIM No: required, 10 to 25 digits, unique.",
+    `Device Type: required, any model name (for example ${DEVICE_TYPES.join(", ")} or your own, such as 9KGP).`,
     "IMEI: required, exactly 15 digits, unique.",
     "Format the columns as Text so Excel keeps the leading zero of a SIM and does not turn an IMEI into 3.5E+14.",
     "A device that is already in stock with other values is shown to you, and you choose whether the new values replace the old ones.",

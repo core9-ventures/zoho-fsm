@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { pagedQuerySchema } from "@/lib/pagination";
 import { requiredText } from "@/lib/validation";
-import { DEVICE_TYPES, simNumber } from "@/modules/installations/installations.schema";
+import { simNumber } from "@/modules/installations/installations.schema";
 
 /** Stock: FREE until a new installation uses the device; back to FREE when it is uninstalled. */
 export const DEVICE_STATUSES = ["FREE", "USED"] as const;
@@ -20,7 +20,8 @@ export const IMPORT_HEADERS = ["Device ID", "SIM No", "Device Type", "IMEI"] as 
 export const deviceRowSchema = z.object({
   deviceId: requiredText(60, "Device ID"),
   simNo: simNumber.refine((s) => s !== "", "Enter the SIM number."),
-  deviceType: z.enum(DEVICE_TYPES, { errorMap: () => ({ message: `Device type must be one of: ${DEVICE_TYPES.join(", ")}.` }) }),
+  // Any model name is accepted (for example "9KGP"); the sample file only suggests the common ones.
+  deviceType: requiredText(60, "Device type"),
   imei: z.string().trim().regex(/^\d{15}$/, "An IMEI has exactly 15 digits."),
 });
 export type DeviceRow = z.infer<typeof deviceRowSchema>;

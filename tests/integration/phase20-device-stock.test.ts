@@ -131,17 +131,18 @@ describe("checking a file", () => {
     await devicesService.import(db, dispatcher, await xlsx([stored]), []);
     const fresh = row();
     const badImei = row({ imei: "123" });
-    const badType = row({ deviceType: "Toaster" });
+    const ownType = row({ deviceType: "9KGP" }); // any model name is allowed
+    const noType = row({ deviceType: "" });
     const badSim = row({ simNo: "12" });
     const twin = row();
     const sameAsStored = { ...stored };
     const differs = { ...stored, imei: row().imei };
     const simTaken = row({ simNo: stored.simNo });
-    const preview = await devicesService.preview(db, await xlsx([fresh, badImei, badType, badSim, twin, { ...twin, deviceId: `${twin.deviceId}b` }, sameAsStored, simTaken]));
-    expect(preview.newCount).toBe(2); // fresh + twin
+    const preview = await devicesService.preview(db, await xlsx([fresh, badImei, ownType, noType, badSim, twin, { ...twin, deviceId: `${twin.deviceId}b` }, sameAsStored, simTaken]));
+    expect(preview.newCount).toBe(3); // fresh + twin + the device with its own type
     expect(preview.unchangedCount).toBe(1);
     expect(preview.conflicts).toEqual([]);
-    expect(preview.invalid.map((i) => i.deviceId).sort()).toEqual([badImei, badType, badSim, { deviceId: `${twin.deviceId}b` }, simTaken].map((r) => r.deviceId).sort());
+    expect(preview.invalid.map((i) => i.deviceId).sort()).toEqual([badImei, noType, badSim, { deviceId: `${twin.deviceId}b` }, simTaken].map((r) => r.deviceId).sort());
     const withConflict = await devicesService.preview(db, await xlsx([differs]));
     expect(withConflict.conflicts).toHaveLength(1);
     expect(withConflict.conflicts[0]).toMatchObject({ deviceId: stored.deviceId, existing: { imei: stored.imei }, incoming: { imei: differs.imei } });

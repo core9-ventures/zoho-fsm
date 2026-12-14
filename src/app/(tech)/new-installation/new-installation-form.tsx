@@ -427,7 +427,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     const simDigits = simNo.replace(/\D/g, "").length;
     if (!simNo.trim()) {
       if (full) next.simNo = "Enter the SIM number.";
-    } else if (simDigits < 10 || simDigits > 15) next.simNo = "A SIM number has 10 to 15 digits.";
+    } else if (simDigits < 10 || simDigits > 25) next.simNo = "A SIM number has 10 to 25 digits.";
     setErrors(next);
     setFormError(null);
     setWarning(null);

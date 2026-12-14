@@ -72,11 +72,11 @@ export const INSTALLATION_STATUSES = ["COMPLETED", "ON_HOLD"] as const;
 export type InstallationStatus = (typeof INSTALLATION_STATUSES)[number];
 export const STATUS_LABEL: Record<InstallationStatus, string> = { COMPLETED: "Completed", ON_HOLD: "On hold" };
 
-/** SIM phone number: optional; when given, digits with spaces, + - ( ) allowed and 10 to 15 digits in all. */
+/** SIM number (phone number or the longer SIM card serial): optional; when given, digits with spaces, + - ( ) allowed and 10 to 25 digits in all. */
 export const simNumber = optionalText(30)
   .regex(/^[0-9+\-\s()]*$/, "Use digits, spaces, + and - only.")
-  .refine((s) => s === "" || (s.replace(/\D/g, "").length >= 10 && s.replace(/\D/g, "").length <= 15), {
-    message: "A SIM number has 10 to 15 digits.",
+  .refine((s) => s === "" || (s.replace(/\D/g, "").length >= 10 && s.replace(/\D/g, "").length <= 25), {
+    message: "A SIM number has 10 to 25 digits.",
   });
 
 /** IMEI of the device: optional; when given, exactly 15 digits. */
