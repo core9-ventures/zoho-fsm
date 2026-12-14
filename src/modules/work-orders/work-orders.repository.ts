@@ -28,7 +28,7 @@ export const listSelect = {
       project: { select: { name: true } },
     },
   },
-  asset: { select: { id: true, name: true, brand: true, model: true, serialNo: true } },
+  asset: { select: { id: true, name: true, brand: true, model: true, serialNo: true, imei: true } },
 } satisfies Prisma.WorkOrderSelect;
 export type ListRow = Prisma.WorkOrderGetPayload<{ select: typeof listSelect }>;
 

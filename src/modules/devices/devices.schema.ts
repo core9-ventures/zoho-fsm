@@ -3,9 +3,16 @@ import { pagedQuerySchema } from "@/lib/pagination";
 import { requiredText } from "@/lib/validation";
 import { DEVICE_TYPES, simNumber } from "@/modules/installations/installations.schema";
 
-/** Stock: FREE until a new installation uses the device; back to FREE when it is uninstalled. */
-export const DEVICE_STATUSES = ["FREE", "USED"] as const;
+/**
+ * FREE (shown as "In stock") until a new installation uses the device (USED, "Installed"); straight back to FREE when
+ * it is uninstalled. FAULTY is set by the office and keeps the device from being offered for installation.
+ */
+export const DEVICE_STATUSES = ["FREE", "USED", "FAULTY"] as const;
 export type DeviceStatus = (typeof DEVICE_STATUSES)[number];
+export const DEVICE_STATUS_LABEL: Record<DeviceStatus, string> = { FREE: "In stock", USED: "Installed", FAULTY: "Faulty" };
+/** What the office may set by hand: In stock or Faulty. Installed is set by an installation record. */
+export const DEVICE_SETTABLE_STATUSES = ["FREE", "FAULTY"] as const;
+export const setDeviceStatusSchema = z.object({ status: z.enum(DEVICE_SETTABLE_STATUSES) });
 
 /** One file can add at most this many devices, and the file itself is limited in size. */
 export const IMPORT_MAX_ROWS = 5000;
@@ -38,8 +45,12 @@ export type DeviceItem = {
   deviceType: string;
   imei: string;
   status: DeviceStatus;
-  /** Vehicle it is installed on (while USED). */
+  /** Vehicle it is installed on (while USED, or FAULTY on a vehicle). */
   vehicleNo: string;
+  /** The vehicle asset it is on (null while in stock). */
+  assetId: string | null;
+  /** The vehicle's customer (empty while the device is in stock). */
+  customerName: string;
   createdAt: string;
 };
 

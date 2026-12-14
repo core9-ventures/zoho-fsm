@@ -27,7 +27,7 @@ const blank = (customerId = ""): AssetInput => ({
   category: "",
   brand: "",
   model: "",
-  serialNo: "",
+  imei: "",
   installDate: "",
   warrantyEndDate: "",
   status: "ACTIVE",
@@ -111,8 +111,8 @@ export function AssetSheet({
               ))}
             </NativeSelect>
           </Field>
-          <Field label="Name" htmlFor="as-name" error={e.name?.message}>
-            <Input id="as-name" placeholder="Toyota Hilux — LEA-1234" {...register("name")} aria-invalid={!!e.name} />
+          <Field label="Vehicle no" htmlFor="as-name" error={e.name?.message}>
+            <Input id="as-name" placeholder="LEA-1234" {...register("name")} aria-invalid={!!e.name} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Category" htmlFor="as-cat" error={e.category?.message}>
@@ -134,8 +134,8 @@ export function AssetSheet({
               <Input id="as-model" placeholder="FMB920" {...register("model")} />
             </Field>
           </div>
-          <Field label="Serial number" htmlFor="as-serial" error={e.serialNo?.message}>
-            <Input id="as-serial" placeholder="Device ID, IMEI or serial number" {...register("serialNo")} />
+          <Field label="IMEI number" htmlFor="as-imei" error={e.imei?.message}>
+            <Input id="as-imei" inputMode="numeric" maxLength={15} placeholder="15-digit IMEI" {...register("imei")} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Install date" htmlFor="as-install" error={e.installDate?.message}>

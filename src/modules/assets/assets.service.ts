@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { assetsRepository, type AssetRow } from "./assets.repository";
 import {
   WARRANTY_EXPIRING_DAYS,
+  type AssetDevice,
   type AssetDto,
   type AssetInput,
   type AssetListQuery,
@@ -71,15 +72,33 @@ function toDto(a: AssetRow, today: string): AssetDto {
     category: a.category,
     brand: a.brand,
     model: a.model,
-    serialNo: a.serialNo,
+    imei: a.imei,
     installDate: dateOnly(a.installDate),
     warrantyEndDate: end,
     warranty: warrantyState(end, today),
     status: a.status,
     lastServiceAt: a.workOrders[0]?.completedAt?.toISOString() ?? null,
     workOrderCount: a._count.workOrders,
+    devices: [],
     createdAt: a.createdAt.toISOString(),
   };
+}
+
+/** Fills in the devices that are installed on each vehicle asset (one query for the whole page). */
+async function withDevices(db: AppDb, dtos: AssetDto[]): Promise<AssetDto[]> {
+  if (dtos.length === 0) return dtos;
+  const rows = await db.device.findMany({
+    where: { assetId: { in: dtos.map((d) => d.id) }, status: { in: ["USED", "FAULTY"] } },
+    orderBy: [{ deviceType: "asc" }, { deviceId: "asc" }],
+    select: { assetId: true, deviceId: true, deviceType: true, simNo: true, imei: true, status: true },
+  });
+  const byAsset = new Map<string, AssetDevice[]>();
+  for (const r of rows) {
+    if (!r.assetId) continue;
+    const device = { deviceId: r.deviceId, deviceType: r.deviceType, simNo: r.simNo, imei: r.imei, faulty: r.status === "FAULTY" };
+    byAsset.set(r.assetId, [...(byAsset.get(r.assetId) ?? []), device]);
+  }
+  return dtos.map((d) => ({ ...d, devices: byAsset.get(d.id) ?? [] }));
 }
 
 const assetData = (i: AssetInput) => ({
@@ -89,7 +108,7 @@ const assetData = (i: AssetInput) => ({
   category: nullIfEmpty(i.category),
   brand: nullIfEmpty(i.brand),
   model: nullIfEmpty(i.model),
-  serialNo: nullIfEmpty(i.serialNo),
+  imei: nullIfEmpty(i.imei),
   installDate: dateOrNull(i.installDate),
   warrantyEndDate: dateOrNull(i.warrantyEndDate),
   status: i.status,
@@ -102,9 +121,20 @@ async function getOrThrow(db: AppDb, id: string) {
 }
 
 /** The customer must exist in this company and the site (if any) must be one of theirs. */
-async function assertOwnership(db: AppDb, i: AssetInput) {
+async function assertOwnership(db: AppDb, i: AssetInput, exceptId?: string) {
   if (!(await assetsRepository.customerExists(db, i.customerId))) {
     throw new BadRequestError("Customer was not found.", { customerId: ["Choose an existing customer."] });
+  }
+  // An IMEI identifies one asset: it cannot be on two.
+  if (i.imei) {
+    const other = await db.asset.findFirst({
+      where: { imei: i.imei, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      select: { name: true, customer: { select: { name: true } } },
+    });
+    if (other) {
+      const message = `IMEI ${i.imei} already belongs to ${other.name} (${other.customer.name}).`;
+      throw new BadRequestError(message, { imei: [message] });
+    }
   }
   if (i.addressId && !(await assetsRepository.addressBelongsTo(db, i.addressId, i.customerId))) {
     throw new BadRequestError("That address does not belong to this customer.", {
@@ -127,7 +157,7 @@ export function assetListWhere(
       ? {
           OR: [
             { name: has },
-            { serialNo: has },
+            { imei: has },
             { brand: has },
             { model: has },
             { category: has },
@@ -142,22 +172,30 @@ export function assetListWhere(
 export const assetsService = {
   async list(db: AppDb, q: AssetListQuery, timeZone: string): Promise<PagedResult<AssetDto>> {
     const today = todayIn(timeZone);
-    const where = assetListWhere(q, today);
+    const base = assetListWhere(q, today);
+    // A vehicle is also found by the Device ID, SIM or IMEI of a device installed on it.
+    let where = base;
+    if (q.search) {
+      const has = { contains: q.search, mode: "insensitive" } as const;
+      const hits = await db.device.findMany({
+        where: { assetId: { not: null }, OR: [{ deviceId: has }, { simNo: has }, { imei: has }] },
+        select: { assetId: true },
+        take: 500,
+      });
+      const ids = [...new Set(hits.map((h) => h.assetId).filter((x): x is string => !!x))];
+      if (ids.length > 0 && base.OR) where = { ...base, OR: [...base.OR, { id: { in: ids } }] };
+    }
     // Nulls last so "no warranty" assets do not crowd the top of a warranty sort.
     const orderBy: Prisma.AssetOrderByWithRelationInput[] =
       q.sortBy === "warrantyEndDate"
         ? [{ warrantyEndDate: { sort: q.sortDir, nulls: "last" } }, { name: "asc" }]
         : [{ [q.sortBy]: q.sortDir }];
     const { items, total } = await assetsRepository.list(db, where, orderBy, (q.page - 1) * q.pageSize, q.pageSize);
-    return paged(
-      items.map((a) => toDto(a, today)),
-      total,
-      q,
-    );
+    return paged(await withDevices(db, items.map((a) => toDto(a, today))), total, q);
   },
 
   async get(db: AppDb, id: string, timeZone: string): Promise<AssetDto> {
-    return toDto(await getOrThrow(db, id), todayIn(timeZone));
+    return (await withDevices(db, [toDto(await getOrThrow(db, id), todayIn(timeZone))]))[0];
   },
 
   /** Service history: every work order raised against this asset, newest first. */
@@ -175,7 +213,7 @@ export const assetsService = {
 
   async update(db: AppDb, id: string, input: AssetInput, timeZone: string): Promise<AssetDto> {
     await getOrThrow(db, id);
-    await assertOwnership(db, input);
+    await assertOwnership(db, input, id);
     await assetsRepository.update(db, id, assetData(input));
     return toDto(await getOrThrow(db, id), todayIn(timeZone));
   },

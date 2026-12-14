@@ -19,6 +19,8 @@
     "worker": "tsx --conditions=react-server src/worker/index.ts",
     "bootstrap": "tsx scripts/bootstrap-super-admin.ts",
     "photos:compress": "tsx scripts/compress-existing-photos.ts",
+    "assets:backfill": "tsx scripts/backfill-installation-assets.ts",
+    "devices:backfill": "tsx scripts/backfill-device-links.ts",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio"
   },

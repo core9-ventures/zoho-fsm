@@ -6,6 +6,7 @@
 import { PrismaClient } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { afterAll, describe, expect, it } from "vitest";
+import { removeInstallationLeftovers } from "./cleanup-installations";
 import { prismaBase } from "@/lib/db";
 import { corsHeaders } from "@/lib/cors";
 import { authService } from "@/modules/auth";
@@ -26,6 +27,7 @@ const created: string[] = [];
 
 afterAll(async () => {
   await owner.auditLog.deleteMany({ where: { entityId: { in: created } } });
+  await removeInstallationLeftovers(owner, created);
   await owner.installation.deleteMany({ where: { id: { in: created } } });
   await owner.$disconnect();
   await prismaBase.$disconnect();

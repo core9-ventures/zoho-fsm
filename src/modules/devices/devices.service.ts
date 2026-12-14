@@ -35,6 +35,41 @@ const digits = (s: string) => s.replace(/\D/g, "");
 const statusOf = (s: string): DeviceStatus =>
   (DEVICE_STATUSES as readonly string[]).includes(s) ? (s as DeviceStatus) : "FREE";
 
+/**
+ * The vehicle and customer of each device that is installed: from its vehicle asset, or (devices linked before vehicles
+ * were assets) from the installation record. Empty for a device in stock.
+ */
+export async function vehiclesOfDevices(
+  db: AppDb,
+  rows: { id: string; assetId: string | null; installationId: string | null }[],
+): Promise<Map<string, { vehicleNo: string; customerName: string }>> {
+  const out = new Map<string, { vehicleNo: string; customerName: string }>();
+  const assetIds = [...new Set(rows.map((r) => r.assetId).filter((x): x is string => !!x))];
+  const assets = assetIds.length
+    ? new Map(
+        (
+          await db.asset.findMany({ where: { id: { in: assetIds } }, select: { id: true, name: true, customer: { select: { name: true } } } })
+        ).map((a) => [a.id, { vehicleNo: a.name, customerName: a.customer.name }]),
+      )
+    : new Map<string, { vehicleNo: string; customerName: string }>();
+  const instIds = rows.filter((r) => !(r.assetId && assets.has(r.assetId))).map((r) => r.installationId).filter((x): x is string => !!x);
+  const insts = instIds.length
+    ? new Map(
+        (
+          await db.installation.findMany({
+            where: { id: { in: instIds } },
+            select: { id: true, vehicleNo: true, customer: { select: { name: true } } },
+          })
+        ).map((i) => [i.id, { vehicleNo: i.vehicleNo, customerName: i.customer?.name ?? "" }]),
+      )
+    : new Map<string, { vehicleNo: string; customerName: string }>();
+  for (const r of rows) {
+    const v = (r.assetId ? assets.get(r.assetId) : undefined) ?? (r.installationId ? insts.get(r.installationId) : undefined);
+    if (v) out.set(r.id, v);
+  }
+  return out;
+}
+
 /** A file row with where it was (spreadsheet row number, 1 = the header). */
 type SheetRow = { row: number; deviceId: string; simNo: string; deviceType: string; imei: string };
 
@@ -335,14 +370,7 @@ export const devicesService = {
       db.device.findMany({ where, orderBy: [{ createdAt: "desc" }, { deviceId: "asc" }], ...toSkipTake(q) }),
       db.device.count({ where }),
     ]);
-    const used = rows.map((r) => r.installationId).filter((x): x is string => !!x);
-    const vehicles = used.length
-      ? new Map(
-          (await db.installation.findMany({ where: { id: { in: used } }, select: { id: true, vehicleNo: true } })).map(
-            (i) => [i.id, i.vehicleNo],
-          ),
-        )
-      : new Map<string, string>();
+    const vehicles = await vehiclesOfDevices(db, rows);
     return paged(
       rows.map((r) => ({
         id: r.id,
@@ -351,7 +379,9 @@ export const devicesService = {
         deviceType: r.deviceType,
         imei: r.imei,
         status: statusOf(r.status),
-        vehicleNo: r.installationId ? (vehicles.get(r.installationId) ?? "") : "",
+        vehicleNo: vehicles.get(r.id)?.vehicleNo ?? "",
+        assetId: r.assetId,
+        customerName: vehicles.get(r.id)?.customerName ?? "",
         createdAt: r.createdAt.toISOString(),
       })),
       total,
@@ -359,13 +389,36 @@ export const devicesService = {
     );
   },
 
-  /** How many devices are free and used (the numbers on top of the stock page). */
-  async counts(db: AppDb): Promise<{ free: number; used: number }> {
-    const [free, used] = await Promise.all([
+  /** How many devices are in stock, installed and faulty (the numbers on top of the stock page). */
+  async counts(db: AppDb): Promise<{ free: number; used: number; faulty: number }> {
+    const [free, used, faulty] = await Promise.all([
       db.device.count({ where: { status: "FREE" } }),
       db.device.count({ where: { status: "USED" } }),
+      db.device.count({ where: { status: "FAULTY" } }),
     ]);
-    return { free, used };
+    return { free, used, faulty };
+  },
+
+  /**
+   * The office marks a device In stock or Faulty. A faulty device is never offered for installation. An installed device
+   * can be marked faulty (it stays on its vehicle until it is uninstalled, then stays faulty); it cannot be put "in
+   * stock" by hand while it is installed: uninstall it instead.
+   */
+  async setStatus(db: AppDb, id: string, status: "FREE" | "FAULTY"): Promise<{ id: string; status: DeviceStatus }> {
+    const row = await db.device.findFirst({ where: { id }, select: { id: true, status: true, installationId: true, assetId: true } });
+    if (!row) throw new NotFoundError("Device", id);
+    if (status === "FREE" && row.status === "USED") {
+      const message = "This device is installed on a vehicle. Record an uninstallation to put it back in stock.";
+      throw new BadRequestError(message, { status: [message] });
+    }
+    // A faulty device that is still on a vehicle keeps its link, so the vehicle still lists it.
+    const stillOnVehicle = status === "FAULTY" && (row.status === "USED" || !!row.installationId || !!row.assetId);
+    const updated = await db.device.update({
+      where: { id },
+      data: { status, ...(stillOnVehicle ? {} : { installationId: null, assetId: null }) },
+      select: { id: true, status: true },
+    });
+    return { id: updated.id, status: statusOf(updated.status) };
   },
 
   async remove(db: AppDb, id: string) {
@@ -383,9 +436,7 @@ export const devicesService = {
       orderBy: { createdAt: "desc" },
     });
     if (!d) return null;
-    const vehicle = d.installationId
-      ? ((await db.installation.findFirst({ where: { id: d.installationId }, select: { vehicleNo: true } }))?.vehicleNo ?? "")
-      : "";
+    const vehicle = (await vehiclesOfDevices(db, [d])).get(d.id)?.vehicleNo ?? "";
     return {
       id: d.id,
       deviceId: d.deviceId,

@@ -15,6 +15,7 @@ import { usersExcel } from "@/modules/users";
 
 const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_DATABASE_URL });
 const tag = `T22-${Date.now().toString(36).toUpperCase()}`;
+const imeiT = `95${Date.now()}`.slice(0, 15).padEnd(15, "3");
 const mail = (n: string) => `${tag.toLowerCase()}-${n}@t22.example`;
 
 let companyId: string;
@@ -50,7 +51,7 @@ beforeAll(async () => {
   customerName = `${tag} Customer`;
   const c = await owner.customer.create({ data: { companyId, name: customerName, type: "BUSINESS" } });
   const site = await owner.serviceAddress.create({ data: { companyId, customerId: c.id, addressLine: `${tag} Yard 1` } });
-  await owner.asset.create({ data: { companyId, customerId: c.id, addressId: site.id, name: `${tag} Truck`, serialNo: `${tag}-SN` } });
+  await owner.asset.create({ data: { companyId, customerId: c.id, addressId: site.id, name: `${tag} Truck`, imei: imeiT } });
 });
 
 afterAll(async () => {
@@ -217,7 +218,7 @@ describe("service requests", () => {
 
   it("reports wrong rows, saves numbered requests, and a changed ticket is a choice", async () => {
     const file = await book("Requests", H, [
-      rowOf(H, { "Zoho Ticket": `${tag}-1`, "Customer Name": customerName, Site: `${tag} Yard 1`, Asset: `${tag}-SN`, Title: `${tag} Tracker offline`, Priority: "High", Source: "Email", Category: "Repair / fault", "Preferred Visit": "2026-12-12 10:00" }),
+      rowOf(H, { "Zoho Ticket": `${tag}-1`, "Customer Name": customerName, Site: `${tag} Yard 1`, Asset: imeiT, Title: `${tag} Tracker offline`, Priority: "High", Source: "Email", Category: "Repair / fault", "Preferred Visit": "2026-12-12 10:00" }),
       rowOf(H, { "Customer Name": customerName, Title: `${tag} No ticket`, Priority: "low", Source: "walk-in" }),
       rowOf(H, { "Customer Name": `${tag} Nobody`, Title: `${tag} Unknown customer` }),
       rowOf(H, { "Customer Name": customerName, Site: "No such site", Title: `${tag} Unknown site` }),

@@ -5,6 +5,7 @@
 import { PrismaClient } from "@prisma/client";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { removeInstallationLeftovers } from "./cleanup-installations";
 import type { CurrentUser } from "@/lib/auth";
 import { createDb, prismaBase, tenantContext, type AppDb } from "@/lib/db";
 import { BadRequestError, ConflictError } from "@/lib/errors";
@@ -97,6 +98,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await owner.auditLog.deleteMany({ where: { entityId: { in: installationIds } } });
+  await removeInstallationLeftovers(owner, installationIds);
   await owner.installation.deleteMany({ where: { id: { in: installationIds } } });
   await owner.device.deleteMany({ where: { companyId, deviceId: { startsWith: tag } } });
   await owner.$disconnect();

@@ -9,6 +9,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { removeInstallationLeftovers } from "./cleanup-installations";
 import type { CurrentUser } from "@/lib/auth";
 import { createDb, prismaBase, tenantContext, type AppDb } from "@/lib/db";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
@@ -101,6 +102,7 @@ afterAll(async () => {
   for (const f of files) await rm(path.resolve(process.env.UPLOAD_DIR ?? "./uploads", f.storageKey), { force: true });
   await owner.attachment.deleteMany({ where: { entityId: { in: ids } } });
   await owner.auditLog.deleteMany({ where: { entityId: { in: ids } } });
+  await removeInstallationLeftovers(owner, ids);
   await owner.installation.deleteMany({ where: { id: { in: ids } } });
   await owner.$disconnect();
   await prismaBase.$disconnect();
@@ -576,7 +578,10 @@ describe("order of records of a vehicle", () => {
   it("the lookup reports the latest record of any type", async () => {
     const p = veh("h");
     await save(techA, dbA, p, "INSTALLATION");
-    await save(techA, dbA, p, "UNINSTALLATION");
+    // The same device comes off again: the vehicle has nothing left on it.
+    const off = bare(p, "UNINSTALLATION");
+    const first = (await installationsService.lookupVehicle(dbA, p))!;
+    ids.push((await installationsService.create(dbA, techA, { ...off, deviceId: first.deviceId })).id);
     const found = await installationsService.lookupVehicle(dbA, p);
     expect(found).toMatchObject({ kind: "INSTALLATION", latestKind: "UNINSTALLATION" });
   });

@@ -378,7 +378,10 @@ model Asset {
   category        String?
   brand           String?
   model           String?
+  /// Old free-text "serial number" (no longer on the forms); the IMEI identifies the asset now.
   serialNo        String?
+  /// IMEI of the asset's device: 15 digits, unique among the company's assets.
+  imei            String?
   installDate     DateTime?       @db.Date
   warrantyEndDate DateTime?       @db.Date
   status          AssetStatus     @default(ACTIVE)
@@ -394,6 +397,7 @@ model Asset {
 
   @@index([companyId, customerId])
   @@index([companyId, status])
+  @@index([companyId, imei])
 }
 
 model ServiceItem {
@@ -1046,8 +1050,10 @@ model Installation {
   @@index([companyId, kind])
 }
 
-/// A device the office put in stock (uploaded from an Excel file). The new-installation form fills SIM, type and IMEI
-/// from it. FREE until a new installation uses it; back to FREE when it is uninstalled.
+/// A device of the company: in stock (uploaded from an Excel file, or added when an installation names a device that was
+/// not in stock) or installed on a vehicle. The new-installation form fills SIM, type and IMEI from it. FREE (in stock)
+/// until a new installation uses it (USED); straight back to FREE when it is uninstalled. FAULTY is set by the office and
+/// keeps the device from being offered for installation.
 model Device {
   id             String    @id @default(cuid())
   companyId      String
@@ -1056,10 +1062,12 @@ model Device {
   simNo          String
   deviceType     String
   imei           String
-  /// FREE or USED.
+  /// FREE (in stock), USED (installed on a vehicle) or FAULTY.
   status         String    @default("FREE")
-  /// The installation record that used it (null while FREE).
+  /// The installation record that used it (null while not installed).
   installationId String?
+  /// The vehicle (Asset) it is installed on (null while not installed). Several devices can share one vehicle.
+  assetId        String?
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   createdById    String?
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
@@ -1070,4 +1078,5 @@ model Device {
   @@index([companyId, simNo])
   @@index([companyId, imei])
   @@index([companyId, status])
+  @@index([companyId, assetId])
 }

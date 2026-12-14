@@ -13,7 +13,7 @@ export const assetSelect = {
   category: true,
   brand: true,
   model: true,
-  serialNo: true,
+  imei: true,
   installDate: true,
   warrantyEndDate: true,
   status: true,

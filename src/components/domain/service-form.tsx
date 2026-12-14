@@ -272,7 +272,7 @@ export function ServiceForm({ form, context, readOnly, audience, hasSignature, s
                   ["Technician", context.technicianName],
                   ["Ticket / complaint no.", context.ticket],
                   ["Device model", context.deviceModel],
-                  ["Device serial no.", context.deviceSerial],
+                  ["Device IMEI", context.deviceSerial],
                 ] as const
               ).map(([k, v]) => (
                 <div key={k}>

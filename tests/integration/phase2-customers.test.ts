@@ -15,6 +15,7 @@ import { customerListQuerySchema, customersService, BLANK_ADDRESS } from "@/modu
 const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_DATABASE_URL });
 const TZ = "Asia/Karachi";
 const stamp = Date.now().toString(36);
+const crImei = `98${Date.now()}`.slice(0, 15).padEnd(15, "1");
 
 let dispatcher: CurrentUser;
 let db: AppDb;
@@ -92,7 +93,7 @@ describe("Phase 2 — customers, sites and assets", () => {
         category: "Refrigeration",
         brand: "Copeland",
         model: "ZB45",
-        serialNo: `CR-${stamp}`,
+        imei: crImei,
         installDate: "2025-01-15",
         warrantyEndDate: "2099-01-15",
         status: "ACTIVE",
@@ -115,7 +116,7 @@ describe("Phase 2 — customers, sites and assets", () => {
       expect(row.assetCount).toBe(1);
     }
     // The asset is found by serial number.
-    const assets = await assetsService.list(db, assetListQuerySchema.parse({ search: `CR-${stamp}` }), TZ);
+    const assets = await assetsService.list(db, assetListQuerySchema.parse({ search: crImei }), TZ);
     expect(assets.items.map((a) => a.id)).toEqual([asset.id]);
   });
 
@@ -144,7 +145,7 @@ describe("Phase 2 — customers, sites and assets", () => {
           category: "",
           brand: "",
           model: "",
-          serialNo: "",
+          imei: "",
           installDate: "",
           warrantyEndDate: "",
           status: "ACTIVE",

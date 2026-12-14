@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { idParam, optionalDate, optionalText, requiredText } from "@/lib/validation";
+import { imeiNumber } from "@/modules/installations/installations.schema";
 
 export const ASSET_STATUSES = ["ACTIVE", "IN_REPAIR", "RETIRED"] as const;
 export type AssetStatus = (typeof ASSET_STATUSES)[number];
@@ -30,7 +31,7 @@ export const assetSchema = z
     category: optionalText(100),
     brand: optionalText(100),
     model: optionalText(100),
-    serialNo: optionalText(100),
+    imei: imeiNumber,
     installDate: optionalDate,
     warrantyEndDate: optionalDate,
     status: z.enum(ASSET_STATUSES),
@@ -53,6 +54,9 @@ export const assetListQuerySchema = z.object({
 });
 export type AssetListQuery = z.infer<typeof assetListQuerySchema>;
 
+/** A device installed on a vehicle asset. */
+export type AssetDevice = { deviceId: string; deviceType: string; simNo: string; imei: string; faulty: boolean };
+
 export type AssetDto = {
   id: string;
   customerId: string;
@@ -63,13 +67,15 @@ export type AssetDto = {
   category: string | null;
   brand: string | null;
   model: string | null;
-  serialNo: string | null;
+  imei: string | null;
   installDate: string | null;
   warrantyEndDate: string | null;
   warranty: WarrantyState;
   status: AssetStatus;
   lastServiceAt: string | null;
   workOrderCount: number;
+  /** The devices installed on this vehicle; several can be on one vehicle. */
+  devices: AssetDevice[];
   createdAt: string;
 };
 
@@ -80,7 +86,7 @@ export const assetToInput = (a: AssetDto): AssetInput => ({
   category: a.category ?? "",
   brand: a.brand ?? "",
   model: a.model ?? "",
-  serialNo: a.serialNo ?? "",
+  imei: a.imei ?? "",
   installDate: a.installDate ?? "",
   warrantyEndDate: a.warrantyEndDate ?? "",
   status: a.status,

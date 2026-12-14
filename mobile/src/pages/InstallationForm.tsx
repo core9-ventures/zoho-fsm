@@ -733,6 +733,9 @@ function DeviceStockNote({ stock }: { stock: DeviceAutofill }) {
   else if (stock.status === "found" && stock.record.status === "USED") {
     text = `Device ${stock.record.deviceId} is already installed${stock.record.vehicleNo ? ` on vehicle ${stock.record.vehicleNo}` : ""}.${scope}`;
     tone = "text-destructive";
+  } else if (stock.status === "found" && stock.record.status === "FAULTY") {
+    text = `Device ${stock.record.deviceId} is marked faulty. Choose another device.${scope}`;
+    tone = "text-destructive";
   } else if (stock.status === "found") {
     text = `Device found in stock. SIM, device type and IMEI filled in. Change anything that is different.${scope}`;
     tone = "text-green-700";

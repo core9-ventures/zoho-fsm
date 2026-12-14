@@ -186,7 +186,7 @@ export default async function CustomerPage({
                         {a.name}
                       </Link>
                       <p className="text-muted-foreground text-xs">
-                        {[a.brand, a.model, a.serialNo && `S/N ${a.serialNo}`].filter(Boolean).join(" · ") || "—"}
+                        {[a.brand, a.model, a.imei && `IMEI ${a.imei}`].filter(Boolean).join(" · ") || "—"}
                       </p>
                     </TableCell>
                     <TableCell className="text-muted-foreground hidden text-sm md:table-cell">

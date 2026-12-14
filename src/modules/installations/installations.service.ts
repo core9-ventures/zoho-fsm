@@ -17,7 +17,16 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@
 import { paged, toSkipTake, type PagedResult } from "@/lib/pagination";
 import { baseType, deleteStoredFile, nameForType, safeFileName, saveFile } from "@/lib/storage";
 import { nullIfEmpty } from "@/lib/validation";
-import { alreadyUninstalledMessage, compactVehicleNo, isInstallationSlot, kindOf, type InstallationBase } from "./installations.schema";
+import {
+  alreadyUninstalledMessage,
+  compactVehicleNo,
+  deviceKey,
+  devicesOnVehicle,
+  isInstallationSlot,
+  kindOf,
+  latestOfVehicle,
+  type InstallationBase,
+} from "./installations.schema";
 import { mediaKindOf } from "@/modules/work-orders";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 
@@ -181,6 +190,19 @@ async function deviceFreeOrThrow(db: AppDb, deviceId: string, exceptId?: string)
   throw new ConflictError(message, { deviceId: [message] });
 }
 
+/** A device the office marked faulty is not installed again until the office puts it back in stock. */
+async function deviceNotFaultyOrThrow(db: AppDb, deviceId: string, exceptId?: string) {
+  if (!deviceId.trim()) return;
+  const faulty = await db.device.findFirst({
+    where: { deviceId: { equals: deviceId.trim(), mode: "insensitive" }, status: "FAULTY" },
+    select: { installationId: true },
+  });
+  // The record that already holds this (now faulty) device can still be corrected.
+  if (!faulty || (exceptId && faulty.installationId === exceptId)) return;
+  const message = `Device ${deviceId.trim()} is marked faulty. Choose another device.`;
+  throw new ConflictError(message, { deviceId: [message] });
+}
+
 /** A SIM card goes in one device: refuse a SIM number that is still in use. */
 async function simFreeOrThrow(db: AppDb, simNo: string, exceptId?: string) {
   if (!simNo.trim()) return;
@@ -204,28 +226,140 @@ async function uniqueOrThrow(db: AppDb, input: { deviceId: string; simNo: string
   // An uninstallation or a tampering is about a device that is already installed: the Device ID, SIM and IMEI repeat there.
   if (input.kind && input.kind !== "INSTALLATION") return;
   await deviceFreeOrThrow(db, input.deviceId, exceptId);
+  await deviceNotFaultyOrThrow(db, input.deviceId, exceptId);
   await simFreeOrThrow(db, input.simNo, exceptId);
   await imeiFreeOrThrow(db, input.imei ?? "", exceptId);
 }
 
-/**
- * Keeps the device stock in step with a finished record: a new installation marks the device USED, an uninstallation
- * puts it back to FREE (a device that is not in stock is left alone).
- */
-async function syncDeviceStock(db: AppDb, input: { kind?: string; deviceId: string }, installationId: string) {
-  const deviceId = input.deviceId.trim();
-  if (!deviceId) return;
-  const where = { deviceId: { equals: deviceId, mode: "insensitive" as const } };
-  if (kindOf(input.kind) === "INSTALLATION") {
-    await db.device.updateMany({ where, data: { status: "USED", installationId } });
-  } else if (kindOf(input.kind) === "UNINSTALLATION") {
-    await db.device.updateMany({ where, data: { status: "FREE", installationId: null } });
-  }
+/** The latest finished installation or uninstallation of a Device ID (the work date decides, then when it was saved). */
+async function latestOfDevice(db: AppDb, deviceId: string) {
+  return db.installation.findFirst({
+    where: {
+      status: "COMPLETED",
+      kind: { in: ["INSTALLATION", "UNINSTALLATION"] },
+      deviceId: { equals: deviceId.trim(), mode: "insensitive" },
+    },
+    orderBy: [{ installDate: "desc" }, { createdAt: "desc" }],
+  });
 }
 
-/** A deleted record no longer holds its device. */
+/** The vehicle asset of a record's customer, matched by the vehicle number (spaces, dashes and case ignored). */
+async function assetOfVehicle(db: AppDb, customerId: string | null, vehicleNo: string) {
+  const wanted = compactVehicleNo(vehicleNo);
+  if (!customerId || !wanted) return null;
+  const owned = await db.asset.findMany({
+    where: { customerId, name: { contains: wanted.slice(0, 2), mode: "insensitive" } },
+    select: { id: true, name: true, category: true, installDate: true, status: true, imei: true },
+  });
+  return owned.find((a) => compactVehicleNo(a.name) === wanted) ?? null;
+}
+
+/**
+ * Keeps the Device list in step with the device's latest record: installed (USED) and linked to its installation and
+ * vehicle, or straight back in stock (FREE, no vehicle). A device the office marked FAULTY stays faulty. A device that
+ * was never in stock gets a row, so the Assets page lists every device that was ever fitted.
+ */
+async function syncDevice(db: AppDb, companyId: string, deviceId: string) {
+  if (!deviceId.trim()) return;
+  const latest = await latestOfDevice(db, deviceId);
+  if (!latest) return;
+  const where = { deviceId: { equals: deviceId.trim(), mode: "insensitive" as const } };
+  const rows = await db.device.findMany({ where, select: { id: true, status: true } });
+  if (kindOf(latest.kind) === "INSTALLATION") {
+    const asset = await assetOfVehicle(db, latest.customerId, latest.vehicleNo);
+    const link = { installationId: latest.id, assetId: asset?.id ?? null };
+    if (rows.length) {
+      await db.device.updateMany({ where, data: { status: "USED", ...link } });
+    } else {
+      await db.device.create({
+        data: {
+          companyId,
+          deviceId: latest.deviceId.trim(),
+          simNo: latest.simNo ?? "",
+          deviceType: latest.deviceType,
+          imei: latest.imei ?? "",
+          status: "USED",
+          ...link,
+        },
+      });
+    }
+    return;
+  }
+  // Uninstalled: back in stock, unless the office marked it faulty.
+  const clear = { installationId: null, assetId: null };
+  if (rows.length) {
+    await db.device.updateMany({ where: { ...where, status: { not: "FAULTY" } }, data: { status: "FREE", ...clear } });
+    await db.device.updateMany({ where: { ...where, status: "FAULTY" }, data: clear });
+    return;
+  }
+  // The device came back without ever being in the stock list: take its values from its installation.
+  const fitted = await db.installation.findFirst({
+    where: { status: "COMPLETED", kind: "INSTALLATION", deviceId: { equals: deviceId.trim(), mode: "insensitive" } },
+    orderBy: [{ installDate: "desc" }, { createdAt: "desc" }],
+  });
+  const from = fitted ?? latest;
+  await db.device.create({
+    data: {
+      companyId,
+      deviceId: latest.deviceId.trim(),
+      simNo: from.simNo ?? "",
+      deviceType: from.deviceType,
+      imei: from.imei ?? "",
+      status: "FREE",
+    },
+  });
+}
+
+/**
+ * Keeps the Assets list in step with a finished record, so the vehicles with a device fitted show there. A new
+ * installation adds the vehicle as an asset of its customer; its status then follows its devices: Active while at least
+ * one device is installed on it, Retired when the last one is uninstalled. The vehicle is matched by its number
+ * (spaces, dashes and case ignored) among the customer's assets; what the office typed into an existing asset (name,
+ * category, brand, model, install date) is never overwritten, and an asset In repair stays so while it has devices.
+ * A record without a customer is skipped, because an asset always belongs to one.
+ */
+async function syncVehicleAsset(
+  db: AppDb,
+  companyId: string,
+  rec: { kind?: string; customerId?: string | null; vehicleNo: string; deviceType: string; installDate: Date; imei?: string | null },
+) {
+  const kind = kindOf(rec.kind);
+  if (!rec.customerId || kind === "TAMPERING" || !compactVehicleNo(rec.vehicleNo)) return;
+  const have = await assetOfVehicle(db, rec.customerId, rec.vehicleNo);
+  // The vehicle takes the IMEI of its first device (an IMEI belongs to one asset, so one already used is left out).
+  const imei = kind === "INSTALLATION" && rec.imei && (await db.asset.findFirst({ where: { imei: rec.imei }, select: { id: true } })) === null ? rec.imei : null;
+  if (!have) {
+    if (kind !== "INSTALLATION") return;
+    await db.asset.create({
+      data: {
+        companyId,
+        customerId: rec.customerId,
+        name: rec.vehicleNo.toUpperCase(),
+        category: nullIfEmpty(rec.deviceType),
+        imei,
+        installDate: rec.installDate,
+        status: "ACTIVE",
+      },
+    });
+    return;
+  }
+  const remaining = devicesOnVehicle(await completedOfVehicle(db, rec.vehicleNo)).length;
+  const data: Prisma.AssetUncheckedUpdateInput = {};
+  if (remaining > 0) {
+    if (have.status === "RETIRED") data.status = "ACTIVE";
+    if (!have.category) data.category = nullIfEmpty(rec.deviceType);
+    if (!have.imei && imei) data.imei = imei;
+    if (!have.installDate) data.installDate = rec.installDate;
+  } else if (have.status !== "RETIRED") {
+    data.status = "RETIRED";
+  }
+  if (Object.keys(data).length > 0) await db.asset.update({ where: { id: have.id }, data });
+}
+
+/** A deleted record no longer holds its device: it goes back in stock (a faulty one stays faulty). */
 async function releaseDevices(db: AppDb, installationId: string) {
-  await db.device.updateMany({ where: { installationId }, data: { status: "FREE", installationId: null } });
+  await db.device.updateMany({ where: { installationId, status: { not: "FAULTY" } }, data: { status: "FREE", installationId: null, assetId: null } });
+  await db.device.updateMany({ where: { installationId, status: "FAULTY" }, data: { installationId: null, assetId: null } });
 }
 
 /** The finished records of a vehicle in the company (spaces, dashes and case ignored), the latest first. Held ones are left out. */
@@ -243,15 +377,23 @@ async function completedOfVehicle(db: AppDb, vehicleNo: string) {
 }
 
 /**
- * What can follow what, for a technician: a vehicle that is already uninstalled can only be installed again.
- * (An installation or tampering can be followed by an uninstallation or tampering; a vehicle with no record at all may
- * have been fitted before this app, so anything goes.) The office is not held to this: it corrects records.
+ * What can follow what, for a technician: nothing but a new installation can follow an uninstallation. A vehicle can
+ * carry several devices, so it is the device that counts: a device that was uninstalled from the vehicle cannot be
+ * uninstalled or tampered with again, and once the last device is gone the vehicle accepts only a new installation. A
+ * device with no record on the vehicle at all may have been fitted before this app, so it is accepted while the vehicle
+ * still has a device. The office is not held to this: it corrects records.
  */
-async function orderOrThrow(db: AppDb, actor: CurrentUser, input: { kind: string; vehicleNo: string }) {
+async function orderOrThrow(db: AppDb, actor: CurrentUser, input: { kind: string; vehicleNo: string; deviceId: string }) {
   if (actor.role !== "TECHNICIAN" || kindOf(input.kind) === "INSTALLATION") return;
-  const last = (await completedOfVehicle(db, input.vehicleNo))[0];
-  if (!last || kindOf(last.kind) !== "UNINSTALLATION") return;
-  const message = alreadyUninstalledMessage(last.vehicleNo, day(last.installDate));
+  const same = await completedOfVehicle(db, input.vehicleNo);
+  const state = latestOfVehicle(same);
+  const key = deviceKey(input.deviceId);
+  const last = same.find((r) => deviceKey(r.deviceId) === key);
+  const vehicleEmpty = !!state && kindOf(state.kind) === "UNINSTALLATION";
+  const deviceGone = !!last && kindOf(last.kind) === "UNINSTALLATION";
+  if (!vehicleEmpty && !deviceGone) return;
+  const from = vehicleEmpty ? state! : last!;
+  const message = alreadyUninstalledMessage(from.vehicleNo, day(from.installDate), vehicleEmpty ? undefined : from.deviceId.trim());
   throw new ConflictError(message, { vehicleNo: [message] }, "VEHICLE_UNINSTALLED");
 }
 
@@ -437,7 +579,8 @@ export const installationsService = {
       },
       select: { id: true },
     });
-    await syncDeviceStock(db, input, id);
+    await syncVehicleAsset(db, companyOf(actor), { ...input, ...dataOf(input) });
+    await syncDevice(db, companyOf(actor), input.deviceId);
     return { ...saved, merged };
   },
 
@@ -448,7 +591,8 @@ export const installationsService = {
     await uniqueOrThrow(db, input);
     await orderOrThrow(db, actor, input);
     const created = await db.installation.create({ data: { companyId, ...dataOf(input), ...fillData(input.fill) }, select: { id: true } });
-    await syncDeviceStock(db, input, created.id);
+    await syncVehicleAsset(db, companyId, { ...input, ...dataOf(input) });
+    await syncDevice(db, companyId, input.deviceId);
     return created;
   },
 
@@ -473,11 +617,18 @@ export const installationsService = {
 
   /** Office staff correct a saved record. */
   async update(db: AppDb, id: string, input: InstallationInput): Promise<{ id: string }> {
-    const row = await db.installation.findFirst({ where: { id }, select: { id: true } });
+    const row = await db.installation.findFirst({ where: { id }, select: { id: true, companyId: true, status: true, deviceId: true } });
     if (!row) throw new NotFoundError("Installation", id);
     if (input.customerId) await customerOrThrow(db, input.customerId);
     await uniqueOrThrow(db, input, id);
-    return db.installation.update({ where: { id }, data: dataOf(input), select: { id: true } });
+    const saved = await db.installation.update({ where: { id }, data: dataOf(input), select: { id: true } });
+    if (row.status === "COMPLETED") {
+      await syncVehicleAsset(db, row.companyId, { ...input, ...dataOf(input) });
+      await syncDevice(db, row.companyId, input.deviceId);
+      // The Device ID was corrected: the device it used to name is no longer on this record.
+      if (deviceKey(row.deviceId) !== deviceKey(input.deviceId)) await syncDevice(db, row.companyId, row.deviceId);
+    }
+    return saved;
   },
 
   async list(db: AppDb, actor: CurrentUser, q: InstallationListQuery): Promise<PagedResult<InstallationListItem>> {
@@ -539,7 +690,8 @@ export const installationsService = {
     if (compactVehicleNo(vehicleNo).length < 3) return null;
     const same = await completedOfVehicle(db, vehicleNo);
     const r = same.find((x) => kindOf(x.kind) === "INSTALLATION") ?? same[0];
-    if (!r) return null;
+    const latest = latestOfVehicle(same);
+    if (!r || !latest) return null;
     return {
       vehicleNo: r.vehicleNo,
       deviceId: r.deviceId,
@@ -553,8 +705,8 @@ export const installationsService = {
       longitude: num(r.longitude),
       kind: kindOf(r.kind),
       installDate: day(r.installDate),
-      latestKind: kindOf(same[0].kind),
-      latestDate: day(same[0].installDate),
+      latestKind: kindOf(latest.kind),
+      latestDate: day(latest.installDate),
     };
   },
 
@@ -681,10 +833,18 @@ export const installationsService = {
   },
 
   async remove(db: AppDb, id: string) {
-    const row = await db.installation.findFirst({ where: { id }, select: { id: true } });
+    const row = await db.installation.findFirst({
+      where: { id },
+      select: { id: true, companyId: true, status: true, kind: true, customerId: true, vehicleNo: true, deviceId: true, deviceType: true, installDate: true },
+    });
     if (!row) throw new NotFoundError("Installation", id);
     await db.installation.delete({ where: { id } });
     await releaseDevices(db, id);
+    if (row.status === "COMPLETED") {
+      // An earlier record of the device may still hold it; the vehicle may have no device left.
+      await syncDevice(db, row.companyId, row.deviceId);
+      await syncVehicleAsset(db, row.companyId, { ...row, kind: "UNINSTALLATION" });
+    }
   },
 
   /** Used by the file route: may this user open files of this installation? */

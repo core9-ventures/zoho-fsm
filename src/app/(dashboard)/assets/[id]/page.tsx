@@ -54,7 +54,7 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
     ["Site", asset.siteLabel ?? "—"],
     ["Category", asset.category ?? "—"],
     ["Brand / model", [asset.brand, asset.model].filter(Boolean).join(" ") || "—"],
-    ["Serial number", asset.serialNo ? <span className="font-mono">{asset.serialNo}</span> : "—"],
+    ["IMEI", asset.imei ? <span className="font-mono">{asset.imei}</span> : "—"],
     ["Installed", formatDay(asset.installDate)],
     ["Warranty ends", formatDay(asset.warrantyEndDate)],
     ["Last service", asset.lastServiceAt ? formatIn(new Date(asset.lastServiceAt), timeZone, "dd MMM yyyy") : "—"],

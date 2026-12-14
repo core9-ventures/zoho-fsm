@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { DeleteDeviceButton } from "./delete-device-button";
 import { DeviceImport } from "./device-import";
+import { DeviceStatusBadge } from "./device-status-badge";
+import { DeviceStatusButton } from "./device-status-button";
 import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { UrlSelect } from "@/components/data-table/url-select";
@@ -36,8 +38,9 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
       <DeviceImport />
 
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary">{counts.free} free</Badge>
+        <Badge variant="secondary">{counts.free} in stock</Badge>
         <Badge variant="outline">{counts.used} installed</Badge>
+        {counts.faulty > 0 && <Badge variant="destructive">{counts.faulty} faulty</Badge>}
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -47,8 +50,9 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
           label="Status"
           allLabel="Any status"
           options={[
-            { value: "FREE", label: "Free" },
+            { value: "FREE", label: "In stock" },
             { value: "USED", label: "Installed" },
+            { value: "FAULTY", label: "Faulty" },
           ]}
         />
       </div>
@@ -62,13 +66,14 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
               <TableHead className="hidden md:table-cell">Device type</TableHead>
               <TableHead>IMEI</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead className="hidden lg:table-cell">Customer</TableHead>
               <TableHead className="w-px" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {result.items.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground py-10 text-center">
+                <TableCell colSpan={7} className="text-muted-foreground py-10 text-center">
                   No devices in stock yet. Upload an Excel file above.
                 </TableCell>
               </TableRow>
@@ -80,16 +85,11 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
                 <TableCell className="hidden text-sm md:table-cell">{d.deviceType}</TableCell>
                 <TableCell className="font-mono text-sm">{d.imei}</TableCell>
                 <TableCell>
-                  {d.status === "USED" ? (
-                    <div>
-                      <Badge variant="outline">Installed</Badge>
-                      {d.vehicleNo && <p className="text-muted-foreground mt-1 text-xs">on {d.vehicleNo}</p>}
-                    </div>
-                  ) : (
-                    <Badge variant="secondary">Free</Badge>
-                  )}
+                  <DeviceStatusBadge status={d.status} vehicleNo={d.vehicleNo} />
                 </TableCell>
-                <TableCell>
+                <TableCell className="text-muted-foreground hidden text-sm lg:table-cell">{d.customerName || "—"}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  <DeviceStatusButton id={d.id} deviceId={d.deviceId} status={d.status} />
                   <DeleteDeviceButton id={d.id} deviceId={d.deviceId} />
                 </TableCell>
               </TableRow>

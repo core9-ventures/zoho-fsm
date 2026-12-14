@@ -16,6 +16,8 @@ import { installationsExcel } from "@/modules/installations";
 
 const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_DATABASE_URL });
 const tag = `T21-${Date.now().toString(36).toUpperCase()}`;
+const imeiA = `97${Date.now()}`.slice(0, 15).padEnd(15, "1");
+const imeiB = `96${Date.now()}`.slice(0, 15).padEnd(15, "2");
 
 let companyId: string;
 let dispatcher: CurrentUser;
@@ -25,7 +27,7 @@ const asUser = (u: { id: string; role: string; companyId: string | null; fullNam
   ({ id: u.id, role: u.role, customRoleId: null, customRoleName: null, permissions: [], companyId: u.companyId, fullName: u.fullName, email: u.email, via: "session" }) as CurrentUser;
 
 const CUSTOMER_HEADERS = ["Customer Name", "Type", "Email", "Phone", "Notes", "Project", "Site Label", "Address", "City", "State", "Postal Code", "Country", "Latitude", "Longitude"];
-const ASSET_HEADERS = ["Customer Name", "Site", "Asset Name", "Category", "Brand", "Model", "Serial Number", "Install Date", "Warranty Ends", "Status"];
+const ASSET_HEADERS = ["Customer Name", "Site", "Vehicle No", "Category", "Brand", "Model", "IMEI", "Install Date", "Warranty Ends", "Status"];
 
 async function book(sheet: string, headers: string[], rows: string[][]) {
   const wb = new ExcelJS.Workbook();
@@ -186,15 +188,15 @@ describe("assets: sample, check, import, export", () => {
     expect(rows).toHaveLength(4);
   });
 
-  it("reports an unknown customer, an unknown site, a bad date or status and a duplicate serial", async () => {
+  it("reports an unknown customer, an unknown site, a bad date or status and a duplicate IMEI", async () => {
     const file = await book("Assets", ASSET_HEADERS, [
-      assetRow({ "Customer Name": `${tag} Nobody`, "Asset Name": "A" }),
-      assetRow({ "Customer Name": customer, Site: "No such site", "Asset Name": "B" }),
-      assetRow({ "Customer Name": customer, "Asset Name": "C", "Install Date": "tomorrow" }),
-      assetRow({ "Customer Name": customer, "Asset Name": "D", Status: "Broken" }),
-      assetRow({ "Customer Name": customer, "Asset Name": "E", "Install Date": "2026-05-01", "Warranty Ends": "2026-01-01" }),
-      assetRow({ "Customer Name": customer, "Asset Name": "F", "Serial Number": `${tag}-S1` }),
-      assetRow({ "Customer Name": customer, "Asset Name": "G", "Serial Number": `${tag}-s1` }),
+      assetRow({ "Customer Name": `${tag} Nobody`, "Vehicle No": "A" }),
+      assetRow({ "Customer Name": customer, Site: "No such site", "Vehicle No": "B" }),
+      assetRow({ "Customer Name": customer, "Vehicle No": "C", "Install Date": "tomorrow" }),
+      assetRow({ "Customer Name": customer, "Vehicle No": "D", Status: "Broken" }),
+      assetRow({ "Customer Name": customer, "Vehicle No": "E", "Install Date": "2026-05-01", "Warranty Ends": "2026-01-01" }),
+      assetRow({ "Customer Name": customer, "Vehicle No": "F", "IMEI": imeiA }),
+      assetRow({ "Customer Name": customer, "Vehicle No": "G", "IMEI": imeiA }),
     ]);
     const report = await assetsExcel.preview(db, file);
     expect(report.added[0].count).toBe(1);
@@ -203,20 +205,20 @@ describe("assets: sample, check, import, export", () => {
     expect(report.invalid[5].reason).toMatch(/listed twice/);
   });
 
-  it("saves new assets, matches a serial number later, and offers changed values as a choice", async () => {
+  it("saves new assets, matches an IMEI later, and offers changed values as a choice", async () => {
     const file = await book("Assets", ASSET_HEADERS, [
-      assetRow({ "Customer Name": customer, Site: "plot 2", "Asset Name": `${tag} Hilux`, Category: "GPS tracker", Brand: "Magnum", "Serial Number": `${tag}-D1`, "Install Date": "04/11/2026", "Warranty Ends": "2027-11-04" }),
-      assetRow({ "Customer Name": customer, "Asset Name": `${tag} Hino`, Status: "In repair" }),
+      assetRow({ "Customer Name": customer, Site: "plot 2", "Vehicle No": `${tag} Hilux`, Category: "GPS tracker", Brand: "Magnum", "IMEI": imeiB, "Install Date": "04/11/2026", "Warranty Ends": "2027-11-04" }),
+      assetRow({ "Customer Name": customer, "Vehicle No": `${tag} Hino`, Status: "In repair" }),
     ]);
     const out = await assetsExcel.import(db, dispatcher, file, []);
     expect(out.message).toMatch(/2 new assets/);
-    const hilux = await owner.asset.findFirstOrThrow({ where: { companyId, serialNo: `${tag}-D1` }, include: { address: true } });
+    const hilux = await owner.asset.findFirstOrThrow({ where: { companyId, imei: imeiB }, include: { address: true } });
     expect(hilux.address?.addressLine).toBe("Plot 2");
     expect(hilux.installDate?.toISOString().slice(0, 10)).toBe("2026-11-04");
     expect((await owner.asset.findFirstOrThrow({ where: { companyId, name: `${tag} Hino` } })).status).toBe("IN_REPAIR");
 
     const edited = await book("Assets", ASSET_HEADERS, [
-      assetRow({ "Customer Name": customer, "Asset Name": `${tag} Hilux`, "Serial Number": `${tag}-D1`, Brand: "Teltonika", Status: "Retired" }),
+      assetRow({ "Customer Name": customer, "Vehicle No": `${tag} Hilux`, "IMEI": imeiB, Brand: "Teltonika", Status: "Retired" }),
     ]);
     const report = await assetsExcel.preview(db, edited);
     expect(report.added[0].count).toBe(0);
@@ -224,9 +226,9 @@ describe("assets: sample, check, import, export", () => {
     expect(report.choices[0].changes.map((c) => c.field).sort()).toEqual(["Brand", "Status"]);
 
     await assetsExcel.import(db, dispatcher, edited, []);
-    expect((await owner.asset.findFirstOrThrow({ where: { companyId, serialNo: `${tag}-D1` } })).brand).toBe("Magnum");
+    expect((await owner.asset.findFirstOrThrow({ where: { companyId, imei: imeiB } })).brand).toBe("Magnum");
     await assetsExcel.import(db, dispatcher, edited, [report.choices[0].key]);
-    const updated = await owner.asset.findFirstOrThrow({ where: { companyId, serialNo: `${tag}-D1` } });
+    const updated = await owner.asset.findFirstOrThrow({ where: { companyId, imei: imeiB } });
     expect(updated.brand).toBe("Teltonika");
     expect(updated.status).toBe("RETIRED");
     expect(updated.category).toBe("GPS tracker");
@@ -255,6 +257,6 @@ describe("installations and device stock export", () => {
   it("exports the device stock in the columns the upload reads", async () => {
     const rows = await cells(await devicesExcel.export(db, {}), "Devices");
     expect(rows[0].slice(0, 4)).toEqual(["Device ID", "SIM No", "Device Type", "IMEI"]);
-    expect(rows[0].slice(4)).toEqual(["Status", "Vehicle No"]);
+    expect(rows[0].slice(4)).toEqual(["Status", "Vehicle No", "Customer"]);
   });
 });

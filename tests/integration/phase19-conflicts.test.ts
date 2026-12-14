@@ -7,6 +7,7 @@
 import { PrismaClient } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { removeInstallationLeftovers } from "./cleanup-installations";
 import { POST as transitionRoute } from "@/app/api/v1/field/jobs/[id]/transition/route";
 import type { CurrentUser } from "@/lib/auth";
 import { createDb, prismaBase, tenantContext, type AppDb } from "@/lib/db";
@@ -116,6 +117,7 @@ afterAll(async () => {
   await owner.workOrderChecklistItem.deleteMany({ where });
   await owner.workOrderNote.deleteMany({ where });
   await owner.workOrder.deleteMany({ where: { id: { in: woIds } } });
+  await removeInstallationLeftovers(owner, installIds);
   await owner.installation.deleteMany({ where: { id: { in: installIds } } });
   await owner.$disconnect();
   await prismaBase.$disconnect();

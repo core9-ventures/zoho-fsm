@@ -224,7 +224,7 @@ async function toDetail(
       technicianName: w.appointments[0]?.technician.fullName ?? null,
       ticket: w.zohoTicket ?? w.request?.number ?? null,
       deviceModel: [w.asset?.brand, w.asset?.model].filter(Boolean).join(" ") || null,
-      deviceSerial: w.asset?.serialNo ?? null,
+      deviceSerial: w.asset?.imei ?? w.asset?.serialNo ?? null,
     },
     hasTempSensor: w.hasTempSensor,
     completedAt: w.completedAt?.toISOString() ?? null,

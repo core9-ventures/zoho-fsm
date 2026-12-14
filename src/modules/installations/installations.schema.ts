@@ -280,14 +280,46 @@ export type VehicleLookup = {
   /** The record it came from. */
   kind: InstallationKind;
   installDate: string;
-  /** The vehicle's latest finished record of any type: an uninstalled vehicle can only be installed again. */
+  /** The vehicle's state: its latest finished record, but an uninstallation only when no device is left on the vehicle. */
   latestKind: InstallationKind;
   latestDate: string;
 };
 
 /** "CHECKING was already uninstalled on 2026-12-08. …" — why an uninstallation or tampering is refused. */
-export const alreadyUninstalledMessage = (vehicleNo: string, date: string) =>
-  `${vehicleNo} was already uninstalled on ${date}. Choose New installation if it is being fitted again.`;
+export const alreadyUninstalledMessage = (vehicleNo: string, date: string, deviceId?: string) =>
+  deviceId
+    ? `Device ${deviceId} was already uninstalled from ${vehicleNo} on ${date}. Choose New installation if it is being fitted again.`
+    : `${vehicleNo} was already uninstalled on ${date}. Choose New installation if it is being fitted again.`;
+
+/** Device IDs are compared without caring about capital letters or spaces around them. */
+export const deviceKey = (deviceId: string) => deviceId.trim().toLowerCase();
+
+/**
+ * The devices that are still on a vehicle, from its finished records (newest first): a device is gone when its latest
+ * record is an uninstallation. A vehicle can carry several devices (for example a tracker and a dashcam).
+ */
+export function devicesOnVehicle<T extends { kind: unknown; deviceId: string }>(newestFirst: T[]): string[] {
+  const seen = new Set<string>();
+  const on: string[] = [];
+  for (const r of newestFirst) {
+    const key = deviceKey(r.deviceId);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (kindOf(r.kind) !== "UNINSTALLATION") on.push(r.deviceId.trim());
+  }
+  return on;
+}
+
+/**
+ * The record that tells the state of a vehicle (finished records, newest first): the newest one, unless it is the
+ * uninstallation of one device while another is still on the vehicle; then the newest record that is not an
+ * uninstallation. So the vehicle counts as "uninstalled" only when every device has been removed.
+ */
+export function latestOfVehicle<T extends { kind: unknown; deviceId: string }>(newestFirst: T[]): T | undefined {
+  if (newestFirst.length === 0) return undefined;
+  if (devicesOnVehicle(newestFirst).length === 0) return newestFirst[0];
+  return newestFirst.find((r) => kindOf(r.kind) !== "UNINSTALLATION");
+}
 
 /** "lex 12-34" and "LEX1234" are the same vehicle. */
 export const compactVehicleNo = (v: string) => v.replace(/[^a-z0-9]/gi, "").toUpperCase();

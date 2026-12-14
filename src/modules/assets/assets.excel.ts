@@ -32,7 +32,7 @@ type Key =
   | "category"
   | "brand"
   | "model"
-  | "serialNo"
+  | "imei"
   | "installDate"
   | "warrantyEndDate"
   | "status";
@@ -41,11 +41,11 @@ type Key =
 const COLS: TableColumns<Key> = {
   customer: { header: "Customer Name", aliases: ["Customer"], required: true },
   site: { header: "Site", aliases: ["Site Address", "Address"] },
-  name: { header: "Asset Name", aliases: ["Name", "Vehicle", "Vehicle No"], required: true },
+  name: { header: "Vehicle No", aliases: ["Asset Name", "Name", "Vehicle", "Vehicle Number"], required: true },
   category: { header: "Category" },
   brand: { header: "Brand" },
   model: { header: "Model" },
-  serialNo: { header: "Serial Number", aliases: ["Serial", "Serial No", "IMEI", "Device ID"] },
+  imei: { header: "IMEI", aliases: ["IMEI Number", "IMEI No", "Serial Number", "Serial", "Serial No"] },
   installDate: { header: "Install Date" },
   warrantyEndDate: { header: "Warranty Ends", aliases: ["Warranty End Date", "Warranty End"] },
   status: { header: "Status" },
@@ -69,18 +69,18 @@ type Values = {
   category: string;
   brand: string;
   model: string;
-  serialNo: string;
+  imei: string;
   installDate: string;
   warrantyEndDate: string;
   status: AssetStatus | undefined;
 };
 
 const FIELDS = [
-  ["name", "Name"],
+  ["name", "Vehicle no"],
   ["category", "Category"],
   ["brand", "Brand"],
   ["model", "Model"],
-  ["serialNo", "Serial number"],
+  ["imei", "IMEI"],
   ["installDate", "Install date"],
   ["warrantyEndDate", "Warranty ends"],
 ] as const;
@@ -106,13 +106,13 @@ async function analyze(db: AppDb, rows: TableRow<Key>[]) {
       category: true,
       brand: true,
       model: true,
-      serialNo: true,
+      imei: true,
       installDate: true,
       warrantyEndDate: true,
       status: true,
     },
   });
-  const bySerial = new Map(assets.filter((a) => a.serialNo).map((a) => [lower(a.serialNo!), a]));
+  const byImei = new Map(assets.filter((a) => a.imei).map((a) => [lower(a.imei!), a]));
   const byName = new Map(assets.map((a) => [`${a.customerId}|${lower(a.name)}`, a]));
   const nameOfCustomer = new Map(customers.map((c) => [c.id, c.name]));
 
@@ -123,7 +123,7 @@ async function analyze(db: AppDb, rows: TableRow<Key>[]) {
   const seen = new Set<string>();
 
   for (const r of rows) {
-    const bad = (reason: string) => invalid.push({ row: r.row, label: r.name || r.serialNo || r.customer, reason });
+    const bad = (reason: string) => invalid.push({ row: r.row, label: r.name || r.imei || r.customer, reason });
     if (!r.customer.trim()) {
       bad("Customer Name is required.");
       continue;
@@ -159,7 +159,7 @@ async function analyze(db: AppDb, rows: TableRow<Key>[]) {
       category: r.category,
       brand: r.brand,
       model: r.model,
-      serialNo: r.serialNo,
+      imei: r.imei,
       installDate: install,
       warrantyEndDate: warranty,
       status: status ?? "ACTIVE",
@@ -176,22 +176,22 @@ async function analyze(db: AppDb, rows: TableRow<Key>[]) {
       category: v.category,
       brand: v.brand,
       model: v.model,
-      serialNo: v.serialNo,
+      imei: v.imei,
       installDate: v.installDate,
       warrantyEndDate: v.warrantyEndDate,
       status,
     };
 
-    const identity = v.serialNo ? `s|${lower(v.serialNo)}` : `n|${customer.id}|${lower(v.name)}`;
+    const identity = v.imei ? `s|${lower(v.imei)}` : `n|${customer.id}|${lower(v.name)}`;
     if (seen.has(identity)) {
-      bad(v.serialNo ? `Serial number ${v.serialNo} is listed twice.` : `${v.name} is listed twice for ${customer.name}.`);
+      bad(v.imei ? `IMEI ${v.imei} is listed twice.` : `${v.name} is listed twice for ${customer.name}.`);
       continue;
     }
     seen.add(identity);
 
-    const have = (v.serialNo ? bySerial.get(lower(v.serialNo)) : undefined) ?? byName.get(`${customer.id}|${lower(v.name)}`);
+    const have = (v.imei ? byImei.get(lower(v.imei)) : undefined) ?? byName.get(`${customer.id}|${lower(v.name)}`);
     if (have && have.customerId !== customer.id) {
-      bad(`Serial number ${v.serialNo} already belongs to ${nameOfCustomer.get(have.customerId) ?? "another customer"}.`);
+      bad(`IMEI ${v.imei} already belongs to ${nameOfCustomer.get(have.customerId) ?? "another customer"}.`);
       continue;
     }
     if (!have) {
@@ -205,7 +205,7 @@ async function analyze(db: AppDb, rows: TableRow<Key>[]) {
       category: have.category ?? "",
       brand: have.brand ?? "",
       model: have.model ?? "",
-      serialNo: have.serialNo ?? "",
+      imei: have.imei ?? "",
       installDate: dateOnly(have.installDate) ?? "",
       warrantyEndDate: dateOnly(have.warrantyEndDate) ?? "",
     };
@@ -276,7 +276,7 @@ export const assetsExcel = {
             category: nullIfEmpty(a.category),
             brand: nullIfEmpty(a.brand),
             model: nullIfEmpty(a.model),
-            serialNo: nullIfEmpty(a.serialNo),
+            imei: nullIfEmpty(a.imei),
             installDate: dateOrNull(a.installDate),
             warrantyEndDate: dateOrNull(a.warrantyEndDate),
             status: a.status ?? "ACTIVE",
@@ -313,7 +313,7 @@ export const assetsExcel = {
             category: "GPS tracker",
             brand: "Magnum",
             model: "FMB920",
-            serialNo: "DEV-1001",
+            imei: "356789100200037",
             installDate: "2026-11-04",
             warrantyEndDate: "2027-11-04",
             status: "Active",
@@ -325,7 +325,7 @@ export const assetsExcel = {
             category: "Dashcam",
             brand: "Magnum",
             model: "MDVR-4",
-            serialNo: "DEV-1002",
+            imei: "356789100200102",
             installDate: "2026-11-10",
             warrantyEndDate: "2027-11-10",
             status: "Active",
@@ -336,7 +336,7 @@ export const assetsExcel = {
             category: "GPS tracker",
             brand: "Teltonika",
             model: "FMB120",
-            serialNo: "DEV-1003",
+            imei: "356789100200177",
             installDate: "2026-12-01",
             status: "In repair",
           }),
@@ -347,8 +347,8 @@ export const assetsExcel = {
         "One row per asset: a customer's vehicle with the tracking device fitted on it.",
         "Customer Name: required, and the customer must already exist (import the customers first). Capital letters are ignored.",
         "Site: optional. Type the site's address exactly as it is in Customers (or its label). Leave empty for no site.",
-        "Asset Name: required, for example Toyota Hilux — LEA-1234.",
-        "Serial Number: the Device ID, IMEI or serial number. An asset with the same serial number is matched, not duplicated; without a serial the customer and Asset Name are matched.",
+        "Vehicle No: required, the vehicle number, for example LEA-1234.",
+        "IMEI: the 15-digit IMEI of the device. An asset with the same IMEI is matched, not duplicated; without an IMEI the customer and Vehicle No are matched.",
         "Install Date and Warranty Ends: dates like 2026-11-04 (day-month-year such as 04/11/2026 also works). Warranty cannot end before the install date.",
         `Status: ${ASSET_STATUSES.map((s) => ASSET_STATUS_LABEL[s]).join(", ")}. Empty means Active for a new asset.`,
         "A cell left empty never erases what is already stored. If a filled cell differs from what is stored, you are asked to keep the old value or use the new one.",
@@ -368,7 +368,7 @@ export const assetsExcel = {
         category: true,
         brand: true,
         model: true,
-        serialNo: true,
+        imei: true,
         installDate: true,
         warrantyEndDate: true,
         status: true,
@@ -400,7 +400,7 @@ export const assetsExcel = {
           a.category ?? "",
           a.brand ?? "",
           a.model ?? "",
-          a.serialNo ?? "",
+          a.imei ?? "",
           dateOnly(a.installDate) ?? "",
           end ?? "",
           ASSET_STATUS_LABEL[a.status as AssetStatus] ?? a.status,

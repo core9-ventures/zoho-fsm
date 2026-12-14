@@ -101,7 +101,7 @@ async function analyze(db: AppDb, companyId: string, rows: TableRow<Key>[]) {
       })
     : [];
   const assets = used.length
-    ? await db.asset.findMany({ where: { customerId: { in: used } }, select: { id: true, customerId: true, name: true, serialNo: true } })
+    ? await db.asset.findMany({ where: { customerId: { in: used } }, select: { id: true, customerId: true, name: true, imei: true } })
     : [];
   const requests = await db.serviceRequest.findMany({
     where: { zohoTicket: { not: null } },
@@ -157,7 +157,7 @@ async function analyze(db: AppDb, companyId: string, rows: TableRow<Key>[]) {
     let assetId = "";
     if (r.asset.trim()) {
       const a = assets.find(
-        (x) => x.customerId === customer.id && (lower(x.name) === lower(r.asset) || lower(x.serialNo ?? "") === lower(r.asset)),
+        (x) => x.customerId === customer.id && (lower(x.name) === lower(r.asset) || lower(x.imei ?? "") === lower(r.asset)),
       );
       if (!a) {
         bad(`Asset "${r.asset}" was not found for ${customer.name}.`);
@@ -407,7 +407,7 @@ export const requestsExcel = {
         "How to fill the Requests sheet",
         "One row per service request (ticket).",
         "Customer Name and Title are required. The customer must already exist (import the customers first).",
-        "Site and Asset: optional. Type the site's address or label, and the asset's name or serial number, exactly as they are in Customers and Assets. They must belong to this customer.",
+        "Site and Asset: optional. Type the site's address or label, and the asset's name or IMEI, exactly as they are in Customers and Assets. They must belong to this customer.",
         "Zoho Ticket: optional. A row whose ticket number matches an open request is not added again: you are asked whether to keep the old values or use the new ones. A row without a ticket number is always added as a new request. Closed (converted or cancelled) requests are never changed.",
         "Priority: High, Medium or Low (empty means Medium). Source: Phone, Email, Web, WhatsApp or Walk-in (empty means Phone).",
         `Category: ${REQUEST_CATEGORIES.map((c) => CATEGORY_LABEL[c]).join(", ")}. Optional.`,
