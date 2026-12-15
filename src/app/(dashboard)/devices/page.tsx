@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DeleteDeviceButton } from "./delete-device-button";
 import { DeviceImport } from "./device-import";
+import { DeviceOptionsManager } from "./device-options-manager";
 import { DeviceStatusBadge } from "./device-status-badge";
 import { DeviceStatusButton } from "./device-status-button";
 import { Pagination } from "@/components/data-table/pagination";
@@ -10,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { deviceOptionsService } from "@/modules/device-options";
 import { deviceListQuerySchema, devicesService } from "@/modules/devices";
 
 export const metadata: Metadata = { title: "Device stock" };
@@ -23,16 +25,23 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
   requirePagePermission(user, "/devices");
   const db = dbFor(user);
   const q = deviceListQuerySchema.parse(sp);
-  const [result, counts] = await Promise.all([devicesService.list(db, q), devicesService.counts(db)]);
+  const [result, counts, options] = await Promise.all([
+    devicesService.list(db, q),
+    devicesService.counts(db),
+    deviceOptionsService.listAll(db, user),
+  ]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Device stock</h1>
-        <p className="text-muted-foreground text-sm">
-          Devices waiting to be installed. When a technician types a Device ID on a new installation, the SIM, device
-          type and IMEI are filled in from here.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Device stock</h1>
+          <p className="text-muted-foreground text-sm">
+            Devices waiting to be installed. When a technician types a Device ID on a new installation, the SIM, device
+            model and IMEI are filled in from here.
+          </p>
+        </div>
+        <DeviceOptionsManager options={options} />
       </div>
 
       <DeviceImport />
@@ -63,7 +72,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
             <TableRow>
               <TableHead>Device ID</TableHead>
               <TableHead>SIM No</TableHead>
-              <TableHead className="hidden md:table-cell">Device type</TableHead>
+              <TableHead className="hidden md:table-cell">Device model</TableHead>
               <TableHead>IMEI</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="hidden lg:table-cell">Customer</TableHead>

@@ -13,8 +13,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteInstallationFileAction, updateInstallationAction } from "@/modules/installations/installations.actions";
+import type { DeviceOptionNames } from "@/modules/device-options/device-options.schema";
 import {
-  DEVICE_TYPES,
   INSTALLATION_KINDS,
   KIND_LABEL,
   kindOf,
@@ -32,9 +32,12 @@ type Errors = Record<string, string>;
 export function InstallationEditor({
   installation: i,
   customers,
+  deviceOptions,
 }: {
   installation: InstallationDetail;
   customers: CustomerChoice[];
+  /** The Device model and Device type lists the office keeps. */
+  deviceOptions: DeviceOptionNames;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -48,6 +51,7 @@ export function InstallationEditor({
   const [latitude, setLatitude] = useState(i.latitude == null ? "" : String(i.latitude));
   const [longitude, setLongitude] = useState(i.longitude == null ? "" : String(i.longitude));
   const [deviceType, setDeviceType] = useState(i.deviceType);
+  const [deviceBrand, setDeviceBrand] = useState(i.deviceBrand);
   const [kind, setKind] = useState<InstallationKind>(kindOf(i.kind));
   const [checked, setChecked] = useState<string[]>(i.checklist);
   const [notes, setNotes] = useState(i.notes ?? "");
@@ -88,7 +92,8 @@ export function InstallationEditor({
         location,
         latitude,
         longitude,
-        deviceType: deviceType as (typeof DEVICE_TYPES)[number],
+        deviceType,
+        deviceBrand,
         kind,
         hasTempSensor: i.hasTempSensor,
         checklist: checked as (typeof CHECKLIST)[number][],
@@ -161,9 +166,18 @@ export function InstallationEditor({
           <Field label="Longitude" htmlFor="lng" error={errors.longitude}>
             <Input id="lng" inputMode="decimal" value={longitude} onChange={(e) => setLongitude(e.target.value)} />
           </Field>
-          <Field label="Device type" htmlFor="deviceType" error={errors.deviceType}>
+          <Field label="Device model" htmlFor="deviceType" error={errors.deviceType}>
             <NativeSelect id="deviceType" value={deviceType} onChange={(e) => setDeviceType(e.target.value)}>
-              {DEVICE_TYPES.map((t) => (
+              {withCurrent(deviceOptions.models, deviceType).map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Device type" htmlFor="deviceBrand">
+            <NativeSelect id="deviceBrand" value={deviceBrand} onChange={(e) => setDeviceBrand(e.target.value)}>
+              {withCurrent(deviceOptions.types, deviceBrand).map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
@@ -247,3 +261,6 @@ export function InstallationEditor({
     </form>
   );
 }
+
+/** The list with the record's current value added when the office has since turned it off or renamed it. */
+const withCurrent = (list: string[], current: string) => (current && !list.includes(current) ? [...list, current] : list);

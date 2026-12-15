@@ -466,7 +466,7 @@ describe.skipIf(!sqliteModule)("Offline Phase 3 — outbox on the phone", () => 
   it("a photo on a record is shown and removed on an installation too", async () => {
     setOnline(false);
     await installationsCache.saveDetail({
-      id: "inst-1", vehicleNo: "A", deviceId: "D", customerName: "C", deviceType: "GPS tracker", kind: "INSTALLATION", location: "L", installDate: "2026-11-26",
+      id: "inst-1", vehicleNo: "A", deviceId: "D", customerName: "C", deviceType: "GPS tracker", deviceBrand: "Core9", kind: "INSTALLATION", location: "L", installDate: "2026-11-26",
       createdBy: null, createdAt: "2026-11-26T00:00:00Z", status: "ON_HOLD", holdReason: "r", holdBy: "", customerId: null, simNo: null, imei: null, fill: null,
       fillHistory: [], holdAt: null, latitude: null, longitude: null, hasTempSensor: false, checklist: [], notes: null, files: [], photos: [],
     });

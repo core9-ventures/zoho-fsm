@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { NewInstallationForm } from "../new-installation-form";
 import { dbFor, requirePermission, requireRole, requireUser } from "@/lib/auth";
 import { NotFoundError } from "@/lib/errors";
+import { deviceOptionsService } from "@/modules/device-options";
 import { installationsService, type InstallationDetail } from "@/modules/installations";
 
 export const metadata: Metadata = { title: "Continue installation" };
@@ -24,6 +25,7 @@ export default async function ContinueInstallationPage({ params }: { params: Pro
   // A finished record is only read, never edited by the technician.
   if (held.status !== "ON_HOLD") redirect(`/my-installations/${id}`);
   const customers = await installationsService.customerOptions(db);
+  const deviceOptions = await deviceOptionsService.names(db, user);
   return (
     <div className="space-y-4">
       <div>
@@ -37,7 +39,7 @@ export default async function ContinueInstallationPage({ params }: { params: Pro
           </p>
         )}
       </div>
-      <NewInstallationForm customers={customers} held={held} />
+      <NewInstallationForm customers={customers} deviceOptions={deviceOptions} held={held} />
     </div>
   );
 }

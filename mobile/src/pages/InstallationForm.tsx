@@ -16,12 +16,14 @@ import type { InstallationKind } from "@/modules/installations/installations.sch
 import { PhotoGrid, type PhotoItem } from "../components/PhotoGrid";
 import { GEO_MESSAGE, readPosition, type Fix } from "../lib/geo";
 import { todayLocal } from "../lib/format";
+import { DEFAULT_DEVICE_OPTIONS, type DeviceOptionNames } from "@/modules/device-options/device-options.schema";
 import {
-  DEVICE_TYPES,
+  DEFAULT_DEVICE_BRAND,
   INSTALLATION_KINDS,
   KIND_LABEL,
   alreadyUninstalledMessage,
   kindOf,
+  takesDeviceOff,
   INSTALLATION_CHECKLIST as CHECKLIST,
   INSTALLATION_SLOTS,
   INSTALLATION_VIDEO_SECONDS,
@@ -69,6 +71,16 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     held?.latitude != null && held?.longitude != null ? { lat: held.latitude, lng: held.longitude } : null,
   );
   const [deviceType, setDeviceType] = useState(held?.deviceType ?? "");
+  const [deviceBrand, setDeviceBrand] = useState(held?.deviceBrand ?? DEFAULT_DEVICE_BRAND);
+  // The Device model and Device type lists the office keeps (the last saved ones when there is no signal).
+  const [options, setOptions] = useState<DeviceOptionNames>(DEFAULT_DEVICE_OPTIONS);
+  useEffect(() => {
+    let on = true;
+    void fieldInstallations.deviceOptions().then((o) => on && setOptions(o));
+    return () => {
+      on = false;
+    };
+  }, []);
   const [kind, setKind] = useState<InstallationKind>(kindOf(held?.kind));
   const [simNo, setSimNo] = useState(held?.simNo ?? "");
   const [imei, setImei] = useState(held?.imei ?? "");
@@ -89,6 +101,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
           latitude: held.latitude != null ? held.latitude.toFixed(6) : "",
           longitude: held.longitude != null ? held.longitude.toFixed(6) : "",
           deviceType: held.deviceType,
+          deviceBrand: held.deviceBrand,
           kind: kindOf(held.kind),
           hasTempSensor: held.hasTempSensor,
           checklist: held.checklist,
@@ -123,7 +136,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   const [clearOpen, setClearOpen] = useState(false);
 
   // ---- Leaving with unsaved information: ask to put it on hold (or discard) first. ----
-  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, location, pin, deviceType, simNo, imei, checked, notes]);
+  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, location, pin, deviceType, deviceBrand, simNo, imei, checked, notes]);
   const initial = useRef<string | null>(null);
   if (initial.current === null) initial.current = snapshot;
   const dirty = snapshot !== initial.current || (!held && local.length > 0);
@@ -158,10 +171,11 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     vehicleNo,
     search: fieldInstallations.lookupVehicle,
     onFound: (r) => {
-      if (r.latestKind === "UNINSTALLATION") return; // already uninstalled: nothing to fill, saving is refused
+      if (takesDeviceOff(r.latestKind)) return; // already uninstalled: nothing to fill, saving is refused
       if (!deviceId.trim() && r.deviceId) setDeviceId(r.deviceId);
       if (!company && r.customerId && customers.some((c) => c.id === r.customerId)) setCompany(r.customerId);
-      if (!deviceType && (DEVICE_TYPES as readonly string[]).includes(r.deviceType)) setDeviceType(r.deviceType);
+      if (!deviceType && r.deviceType) setDeviceType(r.deviceType);
+      if (r.deviceBrand) setDeviceBrand(r.deviceBrand);
       if (!simNo.trim() && r.simNo) setSimNo(r.simNo);
       if (!imei.trim() && r.imei) setImei(r.imei);
       if (!location.trim() && r.location) {
@@ -171,7 +185,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     },
   });
   // A vehicle whose latest record is an uninstallation can only be installed again: saving is held back.
-  const removed = lookup.status === "found" && lookup.record.latestKind === "UNINSTALLATION";
+  const removed = lookup.status === "found" && takesDeviceOff(lookup.record.latestKind);
 
   // New installation: the device stock fills SIM, type and IMEI from the Device ID (only fields still empty).
   const stock = useDeviceAutofill({
@@ -182,7 +196,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       if (d.status !== "FREE") return; // already installed: nothing to fill, saving is refused by the server
       if (!simNo.trim() && d.simNo) setSimNo(d.simNo);
       if (!imei.trim() && d.imei) setImei(d.imei);
-      if (!deviceType && (DEVICE_TYPES as readonly string[]).includes(d.deviceType)) setDeviceType(d.deviceType);
+      if (!deviceType && d.deviceType) setDeviceType(d.deviceType);
     },
   });
   const searching = lookup.status === "searching" || stock.status === "searching";
@@ -195,6 +209,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     setLocation("");
     setPin(null);
     setDeviceType("");
+    setDeviceBrand(options.defaultType);
     setSimNo("");
     setImei("");
     setChecked([...CHECKLIST]);
@@ -213,6 +228,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     deviceId,
     simNo,
     imei,
+    deviceBrand,
     installDate: date,
     location,
     latitude: pin ? pin.lat.toFixed(6) : "",
@@ -335,7 +351,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     if (full && !company) next.company = "Choose a company.";
     if (!date) next.date = "Choose the date.";
     if (full && !location.trim()) next.location = "Enter the location.";
-    if (full && !deviceType) next.deviceType = "Choose the device type.";
+    if (full && !deviceType) next.deviceType = "Choose the device model.";
     if (full && !simNo.trim()) next.simNo = "Enter the SIM number.";
     if (full && !imei.trim()) next.imei = "Enter the IMEI number.";
 
@@ -372,7 +388,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       const input: InstallationInput = {
         ...values(),
         customerId: company,
-        deviceType: deviceType as (typeof DEVICE_TYPES)[number],
+        deviceType,
         fill: { lat: pos.fix.lat, lng: pos.fix.lng, accuracy: pos.fix.accuracy },
       };
       if (held) {
@@ -414,7 +430,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       const input: HoldInstallationInput = {
         ...values(),
         customerId: company,
-        deviceType: deviceType as (typeof DEVICE_TYPES)[number] | "",
+        deviceType,
         holdReason: reason,
         fill: fix ? { lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy } : null,
       };
@@ -557,17 +573,26 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
           </div>
         </Field>
 
-        <Field label="Device type" htmlFor="deviceType" error={errors.deviceType}>
+        <Field label="Device model" htmlFor="deviceType" error={errors.deviceType}>
           <select id="deviceType" value={deviceType} onChange={(e) => setDeviceType(e.target.value)} aria-invalid={!!errors.deviceType} className={inputClass}>
-            <option value="">Choose the device type…</option>
-            {DEVICE_TYPES.map((t) => (
+            <option value="">Choose the device model…</option>
+            {withCurrent(options.models, deviceType).map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
             ))}
           </select>
         </Field>
-        <Field label="SIM No." htmlFor="simNo" error={errors.simNo} hint="10 to 15 digits.">
+        <Field label="Device type" htmlFor="deviceBrand">
+          <select id="deviceBrand" value={deviceBrand} onChange={(e) => setDeviceBrand(e.target.value)} className={inputClass}>
+            {withCurrent(options.types, deviceBrand).map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="SIM No." htmlFor="simNo" error={errors.simNo} hint="10 to 25 digits.">
           <input id="simNo" type="tel" inputMode="tel" placeholder="0300 1234567" value={simNo} onChange={(e) => setSimNo(e.target.value)} autoComplete="off" aria-invalid={!!errors.simNo} className={inputClass} />
         </Field>
         <Field label="IMEI" htmlFor="imei" error={errors.imei} hint="15 digits.">
@@ -749,6 +774,9 @@ function DeviceStockNote({ stock }: { stock: DeviceAutofill }) {
   );
 }
 
+/** The list with the record's current value added when the office has since turned it off or renamed it. */
+const withCurrent = (list: string[], current: string) => (current && !list.includes(current) ? [...list, current] : list);
+
 /** Says what the search for the vehicle's earlier record is doing or found. */
 function VehicleLookupNote({ lookup }: { lookup: VehicleAutofill }) {
   if (lookup.status === "idle") return null;
@@ -757,7 +785,7 @@ function VehicleLookupNote({ lookup }: { lookup: VehicleAutofill }) {
   let text: string;
   let tone = "text-muted-foreground";
   if (lookup.status === "searching") text = "Searching for an earlier record of this vehicle…";
-  else if (lookup.status === "found" && lookup.record.latestKind === "UNINSTALLATION") {
+  else if (lookup.status === "found" && takesDeviceOff(lookup.record.latestKind)) {
     text = `${alreadyUninstalledMessage(lookup.record.vehicleNo, lookup.record.latestDate)}${scope}`;
     tone = "text-destructive";
   } else if (lookup.status === "found") {
@@ -789,7 +817,8 @@ const FIELD_NAME: Record<string, string> = {
   location: "location",
   latitude: "position",
   longitude: "position",
-  deviceType: "device type",
+  deviceType: "device model",
+  deviceBrand: "device type",
   hasTempSensor: "temperature sensor",
   checklist: "checklist",
   notes: "notes",

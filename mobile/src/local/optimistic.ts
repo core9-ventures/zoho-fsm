@@ -4,6 +4,7 @@ import type {
   InstallationInput,
   InstallationListItem,
 } from "@/modules/installations/installations.schema";
+import { DEFAULT_DEVICE_BRAND } from "@/modules/installations/installations.schema";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 import type { FieldAction, FieldJob, FieldJobDetail } from "../api/jobTypes";
 import { customersCache, devicesCache, installationsCache, jobsCache } from "./cache";
@@ -142,6 +143,7 @@ export const optimistic = {
       deviceId: input.deviceId.trim(),
       customerName,
       deviceType: input.deviceType,
+      deviceBrand: input.deviceBrand?.trim() || DEFAULT_DEVICE_BRAND,
       kind: input.kind,
       location: input.location,
       installDate: input.installDate,
@@ -170,6 +172,7 @@ export const optimistic = {
       deviceId: detail.deviceId,
       customerName,
       deviceType: detail.deviceType,
+      deviceBrand: detail.deviceBrand,
       kind: detail.kind,
       location: detail.location,
       installDate: detail.installDate,

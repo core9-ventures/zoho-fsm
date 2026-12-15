@@ -35,6 +35,7 @@ export function OfficeInstallations() {
               { value: "INSTALLATION", label: "New installation" },
               { value: "UNINSTALLATION", label: "Uninstallation" },
               { value: "TAMPERING", label: "Tampering" },
+              { value: "REMOVAL", label: "Removal" },
             ],
           },
           {
@@ -147,7 +148,8 @@ export function OfficeInstallationDetail() {
         <KV
           rows={[
             ["Type", KIND_LABEL[kindOf(i.kind)]],
-            ["Device type", i.deviceType],
+            ["Device model", i.deviceType],
+            ["Device type", i.deviceBrand],
             ["Device ID", i.deviceId],
             ["SIM No.", i.simNo],
             ["IMEI", i.imei],

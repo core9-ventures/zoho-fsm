@@ -24,6 +24,8 @@ import {
   devicesOnVehicle,
   isInstallationSlot,
   kindOf,
+  takesDeviceOff,
+  DEFAULT_DEVICE_BRAND,
   latestOfVehicle,
   type InstallationBase,
 } from "./installations.schema";
@@ -83,13 +85,15 @@ const MERGE_FIELDS = [
   "latitude",
   "longitude",
   "deviceType",
+  "deviceBrand",
   "kind",
   "hasTempSensor",
   "checklist",
   "notes",
 ] as const;
 
-type FormValues = Required<InstallationBase>;
+/** The form values; the device type is optional because an older phone app does not send it. */
+type FormValues = Required<Omit<InstallationBase, "deviceBrand">> & { deviceBrand?: string };
 
 const same = (a: unknown, b: unknown) => {
   if (Array.isArray(a) && Array.isArray(b)) return [...a].sort().join("\u0000") === [...b].sort().join("\u0000");
@@ -130,6 +134,7 @@ async function currentValues(db: AppDb, id: string): Promise<FormValues> {
     latitude: r.latitude == null ? "" : Number(r.latitude).toFixed(6),
     longitude: r.longitude == null ? "" : Number(r.longitude).toFixed(6),
     deviceType: r.deviceType,
+    deviceBrand: r.deviceBrand,
     kind: r.kind,
     hasTempSensor: r.hasTempSensor,
     checklist: r.checklist,
@@ -169,7 +174,7 @@ async function holderOf(db: AppDb, field: "deviceId" | "simNo" | "imei", value: 
     // the same device as the installation, or the same value.
     const removed = await db.installation.findFirst({
       where: {
-        kind: "UNINSTALLATION",
+        kind: { in: ["UNINSTALLATION", "REMOVAL"] },
         status: "COMPLETED",
         createdAt: { gt: inst.createdAt },
         OR: [{ deviceId: { equals: inst.deviceId, mode: "insensitive" } }, { [field]: equals }],
@@ -236,7 +241,7 @@ async function latestOfDevice(db: AppDb, deviceId: string) {
   return db.installation.findFirst({
     where: {
       status: "COMPLETED",
-      kind: { in: ["INSTALLATION", "UNINSTALLATION"] },
+      kind: { in: ["INSTALLATION", "UNINSTALLATION", "REMOVAL"] },
       deviceId: { equals: deviceId.trim(), mode: "insensitive" },
     },
     orderBy: [{ installDate: "desc" }, { createdAt: "desc" }],
@@ -389,8 +394,8 @@ async function orderOrThrow(db: AppDb, actor: CurrentUser, input: { kind: string
   const state = latestOfVehicle(same);
   const key = deviceKey(input.deviceId);
   const last = same.find((r) => deviceKey(r.deviceId) === key);
-  const vehicleEmpty = !!state && kindOf(state.kind) === "UNINSTALLATION";
-  const deviceGone = !!last && kindOf(last.kind) === "UNINSTALLATION";
+  const vehicleEmpty = !!state && takesDeviceOff(state.kind);
+  const deviceGone = !!last && takesDeviceOff(last.kind);
   if (!vehicleEmpty && !deviceGone) return;
   const from = vehicleEmpty ? state! : last!;
   const message = alreadyUninstalledMessage(from.vehicleNo, day(from.installDate), vehicleEmpty ? undefined : from.deviceId.trim());
@@ -409,6 +414,7 @@ function dataOf(input: InstallationInput | HoldInstallationInput) {
     latitude: input.latitude === "" ? null : new Prisma.Decimal(Number(input.latitude).toFixed(6)),
     longitude: input.longitude === "" ? null : new Prisma.Decimal(Number(input.longitude).toFixed(6)),
     deviceType: input.deviceType,
+    deviceBrand: input.deviceBrand?.trim() || DEFAULT_DEVICE_BRAND,
     kind: input.kind,
     hasTempSensor: input.hasTempSensor,
     checklist: [...new Set(input.checklist)],
@@ -663,6 +669,7 @@ export const installationsService = {
         deviceId: r.deviceId,
         customerName: r.customer?.name ?? "",
         deviceType: r.deviceType,
+        deviceBrand: r.deviceBrand,
         kind: kindOf(r.kind),
         location: r.location,
         installDate: day(r.installDate),
@@ -698,6 +705,7 @@ export const installationsService = {
       customerId: r.customerId,
       customerName: r.customer?.name ?? "",
       deviceType: r.deviceType,
+      deviceBrand: r.deviceBrand,
       simNo: r.simNo ?? "",
       imei: r.imei ?? "",
       location: r.location,
@@ -730,6 +738,7 @@ export const installationsService = {
       deviceId: r.deviceId,
       customerName: r.customer?.name ?? "",
       deviceType: r.deviceType,
+      deviceBrand: r.deviceBrand,
       kind: kindOf(r.kind),
       location: r.location,
       installDate: day(r.installDate),

@@ -43,7 +43,7 @@ export function Assets() {
             {a.warranty !== "none" && <Badge tone={warrantyTone(a.warranty)}>{WARRANTY_LABEL[a.warranty]}</Badge>}
           </div>
           <p className="text-muted-foreground text-sm">{[a.customerName, a.siteLabel].filter(Boolean).join(" · ")}</p>
-          <p className="text-muted-foreground text-xs">{[a.brand, a.model, a.serialNo].filter(Boolean).join(" · ")}</p>
+          <p className="text-muted-foreground text-xs">{[a.brand, a.model, a.imei ? `IMEI ${a.imei}` : null].filter(Boolean).join(" · ")}</p>
         </Row>
       )}
     />
@@ -68,7 +68,7 @@ export function AssetDetail() {
             ["Category", a.category],
             ["Brand", a.brand],
             ["Model", a.model],
-            ["Serial no.", a.serialNo],
+            ["IMEI", a.imei],
             ["Installed", a.installDate ? formatDay(a.installDate) : null],
             ["Warranty ends", a.warrantyEndDate ? formatDay(a.warrantyEndDate) : null],
             ["Last service", a.lastServiceAt ? formatDay(a.lastServiceAt.slice(0, 10)) : null],

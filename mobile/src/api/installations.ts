@@ -10,7 +10,8 @@ import type {
   VehicleLookup,
 } from "@/modules/installations/installations.schema";
 import type { DeviceLookup } from "@/modules/devices/devices.schema";
-import { customersCache, devicesCache, installationsCache } from "../local/cache";
+import { customersCache, deviceOptionsCache, devicesCache, installationsCache } from "../local/cache";
+import { DEFAULT_DEVICE_OPTIONS, type DeviceOptionNames } from "@/modules/device-options/device-options.schema";
 import { optimistic } from "../local/optimistic";
 import { cancelQueuedFile, isLocalId, newLocalId, resolveId, write } from "../local/outbox";
 import { readThrough } from "../local/readThrough";
@@ -77,6 +78,13 @@ export const fieldInstallations = {
       customersCache.save,
       customersCache.load,
     ),
+  /** The Device model and Device type lists the office keeps. Offline: the last saved lists, or the starting ones. */
+  deviceOptions: (): Promise<DeviceOptionNames> =>
+    readThrough(
+      () => http.get<DeviceOptionNames>("/device-options"),
+      deviceOptionsCache.save,
+      deviceOptionsCache.load,
+    ).catch(() => DEFAULT_DEVICE_OPTIONS),
   list: (q: ListQuery = {}) =>
     readThrough(
       () => http.get<PagedResult<InstallationListItem>>("/field/installations", q),

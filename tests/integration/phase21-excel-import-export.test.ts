@@ -250,13 +250,13 @@ describe("installations and device stock export", () => {
   it("exports the installations with the list's filters", async () => {
     const buf = await installationsExcel.export(db, dispatcher, { kind: "INSTALLATION" });
     const rows = await cells(buf, "Installations");
-    expect(rows[0]).toEqual(["Date", "Type", "Vehicle No", "Customer", "Device ID", "SIM No", "IMEI", "Device Type", "Location", "Status", "Technician", "Hold Reason", "Created At"]);
+    expect(rows[0]).toEqual(["Date", "Type", "Vehicle No", "Customer", "Device ID", "SIM No", "IMEI", "Device Model", "Device Type", "Location", "Status", "Technician", "Hold Reason", "Created At"]);
     expect(rows.slice(1).every((r) => r[1] === "New installation")).toBe(true);
   });
 
   it("exports the device stock in the columns the upload reads", async () => {
     const rows = await cells(await devicesExcel.export(db, {}), "Devices");
-    expect(rows[0].slice(0, 4)).toEqual(["Device ID", "SIM No", "Device Type", "IMEI"]);
+    expect(rows[0].slice(0, 4)).toEqual(["Device ID", "SIM No", "Device Model", "IMEI"]);
     expect(rows[0].slice(4)).toEqual(["Status", "Vehicle No", "Customer"]);
   });
 });

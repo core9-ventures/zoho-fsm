@@ -172,6 +172,7 @@ model Company {
   maintenancePlans        MaintenancePlan[]
   installations           Installation[]
   devices                 Device[]
+  deviceOptions           DeviceOption[]
   technicianLocations     TechnicianLocation[]
   notifications           Notification[]
   numberSequences         NumberSequence[]
@@ -1015,8 +1016,11 @@ model Installation {
   location      String
   latitude      Decimal?  @db.Decimal(9, 6)
   longitude     Decimal?  @db.Decimal(9, 6)
+  /// The device model (shown as "Device model" on the forms), one of the company's DeviceOption MODEL list.
   deviceType    String
-  /// What the technician did: INSTALLATION (default), UNINSTALLATION or TAMPERING. Same form and photos for all three.
+  /// The device type (shown as "Device type"): Core9 by default, or any entry of the company's DeviceOption TYPE list.
+  deviceBrand   String    @default("Core9")
+  /// What the technician did: INSTALLATION (default), UNINSTALLATION, REMOVAL or TAMPERING. Same form and photos for all.
   kind          String    @default("INSTALLATION")
   /// The temperature probe and sensor photo labels are expected.
   hasTempSensor Boolean   @default(false)
@@ -1079,4 +1083,26 @@ model Device {
   @@index([companyId, imei])
   @@index([companyId, status])
   @@index([companyId, assetId])
+}
+
+/// One entry of a dropdown the office edits on the Device stock page: the device models (group MODEL, "Device model")
+/// and the device types (group TYPE, "Device type": Core9, Others, ...). Entries are turned off, not deleted, so old
+/// records keep their text; renaming an entry renames it on the company's installations and devices too.
+model DeviceOption {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  /// MODEL or TYPE.
+  group       String
+  name        String
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@unique([companyId, group, name])
+  @@index([companyId, group, sortOrder])
 }

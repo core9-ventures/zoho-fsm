@@ -20,6 +20,7 @@ const HEADERS = [
   "Device ID",
   "SIM No",
   "IMEI",
+  "Device Model",
   "Device Type",
   "Location",
   "Status",
@@ -50,7 +51,7 @@ export const installationsExcel = {
     return buildWorkbook({
       name: "Installations",
       headers: HEADERS,
-      widths: [12, 16, 14, 26, 16, 16, 18, 20, 28, 12, 22, 28, 20],
+      widths: [12, 16, 14, 26, 16, 16, 18, 20, 12, 28, 12, 22, 28, 20],
       textColumns: [3, 5, 6, 7],
       rows: rows.map((r) => [
         r.installDate.toISOString().slice(0, 10),
@@ -61,6 +62,7 @@ export const installationsExcel = {
         r.simNo ?? "",
         r.imei ?? "",
         r.deviceType,
+        r.deviceBrand,
         r.location,
         STATUS_LABEL[r.status as InstallationStatus] ?? r.status,
         r.createdById ? (nameOf.get(r.createdById) ?? "") : "",

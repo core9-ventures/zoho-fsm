@@ -6,7 +6,8 @@ import type {
   InstallationListItem,
   VehicleLookup,
 } from "@/modules/installations/installations.schema";
-import { compactVehicleNo, kindOf } from "@/modules/installations/installations.schema";
+import { DEFAULT_DEVICE_BRAND, compactVehicleNo, kindOf } from "@/modules/installations/installations.schema";
+import type { DeviceOptionNames } from "@/modules/device-options/device-options.schema";
 import type { FieldJob, FieldJobDetail, FieldJobList } from "../api/jobTypes";
 import type { SyncResponse } from "../api/syncTypes";
 import { getDb } from "./db";
@@ -213,6 +214,7 @@ export const installationsCache = {
         customerId,
         customerName: item.customerName,
         deviceType: item.deviceType,
+        deviceBrand: item.deviceBrand ?? DEFAULT_DEVICE_BRAND,
         simNo: detail?.simNo ?? "",
         imei: detail?.imei ?? "",
         location: item.location,
@@ -388,4 +390,22 @@ export const syncCache = {
     ]);
     return state;
   },
+};
+
+// ---- The Device model / Device type lists (the new-installation form) ----
+
+export const deviceOptionsCache = {
+  save: (o: DeviceOptionNames) =>
+    safe(async () => {
+      const db = await getDb();
+      await db?.batch([{ sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('device_options', ?)", params: [JSON.stringify(o)] }]);
+    }, undefined),
+
+  load: (): Promise<DeviceOptionNames | null> =>
+    safe(async () => {
+      const db = await getDb();
+      if (!db) return null;
+      const row = (await db.all<{ value: string }>("SELECT value FROM meta WHERE key = 'device_options'"))[0];
+      return row ? parse<DeviceOptionNames>(row.value) : null;
+    }, null),
 };

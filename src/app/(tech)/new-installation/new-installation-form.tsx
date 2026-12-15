@@ -25,12 +25,13 @@ import {
   discardHeldInstallationAction,
   holdInstallationAction,
 } from "@/modules/installations/installations.actions";
+import type { DeviceOptionNames } from "@/modules/device-options/device-options.schema";
 import {
-  DEVICE_TYPES,
   INSTALLATION_KINDS,
   KIND_LABEL,
   alreadyUninstalledMessage,
   kindOf,
+  takesDeviceOff,
   type InstallationKind,
   INSTALLATION_CHECKLIST as CHECKLIST,
   type CustomerChoice,
@@ -120,7 +121,7 @@ function VehicleLookupNote({ lookup }: { lookup: VehicleAutofill }) {
   let text: string;
   let tone = "text-muted-foreground";
   if (lookup.status === "searching") text = "Searching for an earlier record of this vehicle…";
-  else if (lookup.status === "found" && lookup.record.latestKind === "UNINSTALLATION") {
+  else if (lookup.status === "found" && takesDeviceOff(lookup.record.latestKind)) {
     text = alreadyUninstalledMessage(lookup.record.vehicleNo, lookup.record.latestDate);
     tone = "text-destructive";
   } else if (lookup.status === "found") {
@@ -160,7 +161,16 @@ const SERVER_FIELD: Record<string, FieldKey> = {
  * The new installation form. With `held` it carries on with a record that was put on hold: the fields are
  * filled in, its photos are already saved, and Add Record completes that same record.
  */
-export function NewInstallationForm({ customers, held }: { customers: CustomerChoice[]; held?: InstallationDetail }) {
+export function NewInstallationForm({
+  customers,
+  deviceOptions,
+  held,
+}: {
+  customers: CustomerChoice[];
+  /** The Device model and Device type lists the office keeps. */
+  deviceOptions: DeviceOptionNames;
+  held?: InstallationDetail;
+}) {
   const router = useRouter();
   const [vehicleNo, setVehicleNo] = useState(held?.vehicleNo ?? "");
   const [deviceId, setDeviceId] = useState(held?.deviceId ?? "");
@@ -171,6 +181,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     held?.latitude != null && held?.longitude != null ? { lat: held.latitude, lng: held.longitude } : null,
   );
   const [deviceType, setDeviceType] = useState(held?.deviceType ?? "");
+  const [deviceBrand, setDeviceBrand] = useState(held?.deviceBrand ?? deviceOptions.defaultType);
   const [kind, setKind] = useState<InstallationKind>(kindOf(held?.kind));
   const [simNo, setSimNo] = useState(held?.simNo ?? "");
   const [imei, setImei] = useState(held?.imei ?? "");
@@ -204,10 +215,11 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     vehicleNo,
     search: searchVehicle,
     onFound: (r) => {
-      if (r.latestKind === "UNINSTALLATION") return; // already uninstalled: nothing to fill, saving is refused
+      if (takesDeviceOff(r.latestKind)) return; // already uninstalled: nothing to fill, saving is refused
       if (!deviceId.trim() && r.deviceId) setDeviceId(r.deviceId);
       if (!company && r.customerId && customers.some((c) => c.id === r.customerId)) setCompany(r.customerId);
-      if (!deviceType && (DEVICE_TYPES as readonly string[]).includes(r.deviceType)) setDeviceType(r.deviceType);
+      if (!deviceType && r.deviceType) setDeviceType(r.deviceType);
+      if (r.deviceBrand) setDeviceBrand(r.deviceBrand);
       if (!simNo.trim() && r.simNo) setSimNo(r.simNo);
       if (!imei.trim() && r.imei) setImei(r.imei);
       if (!location.trim() && r.location) {
@@ -217,7 +229,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     },
   });
   // A vehicle whose latest record is an uninstallation can only be installed again: saving is held back.
-  const removed = lookup.status === "found" && lookup.record.latestKind === "UNINSTALLATION";
+  const removed = lookup.status === "found" && takesDeviceOff(lookup.record.latestKind);
 
   // New installation: the device stock fills SIM, type and IMEI from the Device ID (only fields still empty).
   const stock = useDeviceAutofill({
@@ -228,7 +240,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
       if (d.status !== "FREE") return; // already installed: nothing to fill, saving is refused by the server
       if (!simNo.trim() && d.simNo) setSimNo(d.simNo);
       if (!imei.trim() && d.imei) setImei(d.imei);
-      if (!deviceType && (DEVICE_TYPES as readonly string[]).includes(d.deviceType)) setDeviceType(d.deviceType);
+      if (!deviceType && d.deviceType) setDeviceType(d.deviceType);
     },
   });
   const searching = lookup.status === "searching" || stock.status === "searching";
@@ -291,10 +303,11 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     checklist: checked as (typeof CHECKLIST)[number][],
     notes,
     kind,
+    deviceBrand,
   });
 
   // ---- Leaving the page with unsaved information: ask to hold it (or discard) first. ----
-  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, location, pin, deviceType, simNo, imei, checked, notes]);
+  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, location, pin, deviceType, deviceBrand, simNo, imei, checked, notes]);
   const initialSnapshot = useRef<string | null>(null);
   if (initialSnapshot.current === null) initialSnapshot.current = snapshot;
   const dirty = snapshot !== initialSnapshot.current || photoCount > 0;
@@ -371,7 +384,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
           fill,
           holdReason,
           customerId: company,
-          deviceType: deviceType as (typeof DEVICE_TYPES)[number] | "",
+          deviceType,
         });
       } catch {
         setFormError("Could not reach the server. Check your connection and try again.");
@@ -423,14 +436,14 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     if (full && !company) next.company = "Choose a company.";
     if (!date) next.date = "Choose the date.";
     if (full && !location.trim()) next.location = "Enter the location.";
-    if (full && !deviceType) next.deviceType = "Choose the device type.";
+    if (full && !deviceType) next.deviceType = "Choose the device model.";
     if (!imei.trim()) {
       if (full) next.imei = "Enter the IMEI number.";
     } else if (!/^\d{15}$/.test(imei.trim())) next.imei = "An IMEI has exactly 15 digits.";
     const simDigits = simNo.replace(/\D/g, "").length;
     if (!simNo.trim()) {
       if (full) next.simNo = "Enter the SIM number.";
-    } else if (simDigits < 10 || simDigits > 15) next.simNo = "A SIM number has 10 to 15 digits.";
+    } else if (simDigits < 10 || simDigits > 25) next.simNo = "A SIM number has 10 to 25 digits.";
     setErrors(next);
     setFormError(null);
     setWarning(null);
@@ -454,7 +467,7 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
           ...values(),
           fill,
           customerId: company,
-          deviceType: deviceType as (typeof DEVICE_TYPES)[number],
+          deviceType,
         };
         res = held ? await completeInstallationAction(held.id, input) : await createInstallationAction(input);
       } catch {
@@ -571,10 +584,19 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
             error={errors.location}
             className="sm:col-span-2"
           />
-          <Field label="Device type" htmlFor="deviceType" error={errors.deviceType}>
+          <Field label="Device model" htmlFor="deviceType" error={errors.deviceType}>
             <NativeSelect id="deviceType" value={deviceType} onChange={(e) => setDeviceType(e.target.value)}>
-              <option value="">Select device type</option>
-              {DEVICE_TYPES.map((t) => (
+              <option value="">Select device model</option>
+              {withCurrent(deviceOptions.models, deviceType).map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Device type" htmlFor="deviceBrand">
+            <NativeSelect id="deviceBrand" value={deviceBrand} onChange={(e) => setDeviceBrand(e.target.value)}>
+              {withCurrent(deviceOptions.types, deviceBrand).map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
@@ -763,3 +785,6 @@ export function NewInstallationForm({ customers, held }: { customers: CustomerCh
     </form>
   );
 }
+
+/** The list with the record's current value added when the office has since turned it off or renamed it. */
+const withCurrent = (list: string[], current: string) => (current && !list.includes(current) ? [...list, current] : list);

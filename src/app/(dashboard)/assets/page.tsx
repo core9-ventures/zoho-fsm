@@ -97,7 +97,7 @@ export default async function AssetsPage({ searchParams }: { searchParams: Searc
               <TableHead>Vehicle no</TableHead>
               <TableHead>Customer</TableHead>
               <TableHead>Device ID</TableHead>
-              <TableHead className="hidden md:table-cell">Device type</TableHead>
+              <TableHead className="hidden md:table-cell">Device model</TableHead>
               <TableHead className="hidden lg:table-cell">SIM no</TableHead>
               <TableHead className="hidden xl:table-cell">IMEI</TableHead>
               <TableHead className="hidden md:table-cell">Warranty</TableHead>

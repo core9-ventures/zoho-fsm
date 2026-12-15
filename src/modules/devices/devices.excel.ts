@@ -22,7 +22,7 @@ export const devicesExcel = {
     const vehicles = await vehiclesOfDevices(db, rows);
     return buildWorkbook({
       name: "Devices",
-      headers: ["Device ID", "SIM No", "Device Type", "IMEI", "Status", "Vehicle No", "Customer"],
+      headers: ["Device ID", "SIM No", "Device Model", "IMEI", "Status", "Vehicle No", "Customer"],
       widths: [16, 16, 26, 20, 12, 16, 26],
       textColumns: [1, 2, 4, 6],
       rows: rows.map((r) => [

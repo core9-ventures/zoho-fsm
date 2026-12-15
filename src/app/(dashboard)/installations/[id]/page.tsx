@@ -7,6 +7,7 @@ import { PutOnHoldButton } from "../put-on-hold-button";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { NotFoundError } from "@/lib/errors";
 import { formatDay } from "@/lib/format";
+import { deviceOptionsService } from "@/modules/device-options";
 import { installationsService, type CustomerChoice, type InstallationDetail } from "@/modules/installations";
 
 export const metadata: Metadata = { title: "Installation" };
@@ -112,7 +113,7 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
       </div>
       {i.fillHistory.map((h, n) => at(h, `Earlier fill-in ${n + 1}`))}
       {i.fill && at(i.fill, i.fillHistory.length > 0 ? "Latest fill-in" : "Filled in")}
-      <InstallationEditor installation={i} customers={customers} />
+      <InstallationEditor installation={i} customers={customers} deviceOptions={await deviceOptionsService.names(db, user)} />
     </div>
   );
 }

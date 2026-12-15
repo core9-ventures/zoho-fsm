@@ -68,6 +68,7 @@ const API_RESOURCES: Record<string, PermissionResource> = {
   attachments: "workOrders",
   installations: "workOrders",
   devices: "workOrders",
+  "device-options": "workOrders",
   "company/settings": "settings",
   maintenance: "maintenance",
   dashboard: "dashboard",
@@ -78,6 +79,8 @@ const API_RESOURCES: Record<string, PermissionResource> = {
 export function permissionForApi(pathname: string, method: string): PermissionRule | null {
   const path = pathname.replace(/^\/api\/v1\/?/, "");
   if (/^work-orders\/[^/]+\/invoice$/.test(path) && method !== "GET") return "invoices:create";
+  // The Device model / Device type lists: the technician's form reads them, the office edits them.
+  if (path === "device-options" && method === "GET") return ["workOrders:view", "field:view"];
   // Same permission the screen asks for, so the API and the UI can never disagree.
   if (/^work-orders\/[^/]+\/schedule$/.test(path)) return method === "GET" ? "dispatch:view" : "dispatch:edit";
   if (/^work-orders\/[^/]+\/status$/.test(path) && method === "POST") return ["workOrders:edit", "workOrders:close"];

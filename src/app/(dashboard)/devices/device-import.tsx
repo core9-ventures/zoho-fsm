@@ -112,7 +112,7 @@ export function DeviceImport() {
         <div>
           <p className="font-medium">Upload devices from Excel</p>
           <p className="text-muted-foreground text-sm">
-            Columns: Device ID, SIM No, Device Type, IMEI. The file is checked first, nothing is saved until you confirm.
+            Columns: Device ID, SIM No, Device Model, IMEI. The file is checked first, nothing is saved until you confirm.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

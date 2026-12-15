@@ -60,7 +60,8 @@ export default async function MyInstallationPage({ params }: { params: Promise<{
           <dl className="grid grid-cols-2 gap-4">
             <Row label="Type">{KIND_LABEL[kindOf(i.kind)]}</Row>
             <Row label="Device ID">{i.deviceId}</Row>
-            <Row label="Device type">{i.deviceType}</Row>
+            <Row label="Device model">{i.deviceType}</Row>
+            <Row label="Device type">{i.deviceBrand}</Row>
             <Row label="SIM no.">{i.simNo}</Row>
             <Row label="IMEI">{i.imei}</Row>
             <Row label="Location">

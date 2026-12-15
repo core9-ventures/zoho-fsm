@@ -3,20 +3,32 @@ import { pagedQuerySchema } from "@/lib/pagination";
 import { idParam, latitudeText, longitudeText, optionalText, requiredText } from "@/lib/validation";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 
-/** The device kinds an installer can pick (kept as text in the database, so the list can grow without a migration). */
+/**
+ * The device models first offered to a company ("Device model" on the forms). The office changes the list on the Device
+ * stock page, so these are only the starting values; a record keeps whatever text it was saved with.
+ */
 export const DEVICE_TYPES = ["DMS camera", "GPS tracker", "Dashcam", "Temperature sensor kit"] as const;
 
+/** The two device types ("Device type" on the forms) first offered to a company; the office can edit the list. */
+export const DEVICE_BRANDS = ["Core9", "Others"] as const;
+/** The device type chosen when nothing else is (also what an older phone app, that sends none, means). */
+export const DEFAULT_DEVICE_BRAND = "Core9";
+
 /** What the technician did on the vehicle. New installation is the default; the three share one form. */
-export const INSTALLATION_KINDS = ["INSTALLATION", "UNINSTALLATION", "TAMPERING"] as const;
+export const INSTALLATION_KINDS = ["INSTALLATION", "UNINSTALLATION", "TAMPERING", "REMOVAL"] as const;
 export type InstallationKind = (typeof INSTALLATION_KINDS)[number];
 export const KIND_LABEL: Record<InstallationKind, string> = {
   INSTALLATION: "New installation",
   UNINSTALLATION: "Uninstallation",
   TAMPERING: "Tampering",
+  REMOVAL: "Removal",
 };
 /** Read a kind from text (a URL or an old saved copy); anything unknown is a new installation. */
 export const kindOf = (v: unknown): InstallationKind =>
   (INSTALLATION_KINDS as readonly string[]).includes(String(v)) ? (v as InstallationKind) : "INSTALLATION";
+
+/** An uninstallation and a removal both take the device off the vehicle (and back into stock). */
+export const takesDeviceOff = (v: unknown) => kindOf(v) === "UNINSTALLATION" || kindOf(v) === "REMOVAL";
 
 /** The service checklist of a new installation; every item is ticked by default on the form. */
 export const INSTALLATION_CHECKLIST = [
@@ -72,11 +84,11 @@ export const INSTALLATION_STATUSES = ["COMPLETED", "ON_HOLD"] as const;
 export type InstallationStatus = (typeof INSTALLATION_STATUSES)[number];
 export const STATUS_LABEL: Record<InstallationStatus, string> = { COMPLETED: "Completed", ON_HOLD: "On hold" };
 
-/** SIM phone number: optional; when given, digits with spaces, + - ( ) allowed and 10 to 15 digits in all. */
+/** SIM number (phone number or the longer SIM card serial): optional; when given, digits with spaces, + - ( ) allowed and 10 to 25 digits in all. */
 export const simNumber = optionalText(30)
   .regex(/^[0-9+\-\s()]*$/, "Use digits, spaces, + and - only.")
-  .refine((s) => s === "" || (s.replace(/\D/g, "").length >= 10 && s.replace(/\D/g, "").length <= 15), {
-    message: "A SIM number has 10 to 15 digits.",
+  .refine((s) => s === "" || (s.replace(/\D/g, "").length >= 10 && s.replace(/\D/g, "").length <= 25), {
+    message: "A SIM number has 10 to 25 digits.",
   });
 
 /** IMEI of the device: optional; when given, exactly 15 digits. */
@@ -109,6 +121,7 @@ export const installationBaseSchema = z
     latitude: z.string(),
     longitude: z.string(),
     deviceType: z.string(),
+    deviceBrand: z.string(),
     kind: z.string(),
     hasTempSensor: z.boolean(),
     checklist: z.array(z.string()),
@@ -124,7 +137,10 @@ const day = z
 
 /** A text field that may stay empty (a removal or tampering record does not know it yet). */
 const looseCompany = z.union([z.literal(""), idParam]);
-const looseDevice = z.union([z.literal(""), z.enum(DEVICE_TYPES)]);
+/** A device model: any text the office list offers (or an older record holds), so the list can change. */
+const looseDevice = z.string().trim().max(60);
+/** The device type (Core9 / Others / ...): optional, Core9 when empty. */
+const looseBrand = z.string().trim().max(60).optional();
 
 /**
  * A new installation needs every field. An uninstallation or a tampering needs only the vehicle number and the
@@ -143,7 +159,8 @@ const createFields = z.object({
   latitude: latitudeText,
   longitude: longitudeText,
   deviceType: looseDevice,
-  /** New installation (default), uninstallation or tampering. */
+  deviceBrand: looseBrand,
+  /** New installation (default), uninstallation, removal or tampering. */
   kind: z.enum(INSTALLATION_KINDS).default("INSTALLATION"),
   hasTempSensor: z.boolean(),
   checklist: z.array(z.enum(INSTALLATION_CHECKLIST)).max(INSTALLATION_CHECKLIST.length),
@@ -187,7 +204,8 @@ export const holdInstallationSchema = z
     location: z.string().trim().max(200),
     latitude: latitudeText,
     longitude: longitudeText,
-    deviceType: z.union([z.literal(""), z.enum(DEVICE_TYPES)]),
+    deviceType: looseDevice,
+    deviceBrand: looseBrand,
     kind: z.enum(INSTALLATION_KINDS).default("INSTALLATION"),
     hasTempSensor: z.boolean(),
     checklist: z.array(z.enum(INSTALLATION_CHECKLIST)).max(INSTALLATION_CHECKLIST.length),
@@ -224,7 +242,10 @@ export type InstallationListItem = {
   vehicleNo: string;
   deviceId: string;
   customerName: string;
+  /** The device model (shown as "Device model"). */
   deviceType: string;
+  /** The device type: Core9, Others or any other the office added. */
+  deviceBrand: string;
   kind: InstallationKind;
   location: string;
   installDate: string;
@@ -272,6 +293,7 @@ export type VehicleLookup = {
   customerId: string | null;
   customerName: string;
   deviceType: string;
+  deviceBrand: string;
   simNo: string;
   imei: string;
   location: string;
@@ -305,7 +327,7 @@ export function devicesOnVehicle<T extends { kind: unknown; deviceId: string }>(
     const key = deviceKey(r.deviceId);
     if (seen.has(key)) continue;
     seen.add(key);
-    if (kindOf(r.kind) !== "UNINSTALLATION") on.push(r.deviceId.trim());
+    if (!takesDeviceOff(r.kind)) on.push(r.deviceId.trim());
   }
   return on;
 }
@@ -318,7 +340,7 @@ export function devicesOnVehicle<T extends { kind: unknown; deviceId: string }>(
 export function latestOfVehicle<T extends { kind: unknown; deviceId: string }>(newestFirst: T[]): T | undefined {
   if (newestFirst.length === 0) return undefined;
   if (devicesOnVehicle(newestFirst).length === 0) return newestFirst[0];
-  return newestFirst.find((r) => kindOf(r.kind) !== "UNINSTALLATION");
+  return newestFirst.find((r) => !takesDeviceOff(r.kind));
 }
 
 /** "lex 12-34" and "LEX1234" are the same vehicle. */

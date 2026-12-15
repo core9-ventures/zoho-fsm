@@ -29,7 +29,7 @@ export default async function InstallationsPage({ searchParams }: { searchParams
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/installations");
   const db = dbFor(user);
-  // Three tabs: new installations (the default), uninstallations and tamperings.
+  // One tab per record type: new installations (the default), uninstallations, tamperings and removals.
   const kind = kindOf(Array.isArray(sp.kind) ? sp.kind[0] : sp.kind);
   const q = installationListQuerySchema.parse({ ...sp, kind });
   const [result, customers] = await Promise.all([
@@ -117,7 +117,7 @@ export default async function InstallationsPage({ searchParams }: { searchParams
                 </TableCell>
                 <TableCell className="text-sm">{i.customerName}</TableCell>
                 <TableCell className="hidden text-sm md:table-cell">
-                  {i.deviceType}
+                  {[i.deviceType, i.deviceBrand].filter(Boolean).join(" · ")}
                   <p className="text-muted-foreground font-mono text-xs">{i.deviceId}</p>
                 </TableCell>
                 <TableCell className="text-muted-foreground hidden max-w-56 truncate text-sm lg:table-cell">
