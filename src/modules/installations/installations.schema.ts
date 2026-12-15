@@ -77,7 +77,7 @@ export const isInstallationSlot = (key: string) =>
   [...INSTALLATION_SLOTS, ...INSTALLATION_TEMP_SLOTS].some((s) => s.key === key);
 
 /** The one optional video of an installation is at most this long. */
-export const INSTALLATION_VIDEO_SECONDS = 10;
+export const INSTALLATION_VIDEO_SECONDS = 30;
 
 /** An installation is COMPLETED, or ON_HOLD while the technician has not finished it. */
 export const INSTALLATION_STATUSES = ["COMPLETED", "ON_HOLD"] as const;
