@@ -1,5 +1,6 @@
 import { Navigate, useParams } from "react-router-dom";
 import { fieldInstallations } from "../api";
+import { ApiError } from "../api/http";
 import { useAsync } from "../data/useAsync";
 import { LoadError, Spinner } from "../ui/kit";
 import { InstallationForm } from "./InstallationForm";
@@ -9,7 +10,17 @@ export function NewInstallation() {
   const { id } = useParams();
   const { data, error, loading, reload } = useAsync(async () => {
     const [customers, held] = await Promise.all([
-      fieldInstallations.options(),
+      fieldInstallations.options().catch((e: unknown) => {
+        // No signal and no saved list: say what to do, instead of a plain "could not reach the server".
+        if (e instanceof ApiError && e.isNetwork)
+          throw new ApiError(
+            "No saved list of companies on this phone yet. Connect to the internet once and tap Sync at the top. When it says “Last synced just now”, this form works offline.",
+            e.status,
+            e.fieldErrors,
+            e.code,
+          );
+        throw e;
+      }),
       id ? fieldInstallations.get(id) : Promise.resolve(undefined),
     ]);
     return { customers, held };

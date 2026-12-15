@@ -16,6 +16,9 @@ export const isLocalDbAvailable = () => Capacitor.isNativePlatform();
 const sqlite = new SQLiteConnection(CapacitorSQLite);
 
 let current: { name: string; conn: SQLiteDBConnection; db: Db } | null = null;
+/** Why the phone database could not be opened (shown by the sync bar, so a technician can read it out). */
+let openError: string | null = null;
+export const dbOpenError = () => openError;
 /** The open (or opening) database, so a screen that loads while it is still opening waits for it. */
 let opening: Promise<Db | null> | null = null;
 
@@ -76,10 +79,12 @@ export function openUserDb(userId: string): Promise<Db | null> {
       const db = wrap(conn);
       await migrate(db);
       current = { name, conn, db };
+      openError = null;
       return db;
     } catch (e) {
       // A broken local database must never stop the app: it falls back to the server.
       console.error("Phone database could not be opened", e);
+      openError = e instanceof Error ? e.message : typeof e === "string" ? e : JSON.stringify(e);
       current = null;
       return null;
     }

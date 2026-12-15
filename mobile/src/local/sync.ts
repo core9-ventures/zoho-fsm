@@ -1,7 +1,7 @@
 import { ApiError } from "../api/http";
 import { syncApi } from "../api/sync";
 import { syncCache } from "./cache";
-import { getDb, isLocalDbAvailable } from "./db";
+import { dbOpenError, getDb, isLocalDbAvailable } from "./db";
 import { gpsBacklog } from "./gps";
 import { flushOutbox, outboxStatus, refreshOutboxStatus, sweepOrphanFiles } from "./outbox";
 
@@ -76,7 +76,15 @@ async function run(opts: { full?: boolean }): Promise<void> {
   {
     set({ syncing: true });
     try {
-      if (!(await getDb())) return;
+      if (!(await getDb())) {
+        // Not a silent "Not synced yet": without the phone database nothing can be saved for offline use.
+        const why = dbOpenError();
+        set({
+          error: `The saved data on this phone could not be opened${why ? ` (${why.slice(0, 120)})` : ""}. Close the app and open it again; if this stays, sign out and sign in.`,
+          offline: false,
+        });
+        return;
+      }
       // Changes made on the phone go first: pulling before would overwrite what the technician just did.
       await refreshOutboxStatus();
       await flushOutbox();
