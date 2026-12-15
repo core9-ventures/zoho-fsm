@@ -5,12 +5,9 @@ import { fieldInstallations } from "../api";
 import { AuthImage } from "../components/AuthImage";
 import { useAsync } from "../data/useAsync";
 import { formatDateTime, formatDay } from "../lib/format";
-import { INSTALLATION_SLOTS, INSTALLATION_TEMP_SLOTS, KIND_LABEL, kindOf } from "@/modules/installations/installations.schema";
+import { KIND_LABEL, installationSlotLabel, kindOf } from "@/modules/installations/installations.schema";
 import { LoadError, Spinner } from "../ui/kit";
 
-const SLOT_LABEL: Record<string, string> = Object.fromEntries(
-  [...INSTALLATION_SLOTS, ...INSTALLATION_TEMP_SLOTS].map((s) => [s.key, s.label]),
-);
 
 /** A completed installation, read only. To change it the technician asks the office to put it on hold. */
 export function InstallationView() {
@@ -73,7 +70,7 @@ export function InstallationView() {
           <div className="grid grid-cols-2 gap-3">
             {[...i.files, ...i.photos].map((f) => (
               <div key={f.id} className="space-y-1">
-                <p className="truncate text-xs font-medium">{f.slot ? (SLOT_LABEL[f.slot] ?? f.slot) : f.kind === "VIDEO" ? "Device video" : "Other photo"}</p>
+                <p className="truncate text-xs font-medium">{f.slot ? installationSlotLabel(f.slot) : f.kind === "VIDEO" ? "Device video" : "After: Other photo"}</p>
                 {f.kind === "VIDEO" ? (
                   <p className="bg-muted text-muted-foreground flex aspect-[4/3] items-center justify-center rounded-md text-xs">Video saved</p>
                 ) : (

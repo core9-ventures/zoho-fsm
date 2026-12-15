@@ -223,6 +223,38 @@ describe("photos and video", () => {
     expect(got.files).toHaveLength(0);
   });
 
+  it("splits the photos into before and after: each part has its own labels and its own other photos", async () => {
+    const id = await make();
+    // The same visible name ("Front") exists in both parts, under two different labels.
+    await installationsService.addFile(dbA, techA, id, photo(1), { slot: "FRONT" });
+    await installationsService.addFile(dbA, techA, id, photo(2), { slot: "FRONT_2" });
+    await installationsService.addFile(dbA, techA, id, photo(3), { slot: "DELIVERY_CHALLAN" });
+    // Other photos add up (they do not replace each other) and stay with their part.
+    await installationsService.addFile(dbA, techA, id, photo(4), { slot: "OTHER_BEFORE" });
+    await installationsService.addFile(dbA, techA, id, photo(5), { slot: "OTHER_BEFORE" });
+    await installationsService.addFile(dbA, techA, id, photo(6), { slot: "OTHER_AFTER" });
+    await installationsService.addFile(dbA, techA, id, video());
+    const got = await installationsService.get(dbA, techA, id);
+    expect(got.files.filter((m) => m.kind === "PHOTO").map((m) => m.slot).sort()).toEqual(["DELIVERY_CHALLAN", "FRONT", "FRONT_2"]);
+    expect(got.files.filter((m) => m.kind === "VIDEO")).toHaveLength(1);
+    expect(got.photos.filter((m) => m.slot === "OTHER_BEFORE")).toHaveLength(2);
+    expect(got.photos.filter((m) => m.slot === "OTHER_AFTER")).toHaveLength(1);
+    // A video is never an "other" photo, and an unlabeled photo still goes under other photos.
+    await expect(installationsService.addFile(dbA, techA, id, video(), { slot: "OTHER_AFTER" })).rejects.toBeInstanceOf(BadRequestError);
+    await installationsService.addFile(dbA, techA, id, photo(7));
+    expect((await installationsService.get(dbA, techA, id)).photos).toHaveLength(4);
+  });
+
+  it("allows 15 other photos in each part, not 15 in all", async () => {
+    const id = await make();
+    for (let n = 0; n < 15; n++) await installationsService.addFile(dbA, techA, id, photo(n), { slot: "OTHER_BEFORE" });
+    await expect(installationsService.addFile(dbA, techA, id, photo(99), { slot: "OTHER_BEFORE" })).rejects.toBeInstanceOf(ConflictError);
+    await installationsService.addFile(dbA, techA, id, photo(100), { slot: "OTHER_AFTER" });
+    const got = await installationsService.get(dbA, techA, id);
+    expect(got.photos.filter((m) => m.slot === "OTHER_BEFORE")).toHaveLength(15);
+    expect(got.photos.filter((m) => m.slot === "OTHER_AFTER")).toHaveLength(1);
+  });
+
   it("another technician cannot add or remove files, and a removed file disappears", async () => {
     const id = await make();
     await expect(installationsService.addFile(dbB, techB, id, photo(1))).rejects.toBeInstanceOf(NotFoundError);

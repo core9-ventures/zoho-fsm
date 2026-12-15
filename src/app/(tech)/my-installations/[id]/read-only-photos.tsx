@@ -1,7 +1,7 @@
 "use client";
 
 import { SlotListCard, type EvidenceApi } from "@/components/domain/evidence-section";
-import { INSTALLATION_SLOTS, INSTALLATION_VIDEO_SECONDS } from "@/modules/installations/installations.schema";
+import { INSTALLATION_PARTS, INSTALLATION_VIDEO_SECONDS } from "@/modules/installations/installations.schema";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 
 /** Nothing is uploaded or removed here, so the photo area never calls this. */
@@ -19,13 +19,13 @@ export function ReadOnlyPhotos({ files, photos }: { files: MediaDto[]; photos: M
   return (
     <SlotListCard
       files={files}
-      slots={INSTALLATION_SLOTS}
+      parts={INSTALLATION_PARTS}
       video={{ label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS }}
       api={readOnlyApi}
       closed
       meId=""
       canDeleteAny={false}
-      otherPhotos={photos.map((p) => ({ id: p.id, fileName: p.fileName, authorId: p.authorId }))}
+      otherPhotos={photos.map((p) => ({ id: p.id, fileName: p.fileName, authorId: p.authorId, slot: p.slot }))}
       title="Installation photos"
     />
   );

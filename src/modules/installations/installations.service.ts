@@ -23,6 +23,7 @@ import {
   deviceKey,
   devicesOnVehicle,
   isInstallationSlot,
+  isOtherSlot,
   kindOf,
   takesDeviceOff,
   DEFAULT_DEVICE_BRAND,
@@ -760,14 +761,14 @@ export const installationsService = {
       hasTempSensor: r.hasTempSensor,
       checklist: r.checklist,
       notes: r.notes,
-      files: files.filter((f) => f.slot !== null || f.kind === "VIDEO").map(mediaOf),
-      photos: files.filter((f) => f.slot === null && f.kind === "PHOTO").map(mediaOf),
+      files: files.filter((f) => (f.slot !== null && !isOtherSlot(f.slot)) || f.kind === "VIDEO").map(mediaOf),
+      photos: files.filter((f) => (f.slot === null || isOtherSlot(f.slot)) && f.kind === "PHOTO").map(mediaOf),
     };
   },
 
   /**
    * Adds one photo or video. A labeled photo and the video each hold one file (a new one replaces the old);
-   * a photo without a label goes under "Other photos", 15 at most.
+   * "Other photos" (the before or the after marker, or no slot at all) hold many, 15 at most for each.
    */
   async addFile(db: AppDb, actor: CurrentUser, id: string, file: File, opts: { slot?: string } = {}) {
     const companyId = companyOf(actor);
@@ -775,16 +776,17 @@ export const installationsService = {
     const kind = mediaKindOf(baseType(file.type));
     if (!kind) throw new BadRequestError("Use a photo or a video.", { file: ["Use a photo or a video."] });
     const slot = opts.slot || undefined;
-    if (slot && !isInstallationSlot(slot))
+    const other = isOtherSlot(slot);
+    if (slot && !other && !isInstallationSlot(slot))
       throw new BadRequestError("Unknown photo label.", { slot: ["Unknown label."] });
     if (slot && kind !== "PHOTO")
       throw new BadRequestError("A labeled box takes a photo, not a video.", { file: ["Use a photo."] });
-    if (!slot && kind === "PHOTO") {
+    if ((!slot || other) && kind === "PHOTO") {
       const have = await db.attachment.count({
-        where: { entityType: ENTITY, entityId: id, kind: "PHOTO", slot: null },
+        where: { entityType: ENTITY, entityId: id, kind: "PHOTO", slot: slot ?? null },
       });
       if (have >= OTHER_PHOTO_LIMIT) {
-        const message = `This installation already has ${OTHER_PHOTO_LIMIT} other photos.`;
+        const message = `This part of the installation already has ${OTHER_PHOTO_LIMIT} other photos.`;
         throw new ConflictError(message, { file: [message] });
       }
     }
@@ -807,7 +809,7 @@ export const installationsService = {
         select: { id: true, fileName: true },
       });
       // Taking a labeled photo (or the video) again replaces the old one.
-      if (slot || kind === "VIDEO") {
+      if ((slot && !other) || kind === "VIDEO") {
         await db.attachment.deleteMany({
           where: {
             entityType: ENTITY,

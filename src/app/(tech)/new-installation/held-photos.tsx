@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { SlotListCard, type EvidenceApi } from "@/components/domain/evidence-section";
 import { deleteMyInstallationFileAction } from "@/modules/installations/installations.actions";
-import { INSTALLATION_SLOTS, INSTALLATION_VIDEO_SECONDS } from "@/modules/installations/installations.schema";
+import { INSTALLATION_PARTS, INSTALLATION_VIDEO_SECONDS } from "@/modules/installations/installations.schema";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 
 /**
@@ -25,13 +25,13 @@ export function HeldPhotos({ id, files, photos }: { id: string; files: MediaDto[
   return (
     <SlotListCard
       files={files}
-      slots={INSTALLATION_SLOTS}
+      parts={INSTALLATION_PARTS}
       video={{ label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS }}
       api={api}
       closed={false}
       meId=""
       canDeleteAny
-      otherPhotos={photos.map((p) => ({ id: p.id, fileName: p.fileName, authorId: p.authorId }))}
+      otherPhotos={photos.map((p) => ({ id: p.id, fileName: p.fileName, authorId: p.authorId, slot: p.slot }))}
       capture
       title="Installation photos"
     />

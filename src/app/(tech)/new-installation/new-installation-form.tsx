@@ -28,6 +28,7 @@ import {
 import type { DeviceOptionNames } from "@/modules/device-options/device-options.schema";
 import {
   INSTALLATION_KINDS,
+  REMOVAL_DEFAULTS,
   KIND_LABEL,
   alreadyUninstalledMessage,
   kindOf,
@@ -209,6 +210,16 @@ export function NewInstallationForm({
   const [showChecklist, setShowChecklist] = useState(false);
   const allChecked = checked.length === CHECKLIST.length;
 
+  /** Picking Removal sets the Magnum company and the Megatech device (the technician can still change them). */
+  function pickKind(next: InstallationKind) {
+    setKind(next);
+    if (next !== "REMOVAL") return;
+    const magnum = customers.find((c) => c.name.toLowerCase().includes(REMOVAL_DEFAULTS.companyMatch));
+    if (magnum) setCompany(magnum.id);
+    setDeviceType(REMOVAL_DEFAULTS.deviceModel);
+    setDeviceBrand(REMOVAL_DEFAULTS.deviceType);
+  }
+
   // Uninstallation and tampering: the vehicle's earlier record fills the form (only fields still empty).
   const lookup = useVehicleAutofill({
     enabled: !held && kind !== "INSTALLATION",
@@ -219,7 +230,7 @@ export function NewInstallationForm({
       if (!deviceId.trim() && r.deviceId) setDeviceId(r.deviceId);
       if (!company && r.customerId && customers.some((c) => c.id === r.customerId)) setCompany(r.customerId);
       if (!deviceType && r.deviceType) setDeviceType(r.deviceType);
-      if (r.deviceBrand) setDeviceBrand(r.deviceBrand);
+      if (r.deviceBrand && kind !== "REMOVAL") setDeviceBrand(r.deviceBrand);
       if (!simNo.trim() && r.simNo) setSimNo(r.simNo);
       if (!imei.trim() && r.imei) setImei(r.imei);
       if (!location.trim() && r.location) {
@@ -533,7 +544,7 @@ export function NewInstallationForm({
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <Field label="Type" htmlFor="kind">
-            <NativeSelect id="kind" value={kind} onChange={(e) => setKind(kindOf(e.target.value))}>
+            <NativeSelect id="kind" value={kind} onChange={(e) => pickKind(kindOf(e.target.value))}>
               {INSTALLATION_KINDS.map((k) => (
                 <option key={k} value={k}>
                   {KIND_LABEL[k]}

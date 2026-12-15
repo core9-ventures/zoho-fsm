@@ -25,8 +25,11 @@ import {
   kindOf,
   takesDeviceOff,
   INSTALLATION_CHECKLIST as CHECKLIST,
+  INSTALLATION_PARTS,
   INSTALLATION_SLOTS,
+  REMOVAL_DEFAULTS,
   INSTALLATION_VIDEO_SECONDS,
+  isOtherSlot,
   createInstallationSchema,
 } from "@/modules/installations/installations.schema";
 import { Button, Field, Modal, inputClass } from "../ui/kit";
@@ -175,7 +178,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       if (!deviceId.trim() && r.deviceId) setDeviceId(r.deviceId);
       if (!company && r.customerId && customers.some((c) => c.id === r.customerId)) setCompany(r.customerId);
       if (!deviceType && r.deviceType) setDeviceType(r.deviceType);
-      if (r.deviceBrand) setDeviceBrand(r.deviceBrand);
+      if (r.deviceBrand && kind !== "REMOVAL") setDeviceBrand(r.deviceBrand);
       if (!simNo.trim() && r.simNo) setSimNo(r.simNo);
       if (!imei.trim() && r.imei) setImei(r.imei);
       if (!location.trim() && r.location) {
@@ -268,12 +271,13 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       local: { file, url: URL.createObjectURL(file) },
     };
     setLocal((list) => {
-      // A labeled box holds one photo: a new one replaces the old.
-      const gone = slot ? list.filter((p) => p.slot === slot) : [];
+      // A labeled box holds one photo: a new one replaces the old. Other photos add up, 15 for each part.
+      const labeled = !!slot && !isOtherSlot(slot);
+      const gone = labeled ? list.filter((p) => p.slot === slot) : [];
       for (const g of gone) if (g.local) URL.revokeObjectURL(g.local.url);
-      if (!slot && list.filter((p) => !p.slot && p.kind === "PHOTO").length >= OTHER_PHOTO_LIMIT) {
+      if (!labeled && list.filter((p) => p.kind === "PHOTO" && (slot ? p.slot === slot : !p.slot)).length >= OTHER_PHOTO_LIMIT) {
         URL.revokeObjectURL(entry.local!.url);
-        toast.error(`You can add up to ${OTHER_PHOTO_LIMIT} other photos.`);
+        toast.error(`You can add up to ${OTHER_PHOTO_LIMIT} other photos in each part.`);
         return list;
       }
       return [...list.filter((p) => !gone.includes(p)), entry];
@@ -482,6 +486,16 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
 
   const allChecked = checked.length === CHECKLIST.length;
 
+  /** Picking Removal sets the Magnum company and the Megatech device (the technician can still change them). */
+  function pickKind(next: InstallationKind) {
+    setKind(next);
+    if (next !== "REMOVAL") return;
+    const magnum = customers.find((c) => c.name.toLowerCase().includes(REMOVAL_DEFAULTS.companyMatch));
+    if (magnum) setCompany(magnum.id);
+    setDeviceType(REMOVAL_DEFAULTS.deviceModel);
+    setDeviceBrand(REMOVAL_DEFAULTS.deviceType);
+  }
+
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
       {formError && (
@@ -492,7 +506,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
 
       <section className="bg-card space-y-4 rounded-xl border p-4">
         <Field label="Type" htmlFor="kind" hint="What you did on the vehicle.">
-          <select id="kind" value={kind} onChange={(e) => setKind(kindOf(e.target.value))} className={inputClass}>
+          <select id="kind" value={kind} onChange={(e) => pickKind(kindOf(e.target.value))} className={inputClass}>
             {INSTALLATION_KINDS.map((k) => (
               <option key={k} value={k}>
                 {KIND_LABEL[k]}
@@ -635,17 +649,32 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
         )}
       </section>
 
-      <PhotoGrid
-        title="Installation photos"
-        slots={INSTALLATION_SLOTS}
-        items={items}
-        video={{ label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS }}
-        other={{ max: OTHER_PHOTO_LIMIT }}
-        hint={held ? "Photos of a held record are saved as soon as you take them." : "Tap a box to take a photo. Retake replaces it."}
-        onPhoto={addPhoto}
-        onVideo={addVideo}
-        onRemove={removePhoto}
-      />
+      <div className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2 px-1">
+          <h2 className="font-semibold">Installation photos</h2>
+          <span className="text-muted-foreground text-xs">
+            {INSTALLATION_SLOTS.filter((s) => items.some((i) => i.slot === s.key && i.kind === "PHOTO")).length}/{INSTALLATION_SLOTS.length}
+          </span>
+        </div>
+        <p className="text-muted-foreground px-1 text-xs">
+          {held ? "Photos of a held record are saved as soon as you take them." : "Tap a box to take a photo. Retake replaces it."}
+        </p>
+        {INSTALLATION_PARTS.map((part, index) => (
+          <PhotoGrid
+            key={part.key}
+            title={part.title}
+            slots={part.slots}
+            items={items}
+            video={part.video ? { label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS } : undefined}
+            // Photos saved with no marker (older records) are shown with the last part.
+            other={{ max: OTHER_PHOTO_LIMIT, slot: part.otherSlot, legacy: index === INSTALLATION_PARTS.length - 1 }}
+            otherTitle="Other photos"
+            onPhoto={addPhoto}
+            onVideo={part.video ? addVideo : undefined}
+            onRemove={removePhoto}
+          />
+        ))}
+      </div>
 
       <Field label="Notes" htmlFor="notes" error={errors.notes}>
         <textarea id="notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />

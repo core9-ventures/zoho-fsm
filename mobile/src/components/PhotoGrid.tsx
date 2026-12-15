@@ -26,8 +26,13 @@ type Props = {
   items: PhotoItem[];
   /** One short video (the Device video of an installation). */
   video?: { label: string; maxSeconds: number };
-  /** Extra photos without a label. */
-  other?: { max: number };
+  /**
+   * Extra photos without a label. `slot` marks this group's photos (an installation keeps "before" and "after" ones
+   * apart); `legacy` also takes photos saved with no marker. Without `slot` the group holds the unmarked ones.
+   */
+  other?: { max: number; slot?: string; legacy?: boolean };
+  /** Name of the group of other photos, "Other photos" when left out. */
+  otherTitle?: string;
   disabled?: boolean;
   onPhoto: (slot: string | null, file: File) => Promise<void> | void;
   onVideo?: (file: File) => Promise<void> | void;
@@ -37,13 +42,15 @@ type Props = {
 };
 
 /** Labeled photo boxes with the phone camera, a short video and "Other photos". Used by installations and jobs. */
-export function PhotoGrid({ title, slots, items, video, other, disabled, onPhoto, onVideo, onRemove, hint }: Props) {
+export function PhotoGrid({ title, slots, items, video, other, otherTitle = "Other photos", disabled, onPhoto, onVideo, onRemove, hint }: Props) {
   const toast = useToast();
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const bySlot = (slot: string) => items.find((i) => i.slot === slot && i.kind === "PHOTO");
-  const videoItem = items.find((i) => i.kind === "VIDEO");
-  const others = items.filter((i) => !i.slot && i.kind === "PHOTO");
+  const videoItem = video ? items.find((i) => i.kind === "VIDEO") : undefined;
+  const others = items.filter(
+    (i) => i.kind === "PHOTO" && (other?.slot ? i.slot === other.slot || (other.legacy && !i.slot) : !i.slot),
+  );
 
   async function run(key: string, work: () => Promise<void> | void) {
     setBusyKey(key);
@@ -102,7 +109,7 @@ export function PhotoGrid({ title, slots, items, video, other, disabled, onPhoto
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-semibold">{title}</h2>
         <span className="text-muted-foreground text-xs">
-          {items.filter((i) => i.slot || i.kind === "VIDEO").length}/{slots.length + (video ? 1 : 0)}
+          {slots.filter((s) => bySlot(s.key)).length + (videoItem ? 1 : 0)}/{slots.length + (video ? 1 : 0)}
         </span>
       </div>
       {/* <p className="text-muted-foreground text-xs">Tap a box to add a photo. Retake replaces it.</p> */}
@@ -138,7 +145,7 @@ export function PhotoGrid({ title, slots, items, video, other, disabled, onPhoto
       {other && (
         <div className="space-y-2">
           <p className="text-sm font-medium">
-            Other photos <span className="text-muted-foreground font-normal">({others.length}/{other.max})</span>
+            {otherTitle} <span className="text-muted-foreground font-normal">({others.length}/{other.max})</span>
           </p>
           {others.length > 0 && (
             <div className="grid grid-cols-3 gap-2">
@@ -162,9 +169,9 @@ export function PhotoGrid({ title, slots, items, video, other, disabled, onPhoto
           {!disabled && others.length < other.max && (
             <PickMenu
               kind="PHOTO"
-              title="Other photos"
+              title={otherTitle}
               busy={busyKey === "other"}
-              save={photoSaver("other", null)}
+              save={photoSaver("other", other.slot ?? null)}
               multi={{ room: other.max - others.length }}
               className="flex w-full items-center justify-center gap-2 rounded-md border border-dashed py-3 text-sm font-medium"
             >

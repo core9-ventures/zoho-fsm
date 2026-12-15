@@ -492,12 +492,22 @@ function SlotCell({
 }
 
 /** A photo kept under "Other photos". */
-export type OtherPhoto = { id: string; fileName: string; authorId: string | null };
+export type OtherPhoto = { id: string; fileName: string; authorId: string | null; slot?: string | null };
 
 /**
  * "Other photos": anything else worth showing, up to 15 in total. Several can be picked at once.
  */
-function OtherPhotos({ photos, ...c }: Common & { photos: OtherPhoto[] }) {
+function OtherPhotos({
+  photos,
+  slot,
+  title = "Other photos",
+  ...c
+}: Common & {
+  photos: OtherPhoto[];
+  /** Stored with each new photo, to tell one group of other photos from another (e.g. before / after). */
+  slot?: string;
+  title?: string;
+}) {
   const refresh = useRefresh(c.api);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(0);
@@ -509,7 +519,7 @@ function OtherPhotos({ photos, ...c }: Common & { photos: OtherPhoto[] }) {
 
   /** Uploads one photo; returns whether it was saved. */
   const uploadOne = async (file: File): Promise<boolean> => {
-    const res = await postFile(c.api, file, {});
+    const res = await postFile(c.api, file, slot ? { slot } : {});
     if (res.ok) return true;
     toast.error(`${file.name}: ${res.message ?? "upload failed. Check your connection and try again."}`);
     return false;
@@ -549,7 +559,7 @@ function OtherPhotos({ photos, ...c }: Common & { photos: OtherPhoto[] }) {
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-2">
-        <h4 className="text-sm font-medium">Other photos</h4>
+        <h4 className="text-sm font-medium">{title}</h4>
         <span className="text-muted-foreground text-xs tabular-nums">
           {photos.length}/{OTHER_PHOTO_LIMIT}
         </span>
@@ -960,10 +970,24 @@ export function PhotosCard({
 /** A label of the one-photo-per-label list (new installation). */
 export type SlotDef = { key: string; label: string };
 
+/** One part of a photo area that has several (e.g. "Before installation"): its own boxes and its own other photos. */
+export type SlotPart = {
+  key: string;
+  title: string;
+  slots: readonly SlotDef[];
+  /** Stored with this part's other photos. */
+  otherSlot: string;
+  /** Whether the video box is in this part. */
+  video: boolean;
+};
+
 type SlotListProps = {
   /** Every labeled photo and the video of the record (other photos go in `otherPhotos`). */
   files: MediaDto[];
-  slots: readonly SlotDef[];
+  /** One list of boxes. Leave out when `parts` is given. */
+  slots?: readonly SlotDef[];
+  /** Several parts, each with its own boxes and other photos; the video goes in the part that asks for it. */
+  parts?: readonly SlotPart[];
   /** Label and length limit of the single video box; leave out for no video. */
   video?: { label: string; maxSeconds: number };
   api: EvidenceApi;
@@ -978,12 +1002,14 @@ type SlotListProps = {
 };
 
 /**
- * Photos of a record that has no before/after: one box for every label in a single list, one video box
- * with a length limit, then Other photos. Taking a box again replaces its file.
+ * Photos of a record: one box for every label, one video box with a length limit, then Other photos. Taking a
+ * box again replaces its file. With `parts` the boxes, the video and the other photos are split into sections
+ * (an installation has "Before installation" and "After installation").
  */
 export function SlotListCard({
   files,
-  slots,
+  slots = [],
+  parts,
   video,
   api,
   closed,
@@ -995,8 +1021,37 @@ export function SlotListCard({
   header,
 }: SlotListProps) {
   const c: Common = { api, closed, meId, canDeleteAny, capture };
-  const done = slots.filter((s) => files.some((m) => m.slot === s.key)).length;
+  const all = parts ? parts.flatMap((p) => p.slots) : slots;
+  const doneIn = (list: readonly SlotDef[]) => list.filter((s) => files.some((m) => m.slot === s.key)).length;
+  const done = doneIn(all);
   const ROW1 = "grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-x-3 rounded-lg border bg-card px-3 sm:gap-x-5";
+
+  const rows = (list: readonly SlotDef[], withVideo: boolean) => (
+    <div className="space-y-2">
+      {list.map((s) => (
+        <div key={s.key} className={cn(ROW1, "py-2.5")}>
+          <span className="text-base font-semibold">{s.label}</span>
+          <SlotCell big label={s.label} slot={s.key} item={files.find((m) => m.slot === s.key)} {...c} />
+        </div>
+      ))}
+      {withVideo && video && (
+        <div className={cn(ROW1, "py-2.5")}>
+          <span className="text-base font-semibold">
+            {video.label} <span className="text-muted-foreground">(up to {video.maxSeconds} s)</span>
+          </span>
+          <SlotCell
+            big
+            label={video.label}
+            kind="VIDEO"
+            maxSeconds={video.maxSeconds}
+            item={files.find((m) => m.kind === "VIDEO")}
+            {...c}
+          />
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -1005,40 +1060,47 @@ export function SlotListCard({
           <span
             className={cn(
               "ml-auto text-xs font-normal tabular-nums",
-              done === slots.length ? "text-emerald-600" : "text-muted-foreground",
+              done === all.length ? "text-emerald-600" : "text-muted-foreground",
             )}
           >
-            {done}/{slots.length}
+            {done}/{all.length}
           </span>
         </CardTitle>
         <p className="text-muted-foreground text-xs">Tap a box to add a photo. Retake replaces it.</p>
       </CardHeader>
       <CardContent className="space-y-4">
         {header}
-        <div className="space-y-2">
-          {slots.map((s) => (
-            <div key={s.key} className={cn(ROW1, "py-2.5")}>
-              <span className="text-base font-semibold">{s.label}</span>
-              <SlotCell big label={s.label} slot={s.key} item={files.find((m) => m.slot === s.key)} {...c} />
-            </div>
-          ))}
-          {video && (
-            <div className={cn(ROW1, "py-2.5")}>
-              <span className="text-base font-semibold">
-                {video.label} <span className="text-muted-foreground">(up to {video.maxSeconds} s)</span>
-              </span>
-              <SlotCell
-                big
-                label={video.label}
-                kind="VIDEO"
-                maxSeconds={video.maxSeconds}
-                item={files.find((m) => m.kind === "VIDEO")}
-                {...c}
-              />
-            </div>
-          )}
-        </div>
-        <OtherPhotos photos={otherPhotos} {...c} />
+        {parts ? (
+          parts.map((part, index) => {
+            // Photos saved with no marker (older records and apps) are shown under the last part.
+            const mine = otherPhotos.filter(
+              (p) => p.slot === part.otherSlot || (index === parts.length - 1 && !p.slot),
+            );
+            const partDone = doneIn(part.slots);
+            return (
+              <section key={part.key} className="space-y-3 rounded-xl border p-3 sm:p-4" aria-label={part.title}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-base font-semibold">{part.title}</h3>
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      partDone === part.slots.length ? "text-emerald-600" : "text-muted-foreground",
+                    )}
+                  >
+                    {partDone}/{part.slots.length}
+                  </span>
+                </div>
+                {rows(part.slots, part.video)}
+                <OtherPhotos photos={mine} slot={part.otherSlot} {...c} />
+              </section>
+            );
+          })
+        ) : (
+          <>
+            {rows(slots, true)}
+            <OtherPhotos photos={otherPhotos} {...c} />
+          </>
+        )}
       </CardContent>
     </Card>
   );

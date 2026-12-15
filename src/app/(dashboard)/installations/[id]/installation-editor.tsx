@@ -21,7 +21,7 @@ import {
   type InstallationKind,
   INSTALLATION_CHECKLIST as CHECKLIST,
   INSTALLATION_VIDEO_SECONDS,
-  INSTALLATION_SLOTS,
+  INSTALLATION_PARTS,
   type CustomerChoice,
   type InstallationDetail,
 } from "@/modules/installations/installations.schema";
@@ -241,13 +241,13 @@ export function InstallationEditor({
 
       <SlotListCard
         files={i.files}
-        slots={INSTALLATION_SLOTS}
+        parts={INSTALLATION_PARTS}
         video={{ label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS }}
         api={api}
         closed={false}
         meId=""
         canDeleteAny
-        otherPhotos={i.photos.map((p) => ({ id: p.id, fileName: p.fileName, authorId: p.authorId }))}
+        otherPhotos={i.photos.map((p) => ({ id: p.id, fileName: p.fileName, authorId: p.authorId, slot: p.slot }))}
         title="Installation photos"
       />
 

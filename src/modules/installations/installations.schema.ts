@@ -7,10 +7,16 @@ import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
  * The device models first offered to a company ("Device model" on the forms). The office changes the list on the Device
  * stock page, so these are only the starting values; a record keeps whatever text it was saved with.
  */
-export const DEVICE_TYPES = ["DMS camera", "GPS tracker", "Dashcam", "Temperature sensor kit"] as const;
+export const DEVICE_TYPES = ["DMS camera", "GPS tracker", "Dashcam", "Temperature sensor kit", "Megatech Device"] as const;
 
 /** The two device types ("Device type" on the forms) first offered to a company; the office can edit the list. */
-export const DEVICE_BRANDS = ["Core9", "Others"] as const;
+export const DEVICE_BRANDS = ["Core9", "Others", "Megatech"] as const;
+
+/**
+ * What a Removal record starts with: the company whose name contains "Magnum" and the Megatech device. The forms
+ * fill these in when the technician picks Removal; the technician can still change them.
+ */
+export const REMOVAL_DEFAULTS = { companyMatch: "magnum", deviceModel: "Megatech Device", deviceType: "Megatech" } as const;
 /** The device type chosen when nothing else is (also what an older phone app, that sends none, means). */
 export const DEFAULT_DEVICE_BRAND = "Core9";
 
@@ -48,18 +54,56 @@ export const INSTALLATION_CHECKLIST = [
   "Seal All Connections",
 ] as const;
 
-/** The labeled photos of an installation: one photo per label, taking it again replaces it. */
-export const INSTALLATION_SLOTS = [
+/**
+ * The labeled photos of an installation come in two parts: taken before the work and after it. Each label holds
+ * one photo (taking it again replaces it). The keys of the first seven are older than the split, so records and
+ * phones from before it keep working: FRONT, CABIN_1 and METER_1 are the "before" photos.
+ */
+export const INSTALLATION_BEFORE_SLOTS = [
   { key: "FRONT", label: "Front" },
-  { key: "CABIN_1", label: "Cabin (1)" },
-  { key: "METER_1", label: "Meter (1)" },
+  { key: "CABIN_1", label: "Cabin" },
+  { key: "METER_1", label: "Meter" },
+] as const;
+
+export const INSTALLATION_AFTER_SLOTS = [
+  { key: "FRONT_2", label: "Front" },
   { key: "CONNECTION", label: "Connection" },
   { key: "VEHICLE_MAIN", label: "I Vehicle Main" },
   { key: "VEHICLE_ADAS", label: "I Vehicle ADAS" },
   { key: "VEHICLE_DSM", label: "I Vehicle DSM" },
-  { key: "CABIN_2", label: "Cabin (2)" },
-  { key: "METER_2", label: "Meter (2)" },
+  { key: "CABIN_2", label: "Cabin" },
+  { key: "METER_2", label: "Meter" },
+  { key: "DELIVERY_CHALLAN", label: "Delivery Challan" },
 ] as const;
+
+export const INSTALLATION_SLOTS = [...INSTALLATION_BEFORE_SLOTS, ...INSTALLATION_AFTER_SLOTS] as const;
+
+/**
+ * "Other photos" of each part. They are stored with these markers in the slot column, and unlike a label they
+ * hold many photos. A photo with no slot at all (made before the split, or by an older app) counts as "after".
+ */
+export const OTHER_BEFORE_SLOT = "OTHER_BEFORE";
+export const OTHER_AFTER_SLOT = "OTHER_AFTER";
+export const isOtherSlot = (key: string | null | undefined) => key === OTHER_BEFORE_SLOT || key === OTHER_AFTER_SLOT;
+
+/** The two parts of the photo area, in the order they are shown. The device video belongs to the "after" part only. */
+export const INSTALLATION_PARTS = [
+  { key: "BEFORE", title: "Before installation", slots: INSTALLATION_BEFORE_SLOTS, otherSlot: OTHER_BEFORE_SLOT, video: false },
+  { key: "AFTER", title: "After installation", slots: INSTALLATION_AFTER_SLOTS, otherSlot: OTHER_AFTER_SLOT, video: true },
+] as const;
+
+/** A label for lists that show every photo together: "Before: Front", "After: Front". */
+export const installationSlotLabel = (key: string): string => {
+  const before = INSTALLATION_BEFORE_SLOTS.find((s) => s.key === key);
+  if (before) return `Before: ${before.label}`;
+  const after = INSTALLATION_AFTER_SLOTS.find((s) => s.key === key);
+  if (after) return `After: ${after.label}`;
+  const temp = INSTALLATION_TEMP_SLOTS.find((s) => s.key === key);
+  if (temp) return temp.label;
+  if (key === OTHER_BEFORE_SLOT) return "Before: Other photo";
+  if (key === OTHER_AFTER_SLOT) return "After: Other photo";
+  return key;
+};
 
 /** Two more labels when a temperature sensor is installed. */
 export const INSTALLATION_TEMP_SLOTS = [

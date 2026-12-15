@@ -4,7 +4,7 @@ import type {
   InstallationInput,
   InstallationListItem,
 } from "@/modules/installations/installations.schema";
-import { DEFAULT_DEVICE_BRAND } from "@/modules/installations/installations.schema";
+import { DEFAULT_DEVICE_BRAND, isOtherSlot } from "@/modules/installations/installations.schema";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 import type { FieldAction, FieldJob, FieldJobDetail } from "../api/jobTypes";
 import { customersCache, devicesCache, installationsCache, jobsCache } from "./cache";
@@ -93,7 +93,7 @@ export const optimistic = {
     patchInstallation(id, (d) => {
       const entry = media(f.id, f.name, f.kind, f.slot, f.type, null);
       if (f.kind === "VIDEO") return { ...d, files: [...d.files.filter((m) => m.kind !== "VIDEO"), entry] };
-      if (f.slot) return { ...d, files: [...d.files.filter((m) => !(m.slot === f.slot && m.kind === "PHOTO")), entry] };
+      if (f.slot && !isOtherSlot(f.slot)) return { ...d, files: [...d.files.filter((m) => !(m.slot === f.slot && m.kind === "PHOTO")), entry] };
       return { ...d, photos: [...d.photos, entry] };
     }),
 
