@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
   // Loaded from node_modules at runtime instead of being bundled (worker threads / native-ish code).
   serverExternalPackages: ["pino", "bcryptjs", "sharp"],
   poweredByHeader: false,
+  experimental: {
+    // The middleware (CORS for /api/v1) sees every request body, and Next.js cuts it off at 10 MB by default. A larger
+    // upload (an APK of about 14 MB, a video up to MAX_VIDEO_MB) then arrives broken: "Send the file as multipart/form-data".
+    middlewareClientMaxBodySize: "500mb",
+  },
   async headers() {
     return [
       {
