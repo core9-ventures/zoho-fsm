@@ -19,6 +19,7 @@ import { paged, type PagedResult } from "@/lib/pagination";
 import { todayIn } from "@/lib/tz";
 import { dateOnly, dateOrNull, nullIfEmpty } from "@/lib/validation";
 import { workOrdersService, type LineInput } from "@/modules/work-orders";
+import { dateRangeWhere } from "@/lib/date-range";
 
 const live = { deletedAt: null };
 
@@ -176,7 +177,7 @@ const detailsData = (i: EstimateInput) => ({
 });
 
 /** The filter of the estimates list, shared with the Excel export. */
-export function estimateListWhere(q: Pick<EstimateListQuery, "search" | "status">): Prisma.EstimateWhereInput {
+export function estimateListWhere(q: Pick<EstimateListQuery, "search" | "status" | "from" | "to">): Prisma.EstimateWhereInput {
   const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
   return {
     ...(q.status !== "all" ? { status: q.status } : {}),
@@ -187,7 +188,7 @@ export function estimateListWhere(q: Pick<EstimateListQuery, "search" | "status"
 export const estimatesService = {
   async list(db: AppDb, actor: CurrentUser, q: EstimateListQuery): Promise<PagedResult<EstimateListItem>> {
     const today = todayIn(await zoneOf(db, companyOf(actor)));
-    const where = estimateListWhere(q);
+    const where = { AND: [estimateListWhere(q), await dateRangeWhere(db, q, "createdAt")] };
     const [items, total] = await Promise.all([
       db.estimate.findMany({
         where,

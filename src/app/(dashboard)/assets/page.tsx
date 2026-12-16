@@ -25,6 +25,7 @@ import { companiesService } from "@/modules/companies";
 import type { AssetDto } from "@/modules/assets/assets.schema";
 import { customersService } from "@/modules/customers";
 import { DEVICE_STATUS_LABEL, DEVICE_STATUSES, deviceListQuerySchema, devicesService } from "@/modules/devices";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Assets" };
 
@@ -65,8 +66,9 @@ export default async function AssetsPage({ searchParams }: { searchParams: Searc
 
       <ViewTabs view="vehicles" />
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search vehicle no, device ID, SIM, IMEI, customer" />
+        <DateRangeFilter label="Added" />
         <UrlSelect
           param="status"
           label="Status"
@@ -220,8 +222,9 @@ async function DevicesView({ sp, db }: { sp: Record<string, string | string[] | 
         {counts.faulty > 0 && <Badge variant="destructive">{counts.faulty} faulty</Badge>}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search Device ID, SIM, IMEI or type" />
+        <DateRangeFilter label="Added" />
         <UrlSelect
           param="status"
           label="Status"

@@ -28,6 +28,7 @@ import type { ImportChange, ImportChoice, ImportOutcome, ImportReport, ImportRow
 import { formatNumber } from "@/lib/numbers";
 import { formatIn, fromCompanyTime } from "@/lib/tz";
 import { nullIfEmpty } from "@/lib/validation";
+import { dateRangeWhere } from "@/lib/date-range";
 
 type Key =
   | "zohoTicket"
@@ -419,11 +420,11 @@ export const requestsExcel = {
     );
   },
 
-  async export(db: AppDb, actor: CurrentUser, q: Pick<RequestListQuery, "status" | "source" | "priority" | "search">) {
+  async export(db: AppDb, actor: CurrentUser, q: Pick<RequestListQuery, "status" | "source" | "priority" | "search" | "from" | "to">) {
     if (!actor.companyId) throw new ForbiddenError("This action needs a company account.");
     const tz = (await db.company.findFirst({ where: { id: actor.companyId }, select: { timeZone: true } }))?.timeZone ?? "UTC";
     const rows = await db.serviceRequest.findMany({
-      where: requestListWhere(q),
+      where: { AND: [requestListWhere(q), await dateRangeWhere(db, q, "createdAt")] },
       orderBy: [{ createdAt: "desc" }],
       take: EXPORT_MAX_ROWS + 1,
       select: {

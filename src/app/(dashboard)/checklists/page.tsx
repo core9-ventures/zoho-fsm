@@ -4,14 +4,20 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { checklistsService } from "@/modules/checklists";
+import { z } from "zod";
+import { dateRangeFields } from "@/lib/date-range";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Checklist templates" };
 
-export default async function ChecklistsPage() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function ChecklistsPage({ searchParams }: { searchParams: SearchParams }) {
+  const range = z.object(dateRangeFields).parse(await searchParams);
   const user = await requireUser();
   requireRole(user, ["ADMIN"]);
   requirePagePermission(user, "/checklists");
-  const templates = await checklistsService.list(dbFor(user));
+  const templates = await checklistsService.list(dbFor(user), range);
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
@@ -24,6 +30,8 @@ export default async function ChecklistsPage() {
         </div>
         <NewTemplateButton />
       </div>
+
+      <DateRangeFilter label="Created" />
 
       {templates.length === 0 && (
         <Card>

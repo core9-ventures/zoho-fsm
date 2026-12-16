@@ -33,7 +33,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { PRIORITY_LABEL } from "@/lib/statuses";
 import type { ChecklistTemplateOption } from "@/modules/checklists/checklists.schema";
 import type { CustomerOption } from "@/modules/customers/customers.schema";
-import { cancelRequestAction, convertRequestAction, saveRequestAction } from "@/modules/requests/requests.actions";
+import {
+  cancelRequestAction,
+  convertRequestAction,
+  deleteRequestAction,
+  saveRequestAction,
+} from "@/modules/requests/requests.actions";
+import { DeleteRecordButton } from "@/components/delete-record-button";
 import {
   convertRequestSchema,
   CATEGORY_LABEL,
@@ -264,19 +270,30 @@ export function RequestRowActions({
   request,
   customers,
   templates,
+  canDelete,
 }: {
   request: RequestDto;
   customers: CustomerOption[];
   templates: ChecklistTemplateOption[];
+  /** Only an Admin may delete. */
+  canDelete: boolean;
 }) {
   const [dialog, setDialog] = useState<"edit" | "convert" | "cancel" | null>(null);
   const close = (o: boolean) => !o && setDialog(null);
   const open = request.status === "NEW" || request.status === "ESTIMATED";
-  if (!open) return null;
+  const remove = canDelete ? (
+    <DeleteRecordButton
+      action={() => deleteRequestAction(request.id)}
+      name={request.number}
+      description="It disappears from every list. A request that already has an estimate or a work order cannot be deleted."
+    />
+  ) : null;
+  if (!open) return <div className="flex justify-end">{remove}</div>;
 
   return (
     <>
       <div className="flex items-center justify-end gap-1">
+        {remove}
         <Button size="sm" variant="outline" onClick={() => setDialog("convert")}>
           <ArrowRightCircle /> Convert
         </Button>

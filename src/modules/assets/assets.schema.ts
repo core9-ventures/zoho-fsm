@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { idParam, optionalDate, optionalText, requiredText } from "@/lib/validation";
 import { imeiNumber } from "@/modules/installations/installations.schema";
+import { dateRangeFields } from "@/lib/date-range";
 
 export const ASSET_STATUSES = ["ACTIVE", "IN_REPAIR", "RETIRED"] as const;
 export type AssetStatus = (typeof ASSET_STATUSES)[number];
@@ -51,6 +52,8 @@ export const assetListQuerySchema = z.object({
   customerId: idParam.optional().catch(undefined),
   sortBy: z.enum(["name", "warrantyEndDate", "createdAt"]).default("name").catch("name"),
   sortDir: z.enum(["asc", "desc"]).default("asc").catch("asc"),
+  /** Only records whose date falls in this range (both days included). */
+  ...dateRangeFields,
 });
 export type AssetListQuery = z.infer<typeof assetListQuerySchema>;
 

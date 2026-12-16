@@ -1,7 +1,7 @@
 "use client";
 
 import { SlotListCard, type EvidenceApi } from "@/components/domain/evidence-section";
-import { INSTALLATION_PARTS, INSTALLATION_VIDEO_SECONDS } from "@/modules/installations/installations.schema";
+import { INSTALLATION_VIDEO_SECONDS, installationParts } from "@/modules/installations/installations.schema";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 
 /** Nothing is uploaded or removed here, so the photo area never calls this. */
@@ -15,11 +15,11 @@ const readOnlyApi: EvidenceApi = {
 };
 
 /** The photos of one installation, shown without any way to change them. */
-export function ReadOnlyPhotos({ files, photos }: { files: MediaDto[]; photos: MediaDto[] }) {
+export function ReadOnlyPhotos({ kind, files, photos }: { kind: string; files: MediaDto[]; photos: MediaDto[] }) {
   return (
     <SlotListCard
       files={files}
-      parts={INSTALLATION_PARTS}
+      parts={installationParts(kind)}
       video={{ label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS }}
       api={readOnlyApi}
       closed

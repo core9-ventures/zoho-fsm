@@ -38,6 +38,17 @@ export async function saveRequestAction(id: string | null, input: RequestInput) 
   );
 }
 
+/** Admin only: deletes a request that has no estimate or work order. */
+export async function deleteRequestAction(id: string) {
+  return done(
+    await runAction(
+      { roles: ["ADMIN"], permission: "requests:delete", input: z.object({ id: idParam }) },
+      { id },
+      ({ db, input }) => requestsService.remove(db, input.id),
+    ),
+  );
+}
+
 export async function cancelRequestAction(id: string) {
   return done(
     await runAction(

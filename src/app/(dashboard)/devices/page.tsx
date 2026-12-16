@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { deviceOptionsService } from "@/modules/device-options";
 import { deviceListQuerySchema, devicesService } from "@/modules/devices";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Device stock" };
 
@@ -52,8 +53,9 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
         {counts.faulty > 0 && <Badge variant="destructive">{counts.faulty} faulty</Badge>}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search Device ID, SIM, IMEI or type" />
+        <DateRangeFilter label="Added" />
         <UrlSelect
           param="status"
           label="Status"
@@ -99,7 +101,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
                 <TableCell className="text-muted-foreground hidden text-sm lg:table-cell">{d.customerName || "—"}</TableCell>
                 <TableCell className="whitespace-nowrap">
                   <DeviceStatusButton id={d.id} deviceId={d.deviceId} status={d.status} />
-                  <DeleteDeviceButton id={d.id} deviceId={d.deviceId} />
+                  {user.role === "ADMIN" && <DeleteDeviceButton id={d.id} deviceId={d.deviceId} />}
                 </TableCell>
               </TableRow>
             ))}

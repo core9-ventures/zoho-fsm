@@ -6,17 +6,18 @@ import { BadRequestError } from "@/lib/errors";
 import { buildWorkbook, EXPORT_MAX_ROWS } from "@/lib/excel";
 import { formatIn, todayIn } from "@/lib/tz";
 import { dateOrNull } from "@/lib/validation";
+import { dateRangeWhere } from "@/lib/date-range";
 
 export const invoicesExcel = {
   /**
    * The invoices as an Excel file, for accounts. Export only: invoice numbers, totals and tax come from the system and
    * payments are recorded against the invoice, so an invoice is never created from a file.
    */
-  async export(db: AppDb, q: Pick<InvoiceListQuery, "search" | "status">): Promise<Buffer> {
+  async export(db: AppDb, q: Pick<InvoiceListQuery, "search" | "status" | "from" | "to">): Promise<Buffer> {
     const tz = (await db.company.findFirst({ select: { timeZone: true } }))?.timeZone ?? "UTC";
     const today = todayIn(tz);
     const rows = await db.invoice.findMany({
-      where: invoiceListWhere(q, dateOrNull(today)!),
+      where: { AND: [invoiceListWhere(q, dateOrNull(today)!), await dateRangeWhere(db, q, "issueDate", { dateOnly: true })] },
       orderBy: [{ createdAt: "desc" }],
       take: EXPORT_MAX_ROWS + 1,
       select: {

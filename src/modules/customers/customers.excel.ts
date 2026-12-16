@@ -15,6 +15,7 @@ import { BadRequestError, ForbiddenError } from "@/lib/errors";
 import { buildWorkbook, EXPORT_MAX_ROWS, readTable, readUpload, type TableColumns, type TableRow } from "@/lib/excel";
 import type { ImportChange, ImportChoice, ImportOutcome, ImportReport, ImportRowIssue } from "@/lib/excel-import";
 import { nullIfEmpty } from "@/lib/validation";
+import { dateRangeWhere } from "@/lib/date-range";
 
 type Key =
   | "name"
@@ -496,9 +497,9 @@ export const customersExcel = {
   },
 
   /** One row per site (a customer without a site gets one row), in the layout the import reads. */
-  async export(db: AppDb, q: Pick<CustomerListQuery, "type" | "search">): Promise<Buffer> {
+  async export(db: AppDb, q: Pick<CustomerListQuery, "type" | "search" | "from" | "to">): Promise<Buffer> {
     const customers = await db.customer.findMany({
-      where: customerListWhere(q),
+      where: { AND: [customerListWhere(q), await dateRangeWhere(db, q, "createdAt")] },
       orderBy: { name: "asc" },
       take: EXPORT_MAX_ROWS + 1,
       select: {

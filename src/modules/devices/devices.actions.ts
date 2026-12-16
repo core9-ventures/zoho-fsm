@@ -10,7 +10,7 @@ import { setDeviceStatusSchema } from "./devices.schema";
 /** The office removes a device from the stock. */
 export async function deleteDeviceAction(id: string) {
   const res = await runAction(
-    { roles: ["ADMIN", "DISPATCHER"], permission: "workOrders:delete", input: z.object({ id: idParam }) },
+    { roles: ["ADMIN"], permission: "devices:delete", input: z.object({ id: idParam }) },
     { id },
     ({ db, input }) => devicesService.remove(db, input.id),
   );
@@ -23,7 +23,7 @@ export async function setDeviceStatusAction(id: string, status: "FREE" | "FAULTY
   const res = await runAction(
     {
       roles: ["ADMIN", "DISPATCHER"],
-      permission: "workOrders:edit",
+      permission: "devices:edit",
       input: z.object({ id: idParam }).merge(setDeviceStatusSchema),
     },
     { id, status },

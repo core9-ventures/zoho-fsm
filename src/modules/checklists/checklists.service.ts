@@ -4,6 +4,7 @@ import type { ChecklistTemplateDto, ChecklistTemplateInput, ChecklistTemplateOpt
 import type { CurrentUser } from "@/lib/auth";
 import type { AppDb } from "@/lib/db";
 import { ForbiddenError, NotFoundError } from "@/lib/errors";
+import { dateRangeWhere, type DateRange } from "@/lib/date-range";
 
 const select = {
   id: true,
@@ -39,8 +40,13 @@ export async function templateItems(db: AppDb, id: string): Promise<string[]> {
 }
 
 export const checklistsService = {
-  async list(db: AppDb): Promise<ChecklistTemplateDto[]> {
-    const rows = await db.checklistTemplate.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }], select });
+  /** Every template; `range` keeps only templates created in it. */
+  async list(db: AppDb, range: DateRange = {}): Promise<ChecklistTemplateDto[]> {
+    const rows = await db.checklistTemplate.findMany({
+      where: await dateRangeWhere(db, range, "createdAt"),
+      orderBy: [{ isActive: "desc" }, { name: "asc" }],
+      select,
+    });
     return rows.map(toDto);
   },
 

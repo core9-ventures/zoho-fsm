@@ -18,6 +18,9 @@ import {
   installationsService,
   kindOf,
 } from "@/modules/installations";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { DeleteRecordButton } from "@/components/delete-record-button";
+import { deleteInstallationAction } from "@/modules/installations/installations.actions";
 
 export const metadata: Metadata = { title: "Installations" };
 
@@ -32,10 +35,48 @@ export default async function InstallationsPage({ searchParams }: { searchParams
   // One tab per record type: new installations (the default), uninstallations, tamperings and removals.
   const kind = kindOf(Array.isArray(sp.kind) ? sp.kind[0] : sp.kind);
   const q = installationListQuerySchema.parse({ ...sp, kind });
-  const [result, customers] = await Promise.all([
+  const [result, customers, counts] = await Promise.all([
     installationsService.list(db, user, q),
     installationsService.customerOptions(db),
+    installationsService.summary(db, user, q),
   ]);
+  // A card keeps the filters that are set and changes only what it is about.
+  const linkWith = (changes: Record<string, string | undefined>) => {
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries(sp)) {
+      const v = Array.isArray(value) ? value[0] : value;
+      if (v && key !== "page") next.set(key, v);
+    }
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    const s = next.toString();
+    return s ? `/installations?${s}` : "/installations";
+  };
+  const tabKind = (k: string) => (k === "INSTALLATION" ? undefined : k);
+  const cards: { label: string; value: number; href: string; active: boolean; tone?: string }[] = [
+    { label: "All records", value: counts.total, href: linkWith({ kind: undefined, status: undefined }), active: false },
+    ...INSTALLATION_KINDS.map((k) => ({
+      label: KIND_LABEL[k],
+      value: counts.kinds[k],
+      href: linkWith({ kind: tabKind(k) }),
+      active: k === kind,
+    })),
+    {
+      label: "On hold",
+      value: counts.onHold,
+      href: linkWith({ status: "ON_HOLD" }),
+      active: q.status === "ON_HOLD",
+      tone: counts.onHold > 0 ? "text-amber-600" : undefined,
+    },
+    {
+      label: "This month",
+      value: counts.thisMonth,
+      href: linkWith({ from: counts.monthStart, to: undefined }),
+      active: q.from === counts.monthStart && !q.to,
+    },
+  ];
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
@@ -47,6 +88,21 @@ export default async function InstallationsPage({ searchParams }: { searchParams
           </p>
         </div>
         <ExportButton exportUrl="/api/v1/installations/export" extra={{ kind }} />
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Counts">
+        {cards.map((c) => (
+          <Link
+            key={c.label}
+            href={c.href}
+            className={`bg-card hover:border-primary/60 rounded-lg border px-3 py-2 transition-colors ${
+              c.active ? "border-primary ring-primary/30 ring-1" : ""
+            }`}
+          >
+            <p className="text-muted-foreground truncate text-xs">{c.label}</p>
+            <p className={`text-xl font-semibold tabular-nums ${c.tone ?? ""}`}>{c.value.toLocaleString()}</p>
+          </Link>
+        ))}
       </div>
 
       <nav aria-label="Record type" className="flex gap-1 border-b">
@@ -66,8 +122,9 @@ export default async function InstallationsPage({ searchParams }: { searchParams
         ))}
       </nav>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search vehicle, device ID, location, company" />
+        <DateRangeFilter label="Date" />
         <UrlSelect
           param="customerId"
           label="Company"
@@ -160,7 +217,16 @@ export default async function InstallationsPage({ searchParams }: { searchParams
                   )}
                 </TableCell>
                 <TableCell>
-                  {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} />}
+                  <div className="flex items-center gap-1">
+                    {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} />}
+                    {user.role === "ADMIN" && (
+                      <DeleteRecordButton
+                        action={deleteInstallationAction.bind(null, i.id)}
+                        name={i.vehicleNo || "this record"}
+                        description="This removes the record for everyone. A device it installed goes back to stock, and the vehicle in Assets is updated."
+                      />
+                    )}
+                  </div>
                 </TableCell>
               </ClickableRow>
             ))}

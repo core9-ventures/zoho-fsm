@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteInstallationFileAction, updateInstallationAction } from "@/modules/installations/installations.actions";
-import type { DeviceOptionNames } from "@/modules/device-options/device-options.schema";
+import { DEFAULT_CITIES, type DeviceOptionNames } from "@/modules/device-options/device-options.schema";
 import {
   INSTALLATION_KINDS,
   KIND_LABEL,
@@ -21,7 +21,7 @@ import {
   type InstallationKind,
   INSTALLATION_CHECKLIST as CHECKLIST,
   INSTALLATION_VIDEO_SECONDS,
-  INSTALLATION_PARTS,
+  installationParts,
   type CustomerChoice,
   type InstallationDetail,
 } from "@/modules/installations/installations.schema";
@@ -47,6 +47,7 @@ export function InstallationEditor({
   const [simNo, setSimNo] = useState(i.simNo ?? "");
   const [imei, setImei] = useState(i.imei ?? "");
   const [installDate, setInstallDate] = useState(i.installDate);
+  const [city, setCity] = useState(i.city ?? "");
   const [location, setLocation] = useState(i.location);
   const [latitude, setLatitude] = useState(i.latitude == null ? "" : String(i.latitude));
   const [longitude, setLongitude] = useState(i.longitude == null ? "" : String(i.longitude));
@@ -55,6 +56,7 @@ export function InstallationEditor({
   const [kind, setKind] = useState<InstallationKind>(kindOf(i.kind));
   const [checked, setChecked] = useState<string[]>(i.checklist);
   const [notes, setNotes] = useState(i.notes ?? "");
+  const [clientApprovedBy, setClientApprovedBy] = useState(i.clientApprovedBy ?? "");
   const [errors, setErrors] = useState<Errors>({});
 
   const [showChecklist, setShowChecklist] = useState(false);
@@ -98,6 +100,8 @@ export function InstallationEditor({
         hasTempSensor: i.hasTempSensor,
         checklist: checked as (typeof CHECKLIST)[number][],
         notes,
+        clientApprovedBy,
+        city,
       });
       if (!res.ok) {
         const next: Errors = {};
@@ -146,6 +150,16 @@ export function InstallationEditor({
           </Field>
           <Field label="Date" htmlFor="date" error={errors.installDate}>
             <Input id="date" type="date" value={installDate} onChange={(e) => setInstallDate(e.target.value)} />
+          </Field>
+          <Field label="City" htmlFor="city" error={errors.city}>
+            <NativeSelect id="city" value={city} onChange={(e) => setCity(e.target.value)}>
+              <option value="">No city</option>
+              {withCurrent(deviceOptions.cities?.length ? deviceOptions.cities : DEFAULT_CITIES, city).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </NativeSelect>
           </Field>
           <LocationField
             value={location}
@@ -241,7 +255,7 @@ export function InstallationEditor({
 
       <SlotListCard
         files={i.files}
-        parts={INSTALLATION_PARTS}
+        parts={installationParts(kind)}
         video={{ label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS }}
         api={api}
         closed={false}
@@ -250,6 +264,16 @@ export function InstallationEditor({
         otherPhotos={i.photos.map((p) => ({ id: p.id, fileName: p.fileName, authorId: p.authorId, slot: p.slot }))}
         title="Installation photos"
       />
+
+      <Field label="Client approved by" htmlFor="clientApprovedBy" error={errors.clientApprovedBy}>
+        <Input
+          id="clientApprovedBy"
+          placeholder="Name of the client's person (POC)"
+          maxLength={100}
+          value={clientApprovedBy}
+          onChange={(e) => setClientApprovedBy(e.target.value)}
+        />
+      </Field>
 
       <Field label="Notes" htmlFor="notes" error={errors.notes}>
         <Textarea id="notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />

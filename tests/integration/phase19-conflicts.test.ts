@@ -86,6 +86,8 @@ const form = (over: Record<string, unknown> = {}) => ({
   hasTempSensor: false,
   checklist: [...INSTALLATION_CHECKLIST],
   notes: "",
+    clientApprovedBy: "Test POC",
+    city: "Lahore",
   ...over,
 });
 

@@ -24,6 +24,7 @@ import {
 import type { ImportChange, ImportChoice, ImportOutcome, ImportReport, ImportRowIssue } from "@/lib/excel-import";
 import { todayIn } from "@/lib/tz";
 import { dateOnly, dateOrNull, nullIfEmpty } from "@/lib/validation";
+import { dateRangeWhere } from "@/lib/date-range";
 
 type Key =
   | "customer"
@@ -357,10 +358,10 @@ export const assetsExcel = {
     );
   },
 
-  async export(db: AppDb, q: Pick<AssetListQuery, "customerId" | "status" | "warranty" | "search">, timeZone: string) {
+  async export(db: AppDb, q: Pick<AssetListQuery, "customerId" | "status" | "warranty" | "search" | "from" | "to">, timeZone: string) {
     const today = todayIn(timeZone);
     const rows = await db.asset.findMany({
-      where: assetListWhere(q, today),
+      where: { AND: [assetListWhere(q, today), await dateRangeWhere(db, q, "createdAt")] },
       orderBy: [{ customer: { name: "asc" } }, { name: "asc" }],
       take: EXPORT_MAX_ROWS + 1,
       select: {

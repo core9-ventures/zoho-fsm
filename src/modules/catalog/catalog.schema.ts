@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { moneySchema, optionalText, percentSchema, requiredText } from "@/lib/validation";
+import { dateRangeFields } from "@/lib/date-range";
 
 export const ITEM_TYPES = ["SERVICE", "PART"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
@@ -48,6 +49,8 @@ export const serviceItemListQuerySchema = z.object({
   stock: z.enum(["low"]).optional().catch(undefined),
   sortBy: z.enum(["name", "unitPrice", "stockQty", "createdAt"]).default("name").catch("name"),
   sortDir: z.enum(["asc", "desc"]).default("asc").catch("asc"),
+  /** Only records whose date falls in this range (both days included). */
+  ...dateRangeFields,
 });
 export type ServiceItemListQuery = z.infer<typeof serviceItemListQuerySchema>;
 

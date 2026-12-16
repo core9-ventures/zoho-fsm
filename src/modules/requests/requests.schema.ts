@@ -2,6 +2,7 @@ import type { Priority, ServiceRequestStatus } from "@prisma/client";
 import { z } from "zod";
 import { idParam, optionalEmail, optionalText } from "@/lib/validation";
 import { jobTargetFields, localDateTime } from "@/modules/work-orders/work-orders.schema";
+import { dateRangeFields } from "@/lib/date-range";
 
 export const REQUEST_SOURCES = ["PHONE", "EMAIL", "WEB", "WHATSAPP", "WALK_IN"] as const;
 export type RequestSource = (typeof REQUEST_SOURCES)[number];
@@ -69,6 +70,8 @@ export const requestListQuerySchema = z.object({
     .catch("open"),
   source: z.enum(REQUEST_SOURCES).optional().catch(undefined),
   priority: z.enum(["HIGH", "MEDIUM", "LOW"]).optional().catch(undefined),
+  /** Only records whose date falls in this range (both days included). */
+  ...dateRangeFields,
 });
 export type RequestListQuery = z.infer<typeof requestListQuerySchema>;
 

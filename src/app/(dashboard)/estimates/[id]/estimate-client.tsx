@@ -77,11 +77,14 @@ export function EstimateActions({
   customers,
   requests,
   templates,
+  canDelete,
 }: {
   estimate: EstimateDetail;
   customers: CustomerOption[];
   requests: RequestOption[];
   templates: ChecklistTemplateOption[];
+  /** Only an Admin may delete. */
+  canDelete: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<EstimateStatus | null>(null);
@@ -111,9 +114,11 @@ export function EstimateActions({
           <Button variant="outline" onClick={() => setDialog("edit")}>
             <Pencil /> Edit
           </Button>
-          <Button variant="outline" onClick={() => setDialog("delete")} aria-label="Delete estimate">
-            <Trash2 />
-          </Button>
+          {canDelete && (
+            <Button variant="outline" onClick={() => setDialog("delete")} aria-label="Delete estimate">
+              <Trash2 />
+            </Button>
+          )}
           <Button disabled={busy !== null} onClick={() => move("SENT", `${estimate.number} marked as sent.`)}>
             {Spin("SENT", <Send />)} Mark as sent
           </Button>

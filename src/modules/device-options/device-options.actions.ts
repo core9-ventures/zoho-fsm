@@ -8,7 +8,7 @@ import { runAction } from "@/lib/action";
 /** The office adds an entry to the Device model or Device type list. */
 export async function createDeviceOptionAction(input: unknown) {
   const res = await runAction(
-    { roles: ["ADMIN", "DISPATCHER"], permission: "workOrders:create", input: createDeviceOptionSchema },
+    { roles: ["ADMIN", "DISPATCHER"], permission: "devices:create", input: createDeviceOptionSchema },
     input,
     ({ db, user, input }) => deviceOptionsService.create(db, user, input),
   );
@@ -19,7 +19,7 @@ export async function createDeviceOptionAction(input: unknown) {
 /** The office renames an entry or turns it off or on. */
 export async function updateDeviceOptionAction(input: unknown) {
   const res = await runAction(
-    { roles: ["ADMIN", "DISPATCHER"], permission: "workOrders:edit", input: updateDeviceOptionSchema },
+    { roles: ["ADMIN", "DISPATCHER"], permission: "devices:edit", input: updateDeviceOptionSchema },
     input,
     ({ db, input }) => deviceOptionsService.update(db, input),
   );

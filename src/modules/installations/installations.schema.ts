@@ -2,6 +2,7 @@ import { z } from "zod";
 import { pagedQuerySchema } from "@/lib/pagination";
 import { idParam, latitudeText, longitudeText, optionalText, requiredText } from "@/lib/validation";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
+import { dateRangeFields } from "@/lib/date-range";
 
 /**
  * The device models first offered to a company ("Device model" on the forms). The office changes the list on the Device
@@ -86,11 +87,37 @@ export const OTHER_BEFORE_SLOT = "OTHER_BEFORE";
 export const OTHER_AFTER_SLOT = "OTHER_AFTER";
 export const isOtherSlot = (key: string | null | undefined) => key === OTHER_BEFORE_SLOT || key === OTHER_AFTER_SLOT;
 
-/** The two parts of the photo area, in the order they are shown. The device video belongs to the "after" part only. */
-export const INSTALLATION_PARTS = [
-  { key: "BEFORE", title: "Before installation", slots: INSTALLATION_BEFORE_SLOTS, otherSlot: OTHER_BEFORE_SLOT, video: false },
-  { key: "AFTER", title: "After installation", slots: INSTALLATION_AFTER_SLOTS, otherSlot: OTHER_AFTER_SLOT, video: true },
-] as const;
+/**
+ * Each part has one video. The "after" video is stored with no slot (as before the split, so older records and
+ * phones keep it there); the "before" video carries this marker.
+ */
+export const VIDEO_BEFORE_SLOT = "VIDEO_BEFORE";
+export const isVideoSlot = (key: string | null | undefined) => key === VIDEO_BEFORE_SLOT;
+
+/** One part of the photo area: its labels, the marker of its other photos, and the slot of its video (null = after). */
+export type InstallationPart = {
+  key: "BEFORE" | "AFTER";
+  title: string;
+  slots: readonly { key: string; label: string }[];
+  otherSlot: string;
+  video: true;
+  videoSlot: string | null;
+};
+
+/** The two parts of the photo area, in the order they are shown. Each has its own video. */
+export const INSTALLATION_PARTS: readonly InstallationPart[] = [
+  { key: "BEFORE", title: "Before installation", slots: INSTALLATION_BEFORE_SLOTS, otherSlot: OTHER_BEFORE_SLOT, video: true, videoSlot: VIDEO_BEFORE_SLOT },
+  { key: "AFTER", title: "After installation", slots: INSTALLATION_AFTER_SLOTS, otherSlot: OTHER_AFTER_SLOT, video: true, videoSlot: null },
+];
+
+/** A removal takes no photos of the fitted devices on the vehicle. */
+export const REMOVAL_HIDDEN_SLOTS: readonly string[] = ["VEHICLE_MAIN", "VEHICLE_ADAS", "VEHICLE_DSM"];
+
+/** The parts to show for a record type: a removal leaves out the I Vehicle Main, ADAS and DSM photos. */
+export const installationParts = (kind: string | null | undefined): readonly InstallationPart[] =>
+  kind === "REMOVAL"
+    ? INSTALLATION_PARTS.map((p) => ({ ...p, slots: p.slots.filter((s) => !REMOVAL_HIDDEN_SLOTS.includes(s.key)) }))
+    : INSTALLATION_PARTS;
 
 /** A label for lists that show every photo together: "Before: Front", "After: Front". */
 export const installationSlotLabel = (key: string): string => {
@@ -102,6 +129,7 @@ export const installationSlotLabel = (key: string): string => {
   if (temp) return temp.label;
   if (key === OTHER_BEFORE_SLOT) return "Before: Other photo";
   if (key === OTHER_AFTER_SLOT) return "After: Other photo";
+  if (key === VIDEO_BEFORE_SLOT) return "Before: Video";
   return key;
 };
 
@@ -119,6 +147,10 @@ export const installationSlots = (hasTempSensor: boolean) => [
 
 export const isInstallationSlot = (key: string) =>
   [...INSTALLATION_SLOTS, ...INSTALLATION_TEMP_SLOTS].some((s) => s.key === key);
+
+/** The message when a technician completes a record without the client's approval. */
+export const CLIENT_APPROVAL_REQUIRED = "Enter the name of the client's person who approved the work.";
+export const CITY_REQUIRED = "Select the city.";
 
 /** The one optional video of an installation is at most this long. */
 export const INSTALLATION_VIDEO_SECONDS = 30;
@@ -170,6 +202,8 @@ export const installationBaseSchema = z
     hasTempSensor: z.boolean(),
     checklist: z.array(z.string()),
     notes: z.string(),
+    clientApprovedBy: z.string(),
+    city: z.string(),
   })
   .partial();
 export type InstallationBase = z.infer<typeof installationBaseSchema>;
@@ -209,6 +243,10 @@ const createFields = z.object({
   hasTempSensor: z.boolean(),
   checklist: z.array(z.enum(INSTALLATION_CHECKLIST)).max(INSTALLATION_CHECKLIST.length),
   notes: optionalText(2000),
+  /** Name of the client's person (POC) who approved the work; required when a technician completes (checked in the service). An older phone app does not send it. */
+  clientApprovedBy: optionalText(100).optional(),
+  /** The city of the job, from the office-edited City list; required when a technician completes (checked in the service). */
+  city: optionalText(60).optional(),
   /** Where the technician was when saving; required for a technician (checked in the service). */
   fill: fillLocationSchema.nullish(),
   /** What the phone started from, so changes made by the office in the meantime are kept (technician app only). */
@@ -254,6 +292,8 @@ export const holdInstallationSchema = z
     hasTempSensor: z.boolean(),
     checklist: z.array(z.enum(INSTALLATION_CHECKLIST)).max(INSTALLATION_CHECKLIST.length),
     notes: optionalText(2000),
+    clientApprovedBy: optionalText(100).optional(),
+    city: optionalText(60).optional(),
     /** Why the record is put on hold; required. */
     holdReason: z.string().trim().min(1, "Tell us why you are putting it on hold.").max(300),
     fill: fillLocationSchema.nullish(),
@@ -276,8 +316,7 @@ export const installationListQuerySchema = pagedQuerySchema.pick({ page: true, p
   customerId: idParam.optional(),
   status: z.enum(INSTALLATION_STATUSES).optional(),
   kind: z.enum(INSTALLATION_KINDS).optional(),
-  from: day.optional(),
-  to: day.optional(),
+  ...dateRangeFields,
 });
 export type InstallationListQuery = z.infer<typeof installationListQuerySchema>;
 
@@ -292,6 +331,7 @@ export type InstallationListItem = {
   deviceBrand: string;
   kind: InstallationKind;
   location: string;
+  city: string | null;
   installDate: string;
   createdBy: string | null;
   createdAt: string;
@@ -321,6 +361,10 @@ export type InstallationDetail = Omit<InstallationListItem, "fileCount" | "thumb
   hasTempSensor: boolean;
   checklist: string[];
   notes: string | null;
+  /** Name of the client's person (POC) who approved the work on site. */
+  clientApprovedBy: string | null;
+  /** The city of the job. */
+  city: string | null;
   /** Labeled photos and the video. */
   files: MediaDto[];
   /** Other photos (no label). */
@@ -393,3 +437,13 @@ export const compactVehicleNo = (v: string) => v.replace(/[^a-z0-9]/gi, "").toUp
 /** A saved site (service address) of a company; the location of an installation can be picked from these. */
 export type SiteChoice = { id: string; label: string; lat: number | null; lng: number | null };
 export type CustomerChoice = { id: string; name: string; sites: SiteChoice[] };
+
+/** The counter cards above the installations list. */
+export type InstallationSummary = {
+  total: number;
+  kinds: Record<InstallationKind, number>;
+  onHold: number;
+  thisMonth: number;
+  /** First day of this month in the company's zone, for the "This month" card's date filter. */
+  monthStart: string;
+};

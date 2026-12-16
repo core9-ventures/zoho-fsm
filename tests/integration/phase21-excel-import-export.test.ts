@@ -73,8 +73,8 @@ describe("permissions of the Excel routes", () => {
     expect(permissionForApi("/api/v1/assets/import", "POST")).toBe("assets:create");
     expect(permissionForApi("/api/v1/customers/export", "GET")).toBe("customers:view");
     expect(permissionForApi("/api/v1/assets/sample", "GET")).toBe("assets:view");
-    expect(permissionForApi("/api/v1/installations/export", "GET")).toBe("workOrders:view");
-    expect(permissionForApi("/api/v1/devices/export", "GET")).toBe("workOrders:view");
+    expect(permissionForApi("/api/v1/installations/export", "GET")).toBe("installations:view");
+    expect(permissionForApi("/api/v1/devices/export", "GET")).toBe("devices:view");
   });
 });
 
@@ -250,7 +250,7 @@ describe("installations and device stock export", () => {
   it("exports the installations with the list's filters", async () => {
     const buf = await installationsExcel.export(db, dispatcher, { kind: "INSTALLATION" });
     const rows = await cells(buf, "Installations");
-    expect(rows[0]).toEqual(["Date", "Type", "Vehicle No", "Customer", "Device ID", "SIM No", "IMEI", "Device Model", "Device Type", "Location", "Status", "Technician", "Hold Reason", "Created At"]);
+    expect(rows[0]).toEqual(["Date", "Type", "Vehicle No", "Customer", "Device ID", "SIM No", "IMEI", "Device Model", "Device Type", "City", "Location", "Status", "Technician", "Client Approved By", "Hold Reason", "Created At"]);
     expect(rows.slice(1).every((r) => r[1] === "New installation")).toBe(true);
   });
 

@@ -24,6 +24,7 @@ import {
   type RequestCategory,
   type RequestSource,
 } from "@/modules/requests";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Service requests" };
 
@@ -63,8 +64,9 @@ export default async function RequestsPage({ searchParams }: { searchParams: Sea
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search number, title, customer" />
+        <DateRangeFilter label="Created" />
         <UrlSelect
           param="status"
           label="Status"
@@ -148,7 +150,12 @@ export default async function RequestsPage({ searchParams }: { searchParams: Sea
                   )}
                 </TableCell>
                 <TableCell>
-                  <RequestRowActions request={r} customers={customers} templates={templates} />
+                  <RequestRowActions
+                    request={r}
+                    customers={customers}
+                    templates={templates}
+                    canDelete={user.role === "ADMIN"}
+                  />
                 </TableCell>
               </TableRow>
             ))}

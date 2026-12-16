@@ -14,6 +14,7 @@ import { logger } from "@/lib/logger";
 import { nextNumber } from "@/lib/numbers";
 import { fromCompanyTime, todayIn } from "@/lib/tz";
 import { dateOnly, dateOrNull, nullIfEmpty } from "@/lib/validation";
+import { dateRangeWhere, type DateRange } from "@/lib/date-range";
 
 const live = { deletedAt: null };
 /** Largest lead time a plan may have: the generation query looks this far ahead. */
@@ -128,8 +129,10 @@ const data = (i: MaintenancePlanInput) => ({
 });
 
 export const maintenanceService = {
-  async list(db: AppDb): Promise<MaintenancePlanDto[]> {
+  /** Every plan; `range` keeps only plans whose next due date falls in it. */
+  async list(db: AppDb, range: DateRange = {}): Promise<MaintenancePlanDto[]> {
     const rows = await db.maintenancePlan.findMany({
+      where: await dateRangeWhere(db, range, "nextDueDate", { dateOnly: true }),
       orderBy: [{ isActive: "desc" }, { nextDueDate: "asc" }],
       select,
     });

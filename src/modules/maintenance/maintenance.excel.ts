@@ -4,11 +4,13 @@ import type { AppDb } from "@/lib/db";
 import { BadRequestError } from "@/lib/errors";
 import { buildWorkbook, EXPORT_MAX_ROWS } from "@/lib/excel";
 import { PRIORITY_LABEL } from "@/lib/statuses";
+import { dateRangeWhere, type DateRange } from "@/lib/date-range";
 
 export const maintenanceExcel = {
   /** The maintenance plans as an Excel file. Export only: plans are scheduled and create work orders by themselves. */
-  async export(db: AppDb): Promise<Buffer> {
+  async export(db: AppDb, range: DateRange = {}): Promise<Buffer> {
     const rows = await db.maintenancePlan.findMany({
+      where: await dateRangeWhere(db, range, "nextDueDate", { dateOnly: true }),
       orderBy: [{ isActive: "desc" }, { nextDueDate: "asc" }],
       take: EXPORT_MAX_ROWS + 1,
       select: {

@@ -11,6 +11,7 @@ import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/au
 import { formatCurrency, formatDay } from "@/lib/format";
 import { companiesService } from "@/modules/companies";
 import { INVOICE_STATUS_LABEL, INVOICE_STATUSES, invoiceListQuerySchema, invoicesService } from "@/modules/invoices";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Invoices" };
 
@@ -65,8 +66,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Sea
         ))}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search number, customer or work order" />
+        <DateRangeFilter label="Issued" />
         <UrlSelect
           param="status"
           label="Status"

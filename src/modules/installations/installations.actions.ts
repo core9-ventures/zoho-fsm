@@ -71,7 +71,7 @@ export async function deleteMyInstallationFileAction(id: string, attachmentId: s
 
 export async function deleteInstallationAction(id: string) {
   const res = await runAction(
-    { roles: OFFICE, permission: "workOrders:delete", input: z.object({ id: idParam }) },
+    { roles: ["ADMIN"], permission: "installations:delete", input: z.object({ id: idParam }) },
     { id },
     ({ db, input }) => installationsService.remove(db, input.id),
   );
@@ -82,7 +82,7 @@ export async function deleteInstallationAction(id: string) {
 /** Office (Admin or Dispatcher) puts a completed installation back on hold so the technician can fix it. */
 export async function putInstallationOnHoldAction(id: string, reason: string) {
   const res = await runAction(
-    { roles: OFFICE, permission: "workOrders:edit", input: putOnHoldSchema },
+    { roles: OFFICE, permission: "installations:edit", input: putOnHoldSchema },
     { id, reason },
     ({ db, user, input }) => installationsService.putOnHold(db, user, input.id, input.reason),
   );
@@ -93,7 +93,7 @@ export async function putInstallationOnHoldAction(id: string, reason: string) {
 /** Office staff correct a saved installation. */
 export async function updateInstallationAction(id: string, input: InstallationInput) {
   const res = await runAction(
-    { roles: OFFICE, permission: "workOrders:edit", input: createInstallationSchema },
+    { roles: OFFICE, permission: "installations:edit", input: createInstallationSchema },
     input,
     ({ db, input }) => installationsService.update(db, idParam.parse(id), input),
   );
@@ -103,7 +103,7 @@ export async function updateInstallationAction(id: string, input: InstallationIn
 
 export async function deleteInstallationFileAction(id: string, attachmentId: string) {
   const res = await runAction(
-    { roles: OFFICE, permission: "workOrders:edit", input: z.object({ id: idParam, attachmentId: idParam }) },
+    { roles: OFFICE, permission: "installations:edit", input: z.object({ id: idParam, attachmentId: idParam }) },
     { id, attachmentId },
     ({ db, user, input }) => installationsService.removeFile(db, user, input.id, input.attachmentId),
   );

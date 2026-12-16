@@ -2,6 +2,7 @@ import type { InvoiceStatus, PaymentMethod } from "@prisma/client";
 import { z } from "zod";
 import { moneySchema, optionalDate, optionalText } from "@/lib/validation";
 import type { DocLine } from "@/modules/estimates/estimates.schema";
+import { dateRangeFields } from "@/lib/date-range";
 
 export const INVOICE_STATUSES = ["DRAFT", "SENT", "PARTIALLY_PAID", "PAID", "OVERDUE", "VOID"] as const;
 export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
@@ -53,6 +54,8 @@ export const invoiceListQuerySchema = z.object({
     .enum([...INVOICE_STATUSES, "open", "all"])
     .default("all")
     .catch("all"),
+  /** Only records whose date falls in this range (both days included). */
+  ...dateRangeFields,
 });
 export type InvoiceListQuery = z.infer<typeof invoiceListQuerySchema>;
 

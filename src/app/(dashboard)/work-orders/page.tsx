@@ -16,6 +16,7 @@ import { checklistsService } from "@/modules/checklists";
 import { companiesService } from "@/modules/companies";
 import { customersService } from "@/modules/customers";
 import { PRIORITIES, WORK_ORDER_STATUSES, workOrderListQuerySchema, workOrdersService } from "@/modules/work-orders";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Work orders" };
 
@@ -48,8 +49,9 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: S
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search number, title, customer, asset, Zoho ticket, PO" />
+        <DateRangeFilter label="Created" />
         <UrlSelect
           param="status"
           label="Status"

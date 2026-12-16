@@ -24,6 +24,7 @@ import type { AppDb } from "@/lib/db";
 import { BadRequestError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { paged, toSkipTake, type PagedResult } from "@/lib/pagination";
 import { DEVICE_TYPES } from "@/modules/installations/installations.schema";
+import { dateRangeWhere } from "@/lib/date-range";
 
 const companyOf = (actor: CurrentUser) => {
   if (!actor.companyId) throw new ForbiddenError("This action needs a company account.");
@@ -294,7 +295,7 @@ async function readUpload(file: File): Promise<SheetRow[]> {
 }
 
 /** The filter of the stock list (also used by the Excel export). */
-export function deviceListWhere(q: Pick<DeviceListQuery, "status" | "search">): Prisma.DeviceWhereInput {
+export function deviceListWhere(q: Pick<DeviceListQuery, "status" | "search" | "from" | "to">): Prisma.DeviceWhereInput {
   return {
     ...(q.status ? { status: q.status } : {}),
     ...(q.search
@@ -368,7 +369,7 @@ export const devicesService = {
   },
 
   async list(db: AppDb, q: DeviceListQuery): Promise<PagedResult<DeviceItem>> {
-    const where = deviceListWhere(q);
+    const where = { AND: [deviceListWhere(q), await dateRangeWhere(db, q, "createdAt")] };
     const [rows, total] = await Promise.all([
       db.device.findMany({ where, orderBy: [{ createdAt: "desc" }, { deviceId: "asc" }], ...toSkipTake(q) }),
       db.device.count({ where }),

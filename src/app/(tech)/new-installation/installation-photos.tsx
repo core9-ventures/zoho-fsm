@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SlotListCard, type EvidenceApi, type OtherPhoto } from "@/components/domain/evidence-section";
-import { INSTALLATION_PARTS, INSTALLATION_VIDEO_SECONDS, isOtherSlot } from "@/modules/installations/installations.schema";
+import { INSTALLATION_VIDEO_SECONDS, installationParts, isOtherSlot } from "@/modules/installations/installations.schema";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
 
 const ME = "local";
@@ -16,7 +16,14 @@ export type PendingFile = { file: File; slot: string | null };
  * The photo area of a new installation: one box per label, one short video, and Other photos. Files wait in
  * this page's memory; the form uploads them after saving the record.
  */
-export function InstallationPhotos({ onChange }: { onChange: (files: PendingFile[], hasTempSensor: boolean) => void }) {
+export function InstallationPhotos({
+  kind,
+  onChange,
+}: {
+  /** The record type: a removal shows fewer photo boxes. */
+  kind: string;
+  onChange: (files: PendingFile[], hasTempSensor: boolean) => void;
+}) {
   const [items, setItems] = useState<Stored[]>([]);
   const counter = useRef(0);
   const live = useRef<Stored[]>([]);
@@ -55,13 +62,13 @@ export function InstallationPhotos({ onChange }: { onChange: (files: PendingFile
         };
         const url = URL.createObjectURL(file);
         setItems((list) => {
-          // A labeled box (or the video box) holds one file: a new one replaces the old. Other photos add up.
+          // A labeled box (or a part's video box) holds one file: a new one replaces the old. Other photos add up.
           const replaced = list.filter((s) =>
             isOtherSlot(fields.slot)
               ? false
-              : fields.slot
-                ? s.meta.slot === fields.slot
-                : kind === "VIDEO" && s.meta.kind === "VIDEO",
+              : kind === "VIDEO"
+                ? s.meta.kind === "VIDEO" && (s.meta.slot ?? null) === (fields.slot ?? null)
+                : s.meta.slot === fields.slot,
           );
           for (const r of replaced) URL.revokeObjectURL(r.url);
           return [...list.filter((s) => !replaced.includes(s)), { meta, url, file }];
@@ -91,7 +98,7 @@ export function InstallationPhotos({ onChange }: { onChange: (files: PendingFile
   return (
     <SlotListCard
       files={items.filter((s) => (s.meta.slot && !isOtherSlot(s.meta.slot)) || s.meta.kind === "VIDEO").map((s) => s.meta)}
-      parts={INSTALLATION_PARTS}
+      parts={installationParts(kind)}
       video={{ label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS }}
       api={api}
       closed={false}

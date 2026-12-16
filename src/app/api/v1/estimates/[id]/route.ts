@@ -12,7 +12,7 @@ export const PUT = route({ roles: OPS, body: estimateSchema }, ({ db, user, para
 );
 
 /** DELETE /api/v1/estimates/{id} — drafts only. */
-export const DELETE = route({ roles: OPS }, async ({ db, params }) => {
+export const DELETE = route({ roles: ["ADMIN"] }, async ({ db, params }) => {
   await estimatesService.remove(db, params.id);
   return ok(null, "Estimate deleted.");
 });

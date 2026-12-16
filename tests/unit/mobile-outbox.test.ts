@@ -468,7 +468,7 @@ describe.skipIf(!sqliteModule)("Offline Phase 3 — outbox on the phone", () => 
     await installationsCache.saveDetail({
       id: "inst-1", vehicleNo: "A", deviceId: "D", customerName: "C", deviceType: "GPS tracker", deviceBrand: "Core9", kind: "INSTALLATION", location: "L", installDate: "2026-11-26",
       createdBy: null, createdAt: "2026-11-26T00:00:00Z", status: "ON_HOLD", holdReason: "r", holdBy: "", customerId: null, simNo: null, imei: null, fill: null,
-      fillHistory: [], holdAt: null, latitude: null, longitude: null, hasTempSensor: false, checklist: [], notes: null, files: [], photos: [],
+      fillHistory: [], holdAt: null, latitude: null, longitude: null, hasTempSensor: false, checklist: [], notes: null, clientApprovedBy: null, city: null, files: [], photos: [],
     });
     await optimistic.installationFile("inst-1", { id: "local-p1xxxxxxxx", name: "a.jpg", kind: "PHOTO", slot: "FRONT", type: "image/jpeg" });
     await optimistic.installationFile("inst-1", { id: "local-p2xxxxxxxx", name: "b.jpg", kind: "PHOTO", slot: null, type: "image/jpeg" });

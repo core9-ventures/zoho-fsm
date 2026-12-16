@@ -50,7 +50,7 @@ export async function saveEstimateAction(id: string | null, input: EstimateInput
 
 export async function deleteEstimateAction(id: string) {
   return done(
-    await runAction({ roles: OPS, permission: "estimates:delete", input: est }, { id }, async ({ db, input }) => {
+    await runAction({ roles: ["ADMIN"], permission: "estimates:delete", input: est }, { id }, async ({ db, input }) => {
       await estimatesService.remove(db, input.id);
     }),
   );

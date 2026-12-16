@@ -30,7 +30,8 @@ const itemOf = (r: { id: string; group: string; name: string; isActive: boolean;
 async function ensureDefaults(db: AppDb, companyId: string) {
   for (const group of DEVICE_OPTION_GROUPS) {
     if ((await db.deviceOption.count({ where: { group } })) > 0) continue;
-    const names = group === "MODEL" ? DEFAULT_DEVICE_OPTIONS.models : DEFAULT_DEVICE_OPTIONS.types;
+    const names =
+      group === "MODEL" ? DEFAULT_DEVICE_OPTIONS.models : group === "TYPE" ? DEFAULT_DEVICE_OPTIONS.types : DEFAULT_DEVICE_OPTIONS.cities;
     await db.deviceOption.createMany({
       data: names.map((name, i) => ({ companyId, group, name, sortOrder: i + 1 })),
       skipDuplicates: true,
@@ -46,7 +47,11 @@ export const deviceOptionsService = {
     await ensureDefaults(db, companyOf(actor));
     const rows = await db.deviceOption.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
     const items = rows.map(itemOf);
-    return { models: items.filter((i) => i.group === "MODEL"), types: items.filter((i) => i.group === "TYPE") };
+    return {
+      models: items.filter((i) => i.group === "MODEL"),
+      types: items.filter((i) => i.group === "TYPE"),
+      cities: items.filter((i) => i.group === "CITY"),
+    };
   },
 
   /** The names the forms offer (active entries only). The first device type is the default. */
@@ -57,6 +62,7 @@ export const deviceOptionsService = {
     return {
       models: on(all.models),
       types,
+      cities: on(all.cities),
       defaultType: types.includes(DEFAULT_DEVICE_OPTIONS.defaultType) ? DEFAULT_DEVICE_OPTIONS.defaultType : (types[0] ?? DEFAULT_DEVICE_OPTIONS.defaultType),
     };
   },
@@ -110,8 +116,10 @@ export const deviceOptionsService = {
       if (row.group === "MODEL") {
         await db.installation.updateMany({ where: { deviceType: row.name }, data: { deviceType: data.name } });
         await db.device.updateMany({ where: { deviceType: row.name }, data: { deviceType: data.name } });
-      } else {
+      } else if (row.group === "TYPE") {
         await db.installation.updateMany({ where: { deviceBrand: row.name }, data: { deviceBrand: data.name } });
+      } else {
+        await db.installation.updateMany({ where: { city: row.name }, data: { city: data.name } });
       }
     }
     return itemOf(saved);

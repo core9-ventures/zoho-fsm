@@ -4,15 +4,16 @@ import { DEVICE_STATUS_LABEL, type DeviceListQuery, type DeviceStatus } from "./
 import type { AppDb } from "@/lib/db";
 import { BadRequestError } from "@/lib/errors";
 import { buildWorkbook, EXPORT_MAX_ROWS } from "@/lib/excel";
+import { dateRangeWhere } from "@/lib/date-range";
 
 export const devicesExcel = {
   /**
    * The stock as an Excel file. The first four columns are the ones the upload reads, so the file can be corrected and
    * uploaded again; Status and Vehicle No are for information and are ignored by the upload.
    */
-  async export(db: AppDb, q: Pick<DeviceListQuery, "status" | "search">): Promise<Buffer> {
+  async export(db: AppDb, q: Pick<DeviceListQuery, "status" | "search" | "from" | "to">): Promise<Buffer> {
     const rows = await db.device.findMany({
-      where: deviceListWhere(q),
+      where: { AND: [deviceListWhere(q), await dateRangeWhere(db, q, "createdAt")] },
       orderBy: [{ createdAt: "desc" }, { deviceId: "asc" }],
       take: EXPORT_MAX_ROWS + 1,
     });

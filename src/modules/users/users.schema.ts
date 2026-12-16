@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { emailSchema, passwordPolicy } from "@/modules/auth/auth.schema";
 import { hexColor, hhmm, optionalText, requiredText } from "@/lib/validation";
+import { dateRangeFields } from "@/lib/date-range";
 
 /** Roles an Admin may give to company staff. */
 export const STAFF_ROLES = ["ADMIN", "DISPATCHER", "TECHNICIAN"] as const;
@@ -60,6 +61,8 @@ export const userListQuerySchema = z.object({
   status: z.enum(["active", "inactive", "all"]).default("all").catch("all"),
   sortBy: z.enum(["fullName", "email", "role", "createdAt", "lastLoginAt"]).default("fullName").catch("fullName"),
   sortDir: z.enum(["asc", "desc"]).default("asc").catch("asc"),
+  /** Only records whose date falls in this range (both days included). */
+  ...dateRangeFields,
 });
 export type UserListQuery = z.infer<typeof userListQuerySchema>;
 

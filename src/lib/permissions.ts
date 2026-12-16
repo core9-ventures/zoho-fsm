@@ -7,7 +7,10 @@ export const PERMISSION_RESOURCES = [
   { key: "dashboard", label: "Dashboard" },
   { key: "requests", label: "Service requests" },
   { key: "workOrders", label: "Work orders" },
+  { key: "installations", label: "Installations" },
+  { key: "devices", label: "Device stock" },
   { key: "dispatch", label: "Dispatch board" },
+  { key: "liveMap", label: "Live map" },
   { key: "customers", label: "Customers" },
   { key: "assets", label: "Assets" },
   { key: "estimates", label: "Estimates" },
@@ -66,9 +69,9 @@ const API_RESOURCES: Record<string, PermissionResource> = {
   users: "users",
   "work-orders": "workOrders",
   attachments: "workOrders",
-  installations: "workOrders",
-  devices: "workOrders",
-  "device-options": "workOrders",
+  installations: "installations",
+  devices: "devices",
+  "device-options": "devices",
   "company/settings": "settings",
   maintenance: "maintenance",
   dashboard: "dashboard",
@@ -80,7 +83,7 @@ export function permissionForApi(pathname: string, method: string): PermissionRu
   const path = pathname.replace(/^\/api\/v1\/?/, "");
   if (/^work-orders\/[^/]+\/invoice$/.test(path) && method !== "GET") return "invoices:create";
   // The Device model / Device type lists: the technician's form reads them, the office edits them.
-  if (path === "device-options" && method === "GET") return ["workOrders:view", "field:view"];
+  if (path === "device-options" && method === "GET") return ["devices:view", "installations:view", "field:view"];
   // Same permission the screen asks for, so the API and the UI can never disagree.
   if (/^work-orders\/[^/]+\/schedule$/.test(path)) return method === "GET" ? "dispatch:view" : "dispatch:edit";
   if (/^work-orders\/[^/]+\/status$/.test(path) && method === "POST") return ["workOrders:edit", "workOrders:close"];
@@ -94,7 +97,7 @@ export function permissionForApi(pathname: string, method: string): PermissionRu
 
   // Files of a job are shown to the office (work orders) and to the technician it is assigned to (field).
   if (resource === "workOrders" && /^attachments\//.test(path) && method === "GET")
-    return ["workOrders:view", "field:view"];
+    return ["workOrders:view", "installations:view", "field:view"];
   const segments = path.split("/").filter(Boolean);
   const hasRecordId = segments.length > 1 && segments[1] !== "summary" && segments[1] !== "board";
   const action: PermissionAction =
@@ -114,12 +117,12 @@ export function permissionForPage(pathname: string): AppPermission | null {
     "/dashboard": "dashboard",
     "/requests": "requests",
     "/work-orders": "workOrders",
-    "/installations": "workOrders",
-    "/devices": "workOrders",
+    "/installations": "installations",
+    "/devices": "devices",
     "/new-installation": "field",
     "/my-installations": "field",
     "/dispatch": "dispatch",
-    "/live-map": "dispatch",
+    "/live-map": "liveMap",
     "/customers": "customers",
     "/assets": "assets",
     "/estimates": "estimates",
@@ -155,6 +158,8 @@ export function homeForPermissions(role: AppRole, permissions: readonly AppPermi
       "/dashboard",
       "/requests",
       "/work-orders",
+      "/installations",
+      "/devices",
       "/dispatch",
       "/live-map",
       "/customers",
@@ -172,6 +177,8 @@ export function homeForPermissions(role: AppRole, permissions: readonly AppPermi
       "/dashboard",
       "/requests",
       "/work-orders",
+      "/installations",
+      "/devices",
       "/dispatch",
       "/live-map",
       "/customers",

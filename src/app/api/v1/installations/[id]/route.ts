@@ -13,7 +13,7 @@ export const PUT = route(
 );
 
 /** DELETE /api/v1/installations/{id} — removes the record (soft delete). */
-export const DELETE = route({ roles: ["ADMIN", "DISPATCHER"] }, async ({ db, params }) => {
+export const DELETE = route({ roles: ["ADMIN"] }, async ({ db, params }) => {
   await installationsService.remove(db, params.id);
   return ok(null, "Installation deleted.");
 });

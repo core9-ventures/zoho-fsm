@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { idParam, latitudeText, longitudeText, optionalEmail, optionalText, requiredText } from "@/lib/validation";
+import { dateRangeFields } from "@/lib/date-range";
 
 export const CUSTOMER_TYPES = ["INDIVIDUAL", "BUSINESS"] as const;
 export type CustomerType = (typeof CUSTOMER_TYPES)[number];
@@ -70,6 +71,8 @@ export const customerListQuerySchema = z
     type: z.enum(CUSTOMER_TYPES).optional().catch(undefined),
     sortBy: z.enum(["name", "createdAt"]).default("name").catch("name"),
     sortDir: z.enum(["asc", "desc"]).optional().catch(undefined),
+    /** Only records whose date falls in this range (both days included). */
+    ...dateRangeFields,
   })
   // Names read A→Z, dates newest first, unless sortDir says otherwise.
   .transform((q) => ({

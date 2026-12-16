@@ -64,6 +64,8 @@ export default async function MyInstallationPage({ params }: { params: Promise<{
             <Row label="Device type">{i.deviceBrand}</Row>
             <Row label="SIM no.">{i.simNo}</Row>
             <Row label="IMEI">{i.imei}</Row>
+            <Row label="City">{i.city}</Row>
+            <Row label="Client approved by">{i.clientApprovedBy}</Row>
             <Row label="Location">
               {i.location}
               {map && (
@@ -94,7 +96,7 @@ export default async function MyInstallationPage({ params }: { params: Promise<{
         </CardContent>
       </Card>
 
-      <ReadOnlyPhotos files={i.files} photos={i.photos} />
+      <ReadOnlyPhotos kind={i.kind} files={i.files} photos={i.photos} />
     </div>
   );
 }

@@ -19,6 +19,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@
 import { paged, type PagedResult } from "@/lib/pagination";
 import { parsePermissions } from "@/lib/permissions";
 import { nullIfEmpty } from "@/lib/validation";
+import { dateRangeWhere } from "@/lib/date-range";
 
 export function toUserDto(u: UserRow): UserDto {
   const p = u.technicianProfile && !u.technicianProfile.deletedAt ? u.technicianProfile : null;
@@ -101,7 +102,7 @@ async function assertNotLastAdmin(db: AppDb, target: UserRow, message: string) {
 }
 
 /** The filter of the users list, shared with the Excel export. */
-export function userListWhere(q: Pick<UserListQuery, "role" | "status" | "search">): Prisma.UserWhereInput {
+export function userListWhere(q: Pick<UserListQuery, "role" | "status" | "search" | "from" | "to">): Prisma.UserWhereInput {
   return {
     role: q.role ? q.role : { in: [...STAFF_ROLES] },
     ...(q.status === "active" ? { isActive: true } : q.status === "inactive" ? { isActive: false } : {}),
@@ -119,7 +120,7 @@ export function userListWhere(q: Pick<UserListQuery, "role" | "status" | "search
 
 export const usersService = {
   async list(db: AppDb, q: UserListQuery): Promise<PagedResult<UserDto>> {
-    const where = userListWhere(q);
+    const where = { AND: [userListWhere(q), await dateRangeWhere(db, q, "createdAt")] };
     const { items, total } = await usersRepository.list(
       db,
       where,

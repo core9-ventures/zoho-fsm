@@ -41,6 +41,8 @@ const input = (over: Partial<Record<keyof InstallationInput, unknown>> = {}) =>
     hasTempSensor: false,
     checklist: [...INSTALLATION_CHECKLIST],
     notes: "",
+    clientApprovedBy: "Test POC",
+    city: "Lahore",
     fill: { lat: 31.5204, lng: 74.3587, accuracy: 20 },
     ...over,
   });
@@ -123,6 +125,14 @@ describe("office-edited option lists", () => {
     expect(names.defaultType).toBe("Core9");
   });
 
+  it("a company also starts with the cities of Pakistan, which the office can extend", async () => {
+    const names = await deviceOptionsService.names(db, admin);
+    for (const c of ["Lahore", "Karachi", "Islamabad", "Peshawar", "Quetta"]) expect(names.cities).toContain(c);
+    const town = `Town ${Date.now().toString(36)}`;
+    await deviceOptionsService.create(db, admin, createDeviceOptionSchema.parse({ group: "CITY", name: town }));
+    expect((await deviceOptionsService.names(db, tech)).cities).toContain(town);
+  });
+
   it("the office adds an entry; the same name (any capitals) is refused", async () => {
     const a = await deviceOptionsService.create(db, admin, createDeviceOptionSchema.parse({ group: "MODEL", name: modelA }));
     expect(a.isActive).toBe(true);
@@ -166,8 +176,8 @@ describe("office-edited option lists", () => {
   });
 
   it("the technician's form can read the lists, only the office can change them", () => {
-    expect(permissionForApi("/api/v1/device-options", "GET")).toEqual(["workOrders:view", "field:view"]);
-    expect(permissionForApi("/api/v1/device-options", "POST")).toBe("workOrders:create");
-    expect(permissionForApi("/api/v1/device-options/abc", "PATCH")).toBe("workOrders:edit");
+    expect(permissionForApi("/api/v1/device-options", "GET")).toEqual(["devices:view", "installations:view", "field:view"]);
+    expect(permissionForApi("/api/v1/device-options", "POST")).toBe("devices:create");
+    expect(permissionForApi("/api/v1/device-options/abc", "PATCH")).toBe("devices:edit");
   });
 });

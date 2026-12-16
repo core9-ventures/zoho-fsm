@@ -130,12 +130,12 @@ export function DeviceOptionsManager({ options }: { options: DeviceOptions }) {
     <Dialog>
       <DialogTrigger asChild>
         <Button type="button" variant="outline">
-          <ListPlus className="size-4" /> Device options
+          <ListPlus className="size-4" /> Device & city options
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Device options</DialogTitle>
+          <DialogTitle>Device & city options</DialogTitle>
           <DialogDescription>
             The lists technicians choose from on the installation form. Add an entry, rename it, or turn it off. A
             rename also changes it on the records already saved; a turned-off entry is no longer offered, but old
@@ -145,6 +145,7 @@ export function DeviceOptionsManager({ options }: { options: DeviceOptions }) {
         <div className="space-y-6">
           <Group group="MODEL" title="Device model" hint="For example GPS tracker, Dashcam, DMS camera." items={options.models} />
           <Group group="TYPE" title="Device type" hint="Who the device is from: Core9 is the default; add others if needed." items={options.types} />
+          <Group group="CITY" title="City" hint="The cities technicians pick on the installation form." items={options.cities} />
         </div>
       </DialogContent>
     </Dialog>

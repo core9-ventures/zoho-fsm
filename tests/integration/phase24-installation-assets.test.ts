@@ -38,6 +38,8 @@ const input = (over: Partial<Record<keyof InstallationInput, unknown>> = {}) =>
     hasTempSensor: false,
     checklist: [...INSTALLATION_CHECKLIST],
     notes: "",
+    clientApprovedBy: "Test POC",
+    city: "Lahore",
     fill: { lat: 31.5204, lng: 74.3587, accuracy: 20 },
     ...over,
   });

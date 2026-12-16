@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { Header } from "./Header";
+import { UpdateBanner } from "./UpdateBanner";
 import { OFFICE_MENU } from "../nav";
 import { useSession } from "../session";
 
@@ -24,6 +25,7 @@ export function OfficeLayout() {
           </button>
         }
       />
+      <UpdateBanner />
       <main className="flex-1 overflow-y-auto p-4">
         <Outlet />
       </main>

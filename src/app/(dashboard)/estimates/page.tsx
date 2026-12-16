@@ -20,6 +20,7 @@ import {
   estimatesService,
 } from "@/modules/estimates";
 import { requestsService } from "@/modules/requests";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Estimates" };
 
@@ -63,8 +64,9 @@ export default async function EstimatesPage({ searchParams }: { searchParams: Se
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search number or customer" />
+        <DateRangeFilter label="Created" />
         <UrlSelect
           param="status"
           label="Status"

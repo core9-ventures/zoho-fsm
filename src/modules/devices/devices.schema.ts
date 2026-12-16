@@ -2,6 +2,7 @@ import { z } from "zod";
 import { pagedQuerySchema } from "@/lib/pagination";
 import { requiredText } from "@/lib/validation";
 import { simNumber } from "@/modules/installations/installations.schema";
+import { dateRangeFields } from "@/lib/date-range";
 
 /**
  * FREE (shown as "In stock") until a new installation uses the device (USED, "Installed"); straight back to FREE when
@@ -35,7 +36,7 @@ export type DeviceRow = z.infer<typeof deviceRowSchema>;
 
 export const deviceListQuerySchema = pagedQuerySchema
   .pick({ page: true, pageSize: true, search: true })
-  .extend({ status: z.enum(DEVICE_STATUSES).optional() });
+  .extend({ status: z.enum(DEVICE_STATUSES).optional(), ...dateRangeFields });
 export type DeviceListQuery = z.infer<typeof deviceListQuerySchema>;
 
 /** A device of the stock list (office). */

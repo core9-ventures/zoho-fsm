@@ -1,4 +1,4 @@
-import { route } from "@/lib/api";
+import { ok, route } from "@/lib/api";
 import { invoiceSchema, invoicesService } from "@/modules/invoices";
 
 /** GET /api/v1/invoices/{id} — lines, payments, balance. */
@@ -10,3 +10,9 @@ export const GET = route({ roles: ["ADMIN", "DISPATCHER"] }, ({ db, user, params
 export const PUT = route({ roles: ["ADMIN"], body: invoiceSchema }, ({ db, user, params, body }) =>
   invoicesService.update(db, user, params.id, body),
 );
+
+/** DELETE /api/v1/invoices/{id} — Admin; only a draft or void invoice without payments. */
+export const DELETE = route({ roles: ["ADMIN"] }, async ({ db, params }) => {
+  await invoicesService.remove(db, params.id);
+  return ok({ deleted: true });
+});

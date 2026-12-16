@@ -5,16 +5,17 @@ import type { AppDb } from "@/lib/db";
 import { BadRequestError } from "@/lib/errors";
 import { buildWorkbook, EXPORT_MAX_ROWS } from "@/lib/excel";
 import { formatIn } from "@/lib/tz";
+import { dateRangeWhere } from "@/lib/date-range";
 
 export const estimatesExcel = {
   /**
    * The estimates as an Excel file. Export only: numbers, totals and tax are calculated by the system, so an estimate
    * is never created from a file.
    */
-  async export(db: AppDb, q: Pick<EstimateListQuery, "search" | "status">): Promise<Buffer> {
+  async export(db: AppDb, q: Pick<EstimateListQuery, "search" | "status" | "from" | "to">): Promise<Buffer> {
     const tz = (await db.company.findFirst({ select: { timeZone: true } }))?.timeZone ?? "UTC";
     const rows = await db.estimate.findMany({
-      where: estimateListWhere(q),
+      where: { AND: [estimateListWhere(q), await dateRangeWhere(db, q, "createdAt")] },
       orderBy: { createdAt: "desc" },
       take: EXPORT_MAX_ROWS + 1,
       select: {

@@ -9,6 +9,8 @@ import { NotFoundError } from "@/lib/errors";
 import { formatDay } from "@/lib/format";
 import { deviceOptionsService } from "@/modules/device-options";
 import { installationsService, type CustomerChoice, type InstallationDetail } from "@/modules/installations";
+import { DeleteRecordButton } from "@/components/delete-record-button";
+import { deleteInstallationAction } from "@/modules/installations/installations.actions";
 
 export const metadata: Metadata = { title: "Installation" };
 
@@ -109,7 +111,18 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
             )}
           </p>
         </div>
-        {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
+        <div className="flex gap-2">
+          {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
+          {user.role === "ADMIN" && (
+            <DeleteRecordButton
+              action={deleteInstallationAction.bind(null, i.id)}
+              name={i.vehicleNo || "this record"}
+              description="This removes the record for everyone. A device it installed goes back to stock, and the vehicle in Assets is updated."
+              redirectTo="/installations"
+              withLabel
+            />
+          )}
+        </div>
       </div>
       {i.fillHistory.map((h, n) => at(h, `Earlier fill-in ${n + 1}`))}
       {i.fill && at(i.fill, i.fillHistory.length > 0 ? "Latest fill-in" : "Filled in")}

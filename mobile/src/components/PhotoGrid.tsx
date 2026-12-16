@@ -24,8 +24,11 @@ type Props = {
   /** One labeled box each; a new photo replaces the old one. */
   slots: readonly Slot[];
   items: PhotoItem[];
-  /** One short video (the Device video of an installation). */
-  video?: { label: string; maxSeconds: number };
+  /**
+   * One short video (the Device video of an installation). `slot` tells this grid's video apart when a record has
+   * one video per part (null = the video with no slot); left out, any video of the items is shown.
+   */
+  video?: { label: string; maxSeconds: number; slot?: string | null };
   /**
    * Extra photos without a label. `slot` marks this group's photos (an installation keeps "before" and "after" ones
    * apart); `legacy` also takes photos saved with no marker. Without `slot` the group holds the unmarked ones.
@@ -47,7 +50,9 @@ export function PhotoGrid({ title, slots, items, video, other, otherTitle = "Oth
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const bySlot = (slot: string) => items.find((i) => i.slot === slot && i.kind === "PHOTO");
-  const videoItem = video ? items.find((i) => i.kind === "VIDEO") : undefined;
+  const videoItem = video
+    ? items.find((i) => i.kind === "VIDEO" && (video.slot === undefined || (i.slot ?? null) === video.slot))
+    : undefined;
   const others = items.filter(
     (i) => i.kind === "PHOTO" && (other?.slot ? i.slot === other.slot || (other.legacy && !i.slot) : !i.slot),
   );

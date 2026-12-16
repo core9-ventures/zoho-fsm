@@ -1,4 +1,4 @@
-import { route } from "@/lib/api";
+import { ok, route } from "@/lib/api";
 import { requestSchema, requestsService } from "@/modules/requests";
 
 const OPS = ["ADMIN", "DISPATCHER"] as const;
@@ -10,3 +10,9 @@ export const GET = route({ roles: OPS }, ({ db, user, params }) => requestsServi
 export const PUT = route({ roles: OPS, body: requestSchema }, ({ db, user, params, body }) =>
   requestsService.update(db, user, params.id, body),
 );
+
+/** DELETE /api/v1/requests/{id} — Admin; only a request with no estimate or work order. */
+export const DELETE = route({ roles: ["ADMIN"] }, async ({ db, params }) => {
+  await requestsService.remove(db, params.id);
+  return ok({ deleted: true });
+});

@@ -149,6 +149,8 @@ export function OfficeInstallationDetail() {
             ["Type", KIND_LABEL[kindOf(i.kind)]],
             ["Device model", i.deviceType],
             ["Device type", i.deviceBrand],
+            ["City", i.city ?? ""],
+            ["Client approved by", i.clientApprovedBy ?? ""],
             ["Device ID", i.deviceId],
             ["SIM No.", i.simNo],
             ["IMEI", i.imei],
@@ -174,7 +176,7 @@ export function OfficeInstallationDetail() {
           <div className="grid grid-cols-2 gap-3">
             {[...i.files, ...i.photos].map((f) => (
               <div key={f.id} className="space-y-1">
-                <p className="truncate text-xs font-medium">{f.slot ? installationSlotLabel(f.slot) : f.kind === "VIDEO" ? "Device video" : "After: Other photo"}</p>
+                <p className="truncate text-xs font-medium">{f.slot ? installationSlotLabel(f.slot) : f.kind === "VIDEO" ? "After: Video" : "After: Other photo"}</p>
                 {f.kind === "VIDEO" ? (
                   <p className="bg-muted text-muted-foreground flex aspect-[4/3] items-center justify-center rounded-md text-xs">Video saved</p>
                 ) : (

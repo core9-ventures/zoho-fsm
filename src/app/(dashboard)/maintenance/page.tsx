@@ -10,16 +10,22 @@ import { PRIORITY_LABEL } from "@/lib/statuses";
 import { checklistsService } from "@/modules/checklists";
 import { customersService } from "@/modules/customers";
 import { describeSchedule, maintenanceService } from "@/modules/maintenance";
+import { z } from "zod";
+import { dateRangeFields } from "@/lib/date-range";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Maintenance plans" };
 
-export default async function MaintenancePage() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function MaintenancePage({ searchParams }: { searchParams: SearchParams }) {
+  const range = z.object(dateRangeFields).parse(await searchParams);
   const user = await requireUser();
   requireRole(user, ["ADMIN"]);
   requirePagePermission(user, "/maintenance");
   const db = dbFor(user);
   const [plans, customers, templates] = await Promise.all([
-    maintenanceService.list(db),
+    maintenanceService.list(db, range),
     customersService.options(db),
     checklistsService.options(db),
   ]);
@@ -39,6 +45,8 @@ export default async function MaintenancePage() {
           <NewPlanButton customers={customers} templates={templates} />
         </div>
       </div>
+
+      <DateRangeFilter label="Next due" />
 
       {plans.length === 0 && (
         <Card>

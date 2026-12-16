@@ -23,6 +23,7 @@ import {
   type InstallationInput,
 } from "@/modules/installations";
 import { TINY_PNG } from "../helpers/images";
+import { installationParts } from "@/modules/installations/installations.schema";
 
 const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_DATABASE_URL });
 const stamp = Date.now().toString(36).toUpperCase();
@@ -69,6 +70,8 @@ const input = (over: Partial<Record<keyof InstallationInput, unknown>> = {}) =>
     hasTempSensor: false,
     checklist: [...INSTALLATION_CHECKLIST],
     notes: "",
+    clientApprovedBy: "Test POC",
+    city: "Lahore",
     fill: { lat: 31.5204, lng: 74.3587, accuracy: 20 },
     ...over,
   });
@@ -133,6 +136,26 @@ describe("saving and reading", () => {
     expect(got.latitude).toBeCloseTo(31.5204, 4);
     expect(got.checklist).toHaveLength(INSTALLATION_CHECKLIST.length);
     expect(got.installDate).toBe("2026-11-04");
+    expect(got.clientApprovedBy).toBe("Test POC");
+  });
+
+  it("a technician cannot complete a record without the name of the client's person who approved it", async () => {
+    for (const kind of ["INSTALLATION", "REMOVAL"]) {
+      const asked = createInstallationSchema.parse(input({ vehicleNo: `poc-${kind}-${stamp}`, kind, clientApprovedBy: "  " }));
+      await expect(installationsService.create(dbA, techA, asked)).rejects.toBeInstanceOf(BadRequestError);
+    }
+  });
+
+  it("a technician cannot complete any record type without a city, and the city is saved", async () => {
+    for (const kind of ["INSTALLATION", "UNINSTALLATION", "TAMPERING", "REMOVAL"]) {
+      const noCity = createInstallationSchema.parse(input({ vehicleNo: `city-${kind}-${stamp}`, kind, city: "" }));
+      await expect(installationsService.create(dbA, techA, noCity)).rejects.toMatchObject({
+        message: "Select the city.",
+      });
+    }
+    const r = await installationsService.create(dbA, techA, input({ vehicleNo: `city-ok-${stamp}`, city: "Multan" }));
+    ids.push(r.id);
+    expect((await installationsService.get(dbA, techA, r.id)).city).toBe("Multan");
   });
 
   it("refuses a company that is not in this tenant", async () => {
@@ -253,6 +276,27 @@ describe("photos and video", () => {
     const got = await installationsService.get(dbA, techA, id);
     expect(got.photos.filter((m) => m.slot === "OTHER_BEFORE")).toHaveLength(15);
     expect(got.photos.filter((m) => m.slot === "OTHER_AFTER")).toHaveLength(1);
+  });
+
+  it("keeps one video in each part: a new one replaces only the video of its own part", async () => {
+    const id = await make();
+    await installationsService.addFile(dbA, techA, id, video(), { slot: "VIDEO_BEFORE" });
+    await installationsService.addFile(dbA, techA, id, video());
+    await installationsService.addFile(dbA, techA, id, video(), { slot: "VIDEO_BEFORE" });
+    const got = await installationsService.get(dbA, techA, id);
+    const videos = got.files.filter((m) => m.kind === "VIDEO");
+    expect(videos.map((m) => m.slot ?? "after").sort()).toEqual(["VIDEO_BEFORE", "after"]);
+    // The video box takes a video only.
+    await expect(installationsService.addFile(dbA, techA, id, photo(1), { slot: "VIDEO_BEFORE" })).rejects.toBeInstanceOf(BadRequestError);
+  });
+
+  it("a removal shows no I Vehicle Main, ADAS or DSM photo boxes; other types show them", () => {
+    const keys = (kind: string) => installationParts(kind).flatMap((p) => p.slots.map((s) => s.key));
+    expect(keys("REMOVAL")).not.toEqual(expect.arrayContaining(["VEHICLE_MAIN"]));
+    expect(keys("REMOVAL").some((k) => ["VEHICLE_MAIN", "VEHICLE_ADAS", "VEHICLE_DSM"].includes(k))).toBe(false);
+    expect(keys("REMOVAL")).toEqual(expect.arrayContaining(["FRONT", "FRONT_2", "CONNECTION", "DELIVERY_CHALLAN"]));
+    for (const kind of ["INSTALLATION", "UNINSTALLATION", "TAMPERING"])
+      expect(keys(kind)).toEqual(expect.arrayContaining(["VEHICLE_MAIN", "VEHICLE_ADAS", "VEHICLE_DSM"]));
   });
 
   it("another technician cannot add or remove files, and a removed file disappears", async () => {
@@ -385,6 +429,10 @@ describe("hold", () => {
     // The form refuses to complete without the required fields.
     expect(createInstallationSchema.safeParse({ ...holdInput(), customerId: "" }).success).toBe(false);
 
+    // A held record does not need the client's approval yet, but completing it does.
+    await expect(
+      installationsService.completeHeld(dbA, techA, r.id, input({ vehicleNo: `again-${stamp}`, clientApprovedBy: "" })),
+    ).rejects.toBeInstanceOf(BadRequestError);
     await installationsService.completeHeld(dbA, techA, r.id, input({ vehicleNo: `again-${stamp}` }));
     const got = await installationsService.get(dbA, techA, r.id);
     expect(got.status).toBe("COMPLETED");
@@ -495,7 +543,7 @@ describe("record type (new installation, uninstallation, tampering)", () => {
 });
 
 describe("what is required per type", () => {
-  const bare = { vehicleNo: "AB-1", deviceId: "D-1", installDate: "2026-12-08", latitude: "", longitude: "", hasTempSensor: false, checklist: [], notes: "" };
+  const bare = { vehicleNo: "AB-1", deviceId: "D-1", installDate: "2026-12-08", latitude: "", longitude: "", hasTempSensor: false, checklist: [], notes: "", clientApprovedBy: "Test POC", city: "Lahore" };
 
   it("a new installation still needs company, SIM, IMEI, location and device type", () => {
     const r = createInstallationSchema.safeParse({ ...bare, kind: "INSTALLATION", customerId: "", simNo: "", location: "", deviceType: "" });

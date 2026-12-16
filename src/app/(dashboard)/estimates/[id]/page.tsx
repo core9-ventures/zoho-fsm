@@ -63,7 +63,13 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
             )}
           </div>
         </div>
-        <EstimateActions estimate={estimate} customers={customers} requests={requests} templates={templates} />
+        <EstimateActions
+          estimate={estimate}
+          customers={customers}
+          requests={requests}
+          templates={templates}
+          canDelete={user.role === "ADMIN"}
+        />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">

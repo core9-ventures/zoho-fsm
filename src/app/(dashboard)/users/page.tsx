@@ -13,6 +13,7 @@ import { ROLE_LABEL } from "@/lib/roles";
 import { companiesService } from "@/modules/companies";
 import { STAFF_ROLES, userListQuerySchema, usersService } from "@/modules/users";
 import { rolesService } from "@/modules/roles";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Users & technicians" };
 
@@ -52,8 +53,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search name, email, phone" />
+        <DateRangeFilter label="Added" />
         <UrlSelect
           param="role"
           label="Role"

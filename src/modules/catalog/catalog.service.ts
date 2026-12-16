@@ -12,6 +12,7 @@ import type { AppDb } from "@/lib/db";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { paged, type PagedResult } from "@/lib/pagination";
 import { nullIfEmpty } from "@/lib/validation";
+import { dateRangeWhere } from "@/lib/date-range";
 
 const companyOf = (actor: CurrentUser) => {
   if (!actor.companyId) throw new ForbiddenError("This action needs a company account.");
@@ -60,7 +61,7 @@ async function assertSkuFree(db: AppDb, sku: string, excludingId?: string) {
 
 /** The filter of the catalog list, shared with the Excel export. */
 export function catalogListWhere(
-  q: Pick<ServiceItemListQuery, "type" | "status" | "stock" | "search">,
+  q: Pick<ServiceItemListQuery, "type" | "status" | "stock" | "search" | "from" | "to">,
 ): Prisma.ServiceItemWhereInput {
   const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
   return {
@@ -73,7 +74,7 @@ export function catalogListWhere(
 
 export const catalogService = {
   async list(db: AppDb, q: ServiceItemListQuery): Promise<PagedResult<ServiceItemDto>> {
-    const where = catalogListWhere(q);
+    const where = { AND: [catalogListWhere(q), await dateRangeWhere(db, q, "createdAt")] };
     const orderBy: Prisma.ServiceItemOrderByWithRelationInput[] =
       q.sortBy === "stockQty"
         ? [{ stockQty: { sort: q.sortDir, nulls: "last" } }, { name: "asc" }]

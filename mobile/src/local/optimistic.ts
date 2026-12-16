@@ -92,7 +92,9 @@ export const optimistic = {
   installationFile: (id: string, f: QueuedFile) =>
     patchInstallation(id, (d) => {
       const entry = media(f.id, f.name, f.kind, f.slot, f.type, null);
-      if (f.kind === "VIDEO") return { ...d, files: [...d.files.filter((m) => m.kind !== "VIDEO"), entry] };
+      // Each part has one video (the "after" one has no slot): a new one replaces the old of the same part.
+      if (f.kind === "VIDEO")
+        return { ...d, files: [...d.files.filter((m) => !(m.kind === "VIDEO" && (m.slot ?? null) === (f.slot ?? null))), entry] };
       if (f.slot && !isOtherSlot(f.slot)) return { ...d, files: [...d.files.filter((m) => !(m.slot === f.slot && m.kind === "PHOTO")), entry] };
       return { ...d, photos: [...d.photos, entry] };
     }),
@@ -146,6 +148,7 @@ export const optimistic = {
       deviceBrand: input.deviceBrand?.trim() || DEFAULT_DEVICE_BRAND,
       kind: input.kind,
       location: input.location,
+      city: input.city?.trim() || null,
       installDate: input.installDate,
       createdBy: existing?.createdBy ?? who,
       createdAt: existing?.createdAt ?? at.toISOString(),
@@ -163,6 +166,7 @@ export const optimistic = {
       hasTempSensor: input.hasTempSensor,
       checklist: input.checklist,
       notes: input.notes || null,
+      clientApprovedBy: input.clientApprovedBy?.trim() || null,
       files: existing?.files ?? [],
       photos: existing?.photos ?? [],
     };
@@ -175,6 +179,7 @@ export const optimistic = {
       deviceBrand: detail.deviceBrand,
       kind: detail.kind,
       location: detail.location,
+      city: detail.city,
       installDate: detail.installDate,
       createdBy: detail.createdBy,
       createdAt: detail.createdAt,

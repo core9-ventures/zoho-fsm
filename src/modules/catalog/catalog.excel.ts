@@ -15,6 +15,7 @@ import { BadRequestError, ForbiddenError } from "@/lib/errors";
 import { buildWorkbook, EXPORT_MAX_ROWS, numberText, readTable, readUpload, type TableColumns, type TableRow } from "@/lib/excel";
 import type { ImportChange, ImportChoice, ImportOutcome, ImportReport, ImportRowIssue } from "@/lib/excel-import";
 import { nullIfEmpty } from "@/lib/validation";
+import { dateRangeWhere } from "@/lib/date-range";
 
 type Key = "name" | "type" | "sku" | "unitPrice" | "taxPercent" | "stockQty" | "active";
 
@@ -255,9 +256,9 @@ export const catalogExcel = {
     );
   },
 
-  async export(db: AppDb, q: Pick<ServiceItemListQuery, "type" | "status" | "stock" | "search">): Promise<Buffer> {
+  async export(db: AppDb, q: Pick<ServiceItemListQuery, "type" | "status" | "stock" | "search" | "from" | "to">): Promise<Buffer> {
     const items = await db.serviceItem.findMany({
-      where: catalogListWhere(q),
+      where: { AND: [catalogListWhere(q), await dateRangeWhere(db, q, "createdAt")] },
       orderBy: [{ type: "asc" }, { name: "asc" }],
       take: EXPORT_MAX_ROWS + 1,
     });

@@ -18,6 +18,7 @@ import { BadRequestError, ForbiddenError } from "@/lib/errors";
 import { buildWorkbook, EXPORT_MAX_ROWS, numberText, readTable, readUpload, type TableColumns, type TableRow } from "@/lib/excel";
 import type { ImportChange, ImportChoice, ImportOutcome, ImportReport, ImportRowIssue } from "@/lib/excel-import";
 import { emailSchema } from "@/modules/auth/auth.schema";
+import { dateRangeWhere } from "@/lib/date-range";
 
 /** Passwords are hashed one by one, so a file is kept small. */
 export const USER_IMPORT_MAX_ROWS = 200;
@@ -370,9 +371,9 @@ export const usersExcel = {
   },
 
   /** The users as an Excel file (no passwords). Role and the technician columns are in the layout the import reads. */
-  async export(db: AppDb, q: Pick<UserListQuery, "role" | "status" | "search">): Promise<Buffer> {
+  async export(db: AppDb, q: Pick<UserListQuery, "role" | "status" | "search" | "from" | "to">): Promise<Buffer> {
     const users = await db.user.findMany({
-      where: userListWhere(q),
+      where: { AND: [userListWhere(q), await dateRangeWhere(db, q, "createdAt")] },
       orderBy: { fullName: "asc" },
       take: EXPORT_MAX_ROWS + 1,
       select: {

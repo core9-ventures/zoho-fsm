@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { CUSTOMER_TYPE_LABEL, CUSTOMER_TYPES, customerListQuerySchema, customersService } from "@/modules/customers";
+import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -44,8 +45,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search name, project, phone, email, address" />
+        <DateRangeFilter label="Added" />
         <UrlSelect
           param="type"
           label="Type"

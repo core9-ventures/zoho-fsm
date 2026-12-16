@@ -47,6 +47,7 @@ import { formatIn, fromCompanyTime } from "@/lib/tz";
 import { nullIfEmpty } from "@/lib/validation";
 import { checklistsService } from "@/modules/checklists";
 import { syncAppointments } from "@/modules/scheduling";
+import { dateRangeWhere } from "@/lib/date-range";
 
 const companyOf = (actor: CurrentUser) => {
   if (!actor.companyId) throw new ForbiddenError("This action needs a company account.");
@@ -313,7 +314,7 @@ async function toDetail(
 
 /** The filter of the work orders list, shared with the Excel export. */
 export function workOrderListWhere(
-  q: Pick<WorkOrderListQuery, "search" | "status" | "priority" | "customerId">,
+  q: Pick<WorkOrderListQuery, "search" | "status" | "priority" | "customerId" | "from" | "to">,
 ): Prisma.WorkOrderWhereInput {
   const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
   const statusWhere: Prisma.WorkOrderWhereInput =
@@ -345,7 +346,7 @@ export function workOrderListWhere(
 
 export const workOrdersService = {
   async list(db: AppDb, q: WorkOrderListQuery): Promise<PagedResult<WorkOrderListItem>> {
-    const where = workOrderListWhere(q);
+    const where = { AND: [workOrderListWhere(q), await dateRangeWhere(db, q, "createdAt")] };
     const orderBy: Prisma.WorkOrderOrderByWithRelationInput[] =
       q.sortBy === "dueDate"
         ? [{ dueDate: { sort: q.sortDir, nulls: "last" } }, { createdAt: "desc" }]

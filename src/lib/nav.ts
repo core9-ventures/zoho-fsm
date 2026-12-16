@@ -30,6 +30,7 @@ export type NavIcon =
   | "catalog"
   | "settings"
   | "companies"
+  | "mobileApp"
   | "jobs"
   | "checklists"
   | "roles";
@@ -57,6 +58,7 @@ export const NAV: NavItem[] = [
   { href: "/checklists", label: "Checklist templates", icon: "checklists", roles: ADMIN, phase: 3, group: "Admin" },
   { href: "/settings", label: "Company settings", icon: "settings", roles: ADMIN, phase: 1, group: "Admin" },
   { href: "/companies", label: "Companies", icon: "companies", roles: ["SUPER_ADMIN"], phase: 1, group: "Platform" },
+  { href: "/mobile-app", label: "Mobile app", icon: "mobileApp", roles: ["SUPER_ADMIN"], phase: 1, group: "Platform" },
   { href: "/my-jobs", label: "My jobs", icon: "jobs", roles: ["TECHNICIAN"], phase: 5, group: "Field" },
 ];
 

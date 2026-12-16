@@ -9,6 +9,7 @@ import { paged, type PagedResult } from "@/lib/pagination";
 import { formatIn, fromCompanyTime } from "@/lib/tz";
 import { nullIfEmpty } from "@/lib/validation";
 import { workOrdersService } from "@/modules/work-orders";
+import { dateRangeWhere } from "@/lib/date-range";
 
 const select = {
   id: true,
@@ -120,7 +121,7 @@ const OPEN = ["NEW", "ESTIMATED"] as const;
 
 /** The filter of the requests list, shared with the Excel export. */
 export function requestListWhere(
-  q: Pick<RequestListQuery, "status" | "source" | "priority" | "search">,
+  q: Pick<RequestListQuery, "status" | "source" | "priority" | "search" | "from" | "to">,
 ): Prisma.ServiceRequestWhereInput {
   const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
   return {
@@ -133,7 +134,7 @@ export function requestListWhere(
 
 export const requestsService = {
   async list(db: AppDb, actor: CurrentUser, q: RequestListQuery): Promise<PagedResult<RequestDto>> {
-    const where = requestListWhere(q);
+    const where = { AND: [requestListWhere(q), await dateRangeWhere(db, q, "createdAt")] };
     const tz = await zoneOf(db, companyOf(actor));
     const skip = (q.page - 1) * q.pageSize;
     const [items, total] = await Promise.all([
@@ -181,6 +182,21 @@ export const requestsService = {
     const tz = await zoneOf(db, companyOf(actor));
     await db.serviceRequest.update({ where: { id }, data: data(input, tz) });
     return toDto(await getOrThrow(db, id), tz);
+  },
+
+  /**
+   * Admin removes a request for good (hidden from every list). A request that already has an estimate or a work
+   * order is kept, so those never point at a missing request.
+   */
+  async remove(db: AppDb, id: string): Promise<void> {
+    const r = await getOrThrow(db, id);
+    const [estimates, workOrders] = await Promise.all([
+      db.estimate.count({ where: { requestId: id } }),
+      db.workOrder.count({ where: { requestId: id } }),
+    ]);
+    if (estimates > 0 || workOrders > 0)
+      throw new ConflictError(`${r.number} has an estimate or a work order. Delete those first, or cancel the request.`);
+    await db.serviceRequest.delete({ where: { id } });
   },
 
   async cancel(db: AppDb, actor: CurrentUser, id: string): Promise<RequestDto> {

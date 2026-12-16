@@ -25,8 +25,9 @@ import {
   kindOf,
   takesDeviceOff,
   INSTALLATION_CHECKLIST as CHECKLIST,
-  INSTALLATION_PARTS,
-  INSTALLATION_SLOTS,
+  installationParts,
+  CLIENT_APPROVAL_REQUIRED,
+  CITY_REQUIRED,
   REMOVAL_DEFAULTS,
   INSTALLATION_VIDEO_SECONDS,
   isOtherSlot,
@@ -35,7 +36,18 @@ import {
 import { Button, Field, Modal, inputClass } from "../ui/kit";
 import { useToast } from "../ui/toast";
 
-type FieldKey = "vehicleNo" | "deviceId" | "company" | "date" | "location" | "deviceType" | "simNo" | "imei" | "notes";
+type FieldKey =
+  | "vehicleNo"
+  | "deviceId"
+  | "company"
+  | "date"
+  | "city"
+  | "location"
+  | "deviceType"
+  | "simNo"
+  | "imei"
+  | "notes"
+  | "clientApprovedBy";
 type Errors = Partial<Record<FieldKey, string>>;
 
 /** Where the server's (and the shared schema's) field names show up on this form. */
@@ -44,6 +56,7 @@ const FIELD_OF: Record<string, FieldKey> = {
   deviceId: "deviceId",
   customerId: "company",
   installDate: "date",
+  city: "city",
   location: "location",
   latitude: "location",
   longitude: "location",
@@ -51,6 +64,7 @@ const FIELD_OF: Record<string, FieldKey> = {
   simNo: "simNo",
   imei: "imei",
   notes: "notes",
+  clientApprovedBy: "clientApprovedBy",
 };
 
 const OTHER_PHOTO_LIMIT = 15;
@@ -69,6 +83,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   const [deviceId, setDeviceId] = useState(held?.deviceId ?? "");
   const [company, setCompany] = useState(held?.customerId ?? "");
   const [date, setDate] = useState(held?.installDate ?? todayLocal());
+  const [city, setCity] = useState(held?.city ?? "");
   const [location, setLocation] = useState(held?.location ?? "");
   const [pin, setPin] = useState<Pin>(
     held?.latitude != null && held?.longitude != null ? { lat: held.latitude, lng: held.longitude } : null,
@@ -85,10 +100,13 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     };
   }, []);
   const [kind, setKind] = useState<InstallationKind>(kindOf(held?.kind));
+  /** The photo parts for this record type (a removal has fewer boxes). */
+  const parts = installationParts(kind);
   const [simNo, setSimNo] = useState(held?.simNo ?? "");
   const [imei, setImei] = useState(held?.imei ?? "");
   const [checked, setChecked] = useState<string[]>(held ? held.checklist : [...CHECKLIST]);
   const [notes, setNotes] = useState(held?.notes ?? "");
+  const [clientApprovedBy, setClientApprovedBy] = useState(held?.clientApprovedBy ?? "");
   // What this form started from. Sent with a save, so the server keeps what the office changed on the record in the
   // meantime (fields left alone here) and the technician's own changes win.
   const base = useRef<InstallationBase | null>(
@@ -100,6 +118,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
           simNo: held.simNo ?? "",
           imei: held.imei ?? "",
           installDate: held.installDate,
+          city: held.city ?? "",
           location: held.location,
           latitude: held.latitude != null ? held.latitude.toFixed(6) : "",
           longitude: held.longitude != null ? held.longitude.toFixed(6) : "",
@@ -109,6 +128,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
           hasTempSensor: held.hasTempSensor,
           checklist: held.checklist,
           notes: held.notes ?? "",
+          clientApprovedBy: held.clientApprovedBy ?? "",
         }
       : null,
   );
@@ -139,7 +159,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
   const [clearOpen, setClearOpen] = useState(false);
 
   // ---- Leaving with unsaved information: ask to put it on hold (or discard) first. ----
-  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, location, pin, deviceType, deviceBrand, simNo, imei, checked, notes]);
+  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, city, location, pin, deviceType, deviceBrand, simNo, imei, checked, notes, clientApprovedBy]);
   const initial = useRef<string | null>(null);
   if (initial.current === null) initial.current = snapshot;
   const dirty = snapshot !== initial.current || (!held && local.length > 0);
@@ -209,6 +229,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     setDeviceId("");
     setCompany("");
     setDate(todayLocal());
+    setCity("");
     setLocation("");
     setPin(null);
     setDeviceType("");
@@ -217,12 +238,13 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     setImei("");
     setChecked([...CHECKLIST]);
     setNotes("");
+    setClientApprovedBy("");
     setReason("");
     for (const p of localRef.current) if (p.local) URL.revokeObjectURL(p.local.url);
     setLocal([]);
     setErrors({});
     setFormError(null);
-    initial.current = JSON.stringify(["", "", "", todayLocal(), "", null, "", "", [...CHECKLIST], ""]);
+    initial.current = JSON.stringify(["", "", "", todayLocal(), "", null, "", "", [...CHECKLIST], "", ""]);
   }
 
   const values = () => ({
@@ -233,12 +255,14 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     imei,
     deviceBrand,
     installDate: date,
+    city,
     location,
     latitude: pin ? pin.lat.toFixed(6) : "",
     longitude: pin ? pin.lng.toFixed(6) : "",
     hasTempSensor: false,
     checklist: checked as (typeof CHECKLIST)[number][],
     notes,
+    clientApprovedBy,
   });
 
   // ---- Location of the installation: a saved site of the company, typed text, or the phone's position. ----
@@ -284,22 +308,24 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     });
   }
 
-  async function addVideo(file: File) {
+  /** Each part has one video: `slot` is the part's video slot (null = the "after" video). A new one replaces the old. */
+  async function addVideo(slot: string | null, file: File) {
     if (held) {
-      await fieldInstallations.uploadFile(held.id, file, file.name);
+      await fieldInstallations.uploadFile(held.id, file, file.name, slot ?? undefined);
       await refreshRemote();
       return;
     }
     const entry: PhotoItem = {
       key: `local-video-${Date.now()}`,
-      slot: null,
+      slot,
       kind: "VIDEO",
       name: file.name,
       local: { file, url: URL.createObjectURL(file) },
     };
+    const same = (p: PhotoItem) => p.kind === "VIDEO" && (p.slot ?? null) === slot;
     setLocal((list) => {
-      for (const g of list.filter((p) => p.kind === "VIDEO")) if (g.local) URL.revokeObjectURL(g.local.url);
-      return [...list.filter((p) => p.kind !== "VIDEO"), entry];
+      for (const g of list.filter(same)) if (g.local) URL.revokeObjectURL(g.local.url);
+      return [...list.filter((p) => !same(p)), entry];
     });
   }
 
@@ -354,10 +380,12 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     const full = kind === "INSTALLATION";
     if (full && !company) next.company = "Choose a company.";
     if (!date) next.date = "Choose the date.";
+    if (!city) next.city = CITY_REQUIRED;
     if (full && !location.trim()) next.location = "Enter the location.";
     if (full && !deviceType) next.deviceType = "Choose the device model.";
     if (full && !simNo.trim()) next.simNo = "Enter the SIM number.";
     if (full && !imei.trim()) next.imei = "Enter the IMEI number.";
+    if (!clientApprovedBy.trim()) next.clientApprovedBy = CLIENT_APPROVAL_REQUIRED;
 
     // The same rules as the server (SIM digits, coordinates, lengths).
     const parsed = createInstallationSchema.safeParse({
@@ -536,6 +564,16 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
         <Field label="Date" htmlFor="date" error={errors.date}>
           <input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={!!errors.date} className={inputClass} />
         </Field>
+        <Field label="City" htmlFor="city" error={errors.city}>
+          <select id="city" value={city} onChange={(e) => setCity(e.target.value)} aria-invalid={!!errors.city} className={inputClass}>
+            <option value="">Select city</option>
+            {withCurrent(options.cities?.length ? options.cities : DEFAULT_DEVICE_OPTIONS.cities, city).map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </Field>
 
         <Field label="Location" htmlFor="location" error={errors.location}>
           <div className="space-y-2">
@@ -653,28 +691,42 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
         <div className="flex items-baseline justify-between gap-2 px-1">
           <h2 className="font-semibold">Installation photos</h2>
           <span className="text-muted-foreground text-xs">
-            {INSTALLATION_SLOTS.filter((s) => items.some((i) => i.slot === s.key && i.kind === "PHOTO")).length}/{INSTALLATION_SLOTS.length}
+            {parts.flatMap((p) => p.slots).filter((s) => items.some((i) => i.slot === s.key && i.kind === "PHOTO")).length}/
+            {parts.flatMap((p) => p.slots).length}
           </span>
         </div>
         <p className="text-muted-foreground px-1 text-xs">
           {held ? "Photos of a held record are saved as soon as you take them." : "Tap a box to take a photo. Retake replaces it."}
         </p>
-        {INSTALLATION_PARTS.map((part, index) => (
+        {parts.map((part, index) => (
           <PhotoGrid
             key={part.key}
             title={part.title}
             slots={part.slots}
             items={items}
-            video={part.video ? { label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS } : undefined}
+            video={{ label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS, slot: part.videoSlot }}
             // Photos saved with no marker (older records) are shown with the last part.
-            other={{ max: OTHER_PHOTO_LIMIT, slot: part.otherSlot, legacy: index === INSTALLATION_PARTS.length - 1 }}
+            other={{ max: OTHER_PHOTO_LIMIT, slot: part.otherSlot, legacy: index === parts.length - 1 }}
             otherTitle="Other photos"
             onPhoto={addPhoto}
-            onVideo={part.video ? addVideo : undefined}
+            onVideo={(file) => addVideo(part.videoSlot, file)}
             onRemove={removePhoto}
           />
         ))}
       </div>
+
+      <Field label="Client approved by" htmlFor="clientApprovedBy" error={errors.clientApprovedBy}>
+        <input
+          id="clientApprovedBy"
+          placeholder="Name of the client's person (POC)"
+          maxLength={100}
+          autoComplete="off"
+          value={clientApprovedBy}
+          onChange={(e) => setClientApprovedBy(e.target.value)}
+          aria-invalid={!!errors.clientApprovedBy}
+          className={inputClass}
+        />
+      </Field>
 
       <Field label="Notes" htmlFor="notes" error={errors.notes}>
         <textarea id="notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
@@ -851,6 +903,8 @@ const FIELD_NAME: Record<string, string> = {
   hasTempSensor: "temperature sensor",
   checklist: "checklist",
   notes: "notes",
+  clientApprovedBy: "client approval",
+  city: "city",
 };
 
 /** " The office's changes to the location were kept." — when the server merged an edit made by the office. */

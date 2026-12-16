@@ -21,6 +21,15 @@ function done<T>(res: ActionResult<T>) {
   return res;
 }
 
+/** Admin only: deletes a draft or void invoice without payments. */
+export async function deleteInvoiceAction(id: string) {
+  return done(
+    await runAction({ roles: ADMIN, permission: "invoices:delete", input: inv }, { id }, ({ db, input }) =>
+      invoicesService.remove(db, input.id),
+    ),
+  );
+}
+
 export async function createInvoiceAction(workOrderId: string) {
   return done(
     await runAction(

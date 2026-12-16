@@ -8,7 +8,9 @@ import type {
   InstallationInput,
   InstallationListItem,
   InstallationListQuery,
+  InstallationKind,
   InstallationStatus,
+  InstallationSummary,
   VehicleLookup,
 } from "./installations.schema";
 import type { CurrentUser } from "@/lib/auth";
@@ -24,14 +26,19 @@ import {
   devicesOnVehicle,
   isInstallationSlot,
   isOtherSlot,
+  isVideoSlot,
   kindOf,
   takesDeviceOff,
   DEFAULT_DEVICE_BRAND,
   latestOfVehicle,
   type InstallationBase,
+  CLIENT_APPROVAL_REQUIRED,
+  CITY_REQUIRED,
+  INSTALLATION_KINDS,
 } from "./installations.schema";
 import { mediaKindOf } from "@/modules/work-orders";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
+import { todayIn } from "@/lib/tz";
 
 const ENTITY = "INSTALLATION";
 /** Extra photos (not before/after proof) one installation can hold. */
@@ -91,10 +98,16 @@ const MERGE_FIELDS = [
   "hasTempSensor",
   "checklist",
   "notes",
+  "clientApprovedBy",
+  "city",
 ] as const;
 
 /** The form values; the device type is optional because an older phone app does not send it. */
-type FormValues = Required<Omit<InstallationBase, "deviceBrand">> & { deviceBrand?: string };
+type FormValues = Required<Omit<InstallationBase, "deviceBrand" | "clientApprovedBy" | "city">> & {
+  deviceBrand?: string;
+  clientApprovedBy?: string;
+  city?: string;
+};
 
 const same = (a: unknown, b: unknown) => {
   if (Array.isArray(a) && Array.isArray(b)) return [...a].sort().join("\u0000") === [...b].sort().join("\u0000");
@@ -140,6 +153,8 @@ async function currentValues(db: AppDb, id: string): Promise<FormValues> {
     hasTempSensor: r.hasTempSensor,
     checklist: r.checklist,
     notes: r.notes ?? "",
+    clientApprovedBy: r.clientApprovedBy ?? "",
+    city: r.city ?? "",
   };
 }
 
@@ -420,6 +435,8 @@ function dataOf(input: InstallationInput | HoldInstallationInput) {
     hasTempSensor: input.hasTempSensor,
     checklist: [...new Set(input.checklist)],
     notes: nullIfEmpty(input.notes),
+    clientApprovedBy: nullIfEmpty(input.clientApprovedBy ?? ""),
+    city: nullIfEmpty(input.city ?? ""),
   };
 }
 
@@ -467,6 +484,13 @@ function fillRequired(input: InstallationInput) {
   if (input.fill) return;
   const message = "Turn on your location and allow it, so we can record where you are.";
   throw new BadRequestError(message, { form: [message] });
+}
+
+/** A technician completes a record only with the name of the client's person who approved the work. */
+function approvalRequired(input: InstallationInput) {
+  if (!(input.clientApprovedBy ?? "").trim())
+    throw new BadRequestError(CLIENT_APPROVAL_REQUIRED, { clientApprovedBy: [CLIENT_APPROVAL_REQUIRED] });
+  if (!(input.city ?? "").trim()) throw new BadRequestError(CITY_REQUIRED, { city: [CITY_REQUIRED] });
 }
 
 /** The filter of the installations list (also used by the Excel export). */
@@ -571,6 +595,7 @@ export const installationsService = {
       ? mergeWithServer(await currentValues(db, id), asked.base, asked)
       : { input: asked, merged: [] as string[] };
     fillRequired(input);
+    approvalRequired(input);
     if (input.customerId) await customerOrThrow(db, input.customerId);
     await uniqueOrThrow(db, input, id);
     await orderOrThrow(db, actor, input);
@@ -594,6 +619,7 @@ export const installationsService = {
   async create(db: AppDb, actor: CurrentUser, input: InstallationInput): Promise<{ id: string }> {
     const companyId = companyOf(actor);
     fillRequired(input);
+    approvalRequired(input);
     if (input.customerId) await customerOrThrow(db, input.customerId);
     await uniqueOrThrow(db, input);
     await orderOrThrow(db, actor, input);
@@ -638,6 +664,28 @@ export const installationsService = {
     return saved;
   },
 
+  /**
+   * The counter cards above the list. They follow the search, company and date filters but not the open tab, so
+   * every type shows its count; "On hold" ignores the status filter, and "This month" ignores the date filter.
+   */
+  async summary(db: AppDb, actor: CurrentUser, q: InstallationListQuery): Promise<InstallationSummary> {
+    const base = installationListWhere(actor, { ...q, kind: undefined });
+    const noStatus = installationListWhere(actor, { ...q, kind: undefined, status: undefined });
+    const company = await db.company.findFirst({ select: { timeZone: true } });
+    const today = todayIn(company?.timeZone || "UTC");
+    const monthStart = new Date(`${today.slice(0, 8)}01T00:00:00Z`);
+    const [byKind, onHold, thisMonth] = await Promise.all([
+      db.installation.groupBy({ by: ["kind"], where: base, _count: { _all: true } }),
+      db.installation.count({ where: { ...noStatus, status: "ON_HOLD" } }),
+      db.installation.count({
+        where: { ...installationListWhere(actor, { ...q, kind: undefined, from: undefined, to: undefined }), installDate: { gte: monthStart } },
+      }),
+    ]);
+    const kinds = Object.fromEntries(INSTALLATION_KINDS.map((k) => [k, 0])) as Record<InstallationKind, number>;
+    for (const row of byKind) kinds[row.kind as InstallationKind] = row._count._all;
+    return { total: Object.values(kinds).reduce((s, n) => s + n, 0), kinds, onHold, thisMonth, monthStart: `${today.slice(0, 8)}01` };
+  },
+
   async list(db: AppDb, actor: CurrentUser, q: InstallationListQuery): Promise<PagedResult<InstallationListItem>> {
     const where = installationListWhere(actor, q);
     const [rows, total] = await Promise.all([
@@ -673,6 +721,7 @@ export const installationsService = {
         deviceBrand: r.deviceBrand,
         kind: kindOf(r.kind),
         location: r.location,
+        city: r.city,
         installDate: day(r.installDate),
         createdBy: r.createdById ? (nameOf.get(r.createdById) ?? null) : null,
         createdAt: r.createdAt.toISOString(),
@@ -761,6 +810,8 @@ export const installationsService = {
       hasTempSensor: r.hasTempSensor,
       checklist: r.checklist,
       notes: r.notes,
+      clientApprovedBy: r.clientApprovedBy,
+      city: r.city,
       files: files.filter((f) => (f.slot !== null && !isOtherSlot(f.slot)) || f.kind === "VIDEO").map(mediaOf),
       photos: files.filter((f) => (f.slot === null || isOtherSlot(f.slot)) && f.kind === "PHOTO").map(mediaOf),
     };
@@ -777,10 +828,13 @@ export const installationsService = {
     if (!kind) throw new BadRequestError("Use a photo or a video.", { file: ["Use a photo or a video."] });
     const slot = opts.slot || undefined;
     const other = isOtherSlot(slot);
-    if (slot && !other && !isInstallationSlot(slot))
+    const videoSlot = isVideoSlot(slot);
+    if (slot && !other && !videoSlot && !isInstallationSlot(slot))
       throw new BadRequestError("Unknown photo label.", { slot: ["Unknown label."] });
-    if (slot && kind !== "PHOTO")
+    if (slot && !videoSlot && kind !== "PHOTO")
       throw new BadRequestError("A labeled box takes a photo, not a video.", { file: ["Use a photo."] });
+    if (videoSlot && kind !== "VIDEO")
+      throw new BadRequestError("The video box takes a video, not a photo.", { file: ["Use a video."] });
     if ((!slot || other) && kind === "PHOTO") {
       const have = await db.attachment.count({
         where: { entityType: ENTITY, entityId: id, kind: "PHOTO", slot: slot ?? null },
@@ -808,14 +862,14 @@ export const installationsService = {
         },
         select: { id: true, fileName: true },
       });
-      // Taking a labeled photo (or the video) again replaces the old one.
+      // Taking a labeled photo (or a part's video) again replaces the old one.
       if ((slot && !other) || kind === "VIDEO") {
         await db.attachment.deleteMany({
           where: {
             entityType: ENTITY,
             entityId: id,
             id: { not: created.id },
-            ...(slot ? { slot } : { kind: "VIDEO" }),
+            ...(kind === "VIDEO" ? { kind: "VIDEO", slot: slot ?? null } : { slot }),
           },
         });
       }

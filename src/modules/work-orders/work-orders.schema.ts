@@ -4,6 +4,7 @@ import { idParam, moneySchema, optionalText, percentSchema, requiredText } from 
 import type { ServiceFormContext, ServiceFormDto } from "./service-form";
 import { ISSUE_STATUSES, type EvidenceKind, type IssueStatusValue } from "./evidence";
 import { WORK_ORDER_STATUSES } from "./work-order-status";
+import { dateRangeFields } from "@/lib/date-range";
 
 export const PRIORITIES = ["HIGH", "MEDIUM", "LOW"] as const;
 
@@ -88,6 +89,8 @@ export const workOrderListQuerySchema = z.object({
   customerId: idParam.optional().catch(undefined),
   sortBy: z.enum(["createdAt", "dueDate", "number"]).default("createdAt").catch("createdAt"),
   sortDir: z.enum(["asc", "desc"]).default("desc").catch("desc"),
+  /** Only records whose date falls in this range (both days included). */
+  ...dateRangeFields,
 });
 export type WorkOrderListQuery = z.infer<typeof workOrderListQuerySchema>;
 

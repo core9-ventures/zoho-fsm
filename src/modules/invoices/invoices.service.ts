@@ -18,6 +18,7 @@ import { paged, type PagedResult } from "@/lib/pagination";
 import { formatIn, fromCompanyTime, todayIn } from "@/lib/tz";
 import { dateOnly, dateOrNull, nullIfEmpty } from "@/lib/validation";
 import type { LineInput } from "@/modules/work-orders";
+import { dateRangeWhere } from "@/lib/date-range";
 
 const live = { deletedAt: null };
 const UNPAID: InvoiceStatus[] = ["SENT", "PARTIALLY_PAID"];
@@ -188,7 +189,7 @@ const lockInvoice = (db: AppDb, id: string) =>
 
 /** The filter of the invoices list, shared with the Excel export. `todayDate` is today in the company's time zone. */
 export function invoiceListWhere(
-  q: Pick<InvoiceListQuery, "search" | "status">,
+  q: Pick<InvoiceListQuery, "search" | "status" | "from" | "to">,
   todayDate: Date,
 ): Prisma.InvoiceWhereInput {
   const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
@@ -212,7 +213,7 @@ export const invoicesService = {
   async list(db: AppDb, actor: CurrentUser, q: InvoiceListQuery): Promise<PagedResult<InvoiceListItem>> {
     const today = todayIn((await companyInfo(db, companyOf(actor))).timeZone);
     const todayDate = dateOrNull(today)!;
-    const where = invoiceListWhere(q, todayDate);
+    const where = { AND: [invoiceListWhere(q, todayDate), await dateRangeWhere(db, q, "issueDate", { dateOnly: true })] };
     const [items, total] = await Promise.all([
       db.invoice.findMany({
         where,
@@ -373,6 +374,15 @@ export const invoicesService = {
       throw new ConflictError(`${r.number} has payments. Remove them before voiding.`);
     await db.invoice.update({ where: { id }, data: { status: "VOID" } });
     return this.get(db, actor, id);
+  },
+
+  /** Admin removes a draft or void invoice that has no payment; an issued or paid invoice is kept for the books. */
+  async remove(db: AppDb, id: string): Promise<void> {
+    const r = await getRow(db, id);
+    if (r.status !== "DRAFT" && r.status !== "VOID")
+      throw new ConflictError(`${r.number} is issued. Void it first, then delete it.`);
+    if (!r.amountPaid.isZero()) throw new ConflictError(`${r.number} has payments. Remove them before deleting.`);
+    await db.invoice.delete({ where: { id } });
   },
 
   // ---------------------------------------------------------------- lines (drafts only)

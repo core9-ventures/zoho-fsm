@@ -2,6 +2,7 @@ import type { EstimateStatus } from "@prisma/client";
 import { z } from "zod";
 import { idParam, optionalDate, optionalText } from "@/lib/validation";
 import { localDateTime } from "@/modules/work-orders/work-orders.schema";
+import { dateRangeFields } from "@/lib/date-range";
 
 export const ESTIMATE_STATUSES = ["DRAFT", "SENT", "APPROVED", "REJECTED"] as const;
 export const ESTIMATE_STATUS_LABEL: Record<EstimateStatus, string> = {
@@ -46,6 +47,8 @@ export const estimateListQuerySchema = z.object({
     .enum([...ESTIMATE_STATUSES, "all"])
     .default("all")
     .catch("all"),
+  /** Only records whose date falls in this range (both days included). */
+  ...dateRangeFields,
 });
 export type EstimateListQuery = z.infer<typeof estimateListQuerySchema>;
 

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { App } from "./App";
 import { CrashScreen } from "./components/CrashScreen";
+import { UpdateGate, useUpdateChecks } from "./components/UpdateBanner";
 import * as api from "./api";
 import { SessionProvider } from "./session";
 import { useSystemTheme } from "./theme";
@@ -14,10 +15,12 @@ if (import.meta.env.DEV) (window as unknown as { __api: typeof api }).__api = ap
 
 function Root() {
   useSystemTheme();
+  useUpdateChecks();
   return (
     <ToastProvider>
       <SessionProvider>
         <App />
+        <UpdateGate />
       </SessionProvider>
     </ToastProvider>
   );

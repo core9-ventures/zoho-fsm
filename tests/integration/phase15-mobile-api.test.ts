@@ -107,9 +107,14 @@ describe("mobile API flow", () => {
       hasTempSensor: false,
       checklist: [],
       notes: "",
+      clientApprovedBy: "Site manager",
+      city: "Karachi",
     };
     const noFill = await call(completeRoute, tech.accessToken, "POST", full, { id });
     expect(noFill.status).toBe(400);
+    // Completing also needs the name of the client's person who approved the work.
+    const noPoc = await call(completeRoute, tech.accessToken, "POST", { ...full, clientApprovedBy: "", fill: heldBody().fill }, { id });
+    expect(noPoc.status).toBe(400);
     const done = await call(completeRoute, tech.accessToken, "POST", { ...full, fill: heldBody().fill }, { id });
     expect(done.status).toBe(200);
 

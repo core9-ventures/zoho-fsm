@@ -1012,6 +1012,10 @@ model Installation {
   simNo         String?
   /// The device's IMEI (15 digits). Required for a new installation, optional for an uninstallation or tampering.
   imei          String?
+  /// Name of the client's person (POC) who approved the work on site. Required when a technician completes a record.
+  clientApprovedBy String?
+  /// The city of the job, from the office-edited City list (DeviceOption group CITY).
+  city             String?
   installDate   DateTime  @db.Date
   location      String
   latitude      Decimal?  @db.Decimal(9, 6)
@@ -1092,7 +1096,7 @@ model DeviceOption {
   id          String    @id @default(cuid())
   companyId   String
   company     Company   @relation(fields: [companyId], references: [id])
-  /// MODEL or TYPE.
+  /// MODEL, TYPE or CITY.
   group       String
   name        String
   sortOrder   Int       @default(0)

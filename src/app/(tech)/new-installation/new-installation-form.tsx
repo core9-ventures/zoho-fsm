@@ -25,10 +25,12 @@ import {
   discardHeldInstallationAction,
   holdInstallationAction,
 } from "@/modules/installations/installations.actions";
-import type { DeviceOptionNames } from "@/modules/device-options/device-options.schema";
+import { DEFAULT_CITIES, type DeviceOptionNames } from "@/modules/device-options/device-options.schema";
 import {
   INSTALLATION_KINDS,
   REMOVAL_DEFAULTS,
+  CLIENT_APPROVAL_REQUIRED,
+  CITY_REQUIRED,
   KIND_LABEL,
   alreadyUninstalledMessage,
   kindOf,
@@ -143,7 +145,17 @@ function VehicleLookupNote({ lookup }: { lookup: VehicleAutofill }) {
   );
 }
 
-type FieldKey = "vehicleNo" | "deviceId" | "company" | "date" | "location" | "deviceType" | "simNo" | "imei";
+type FieldKey =
+  | "vehicleNo"
+  | "deviceId"
+  | "company"
+  | "date"
+  | "city"
+  | "location"
+  | "deviceType"
+  | "simNo"
+  | "imei"
+  | "clientApprovedBy";
 type Errors = Partial<Record<FieldKey, string>>;
 
 /** Maps the server's field names to the form's. */
@@ -152,10 +164,12 @@ const SERVER_FIELD: Record<string, FieldKey> = {
   deviceId: "deviceId",
   customerId: "company",
   installDate: "date",
+  city: "city",
   location: "location",
   deviceType: "deviceType",
   simNo: "simNo",
   imei: "imei",
+  clientApprovedBy: "clientApprovedBy",
 };
 
 /**
@@ -177,6 +191,8 @@ export function NewInstallationForm({
   const [deviceId, setDeviceId] = useState(held?.deviceId ?? "");
   const [company, setCompany] = useState(held?.customerId ?? "");
   const [date, setDate] = useState(held?.installDate ?? today());
+  const [city, setCity] = useState(held?.city ?? "");
+  const cities = deviceOptions.cities?.length ? deviceOptions.cities : DEFAULT_CITIES;
   const [location, setLocation] = useState(held?.location ?? "");
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(
     held?.latitude != null && held?.longitude != null ? { lat: held.latitude, lng: held.longitude } : null,
@@ -188,6 +204,7 @@ export function NewInstallationForm({
   const [imei, setImei] = useState(held?.imei ?? "");
   const [checked, setChecked] = useState<string[]>(held ? held.checklist : [...CHECKLIST]);
   const [notes, setNotes] = useState(held?.notes ?? "");
+  const [clientApprovedBy, setClientApprovedBy] = useState(held?.clientApprovedBy ?? "");
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   // Errors also pop up in the top-right corner, like the success messages.
@@ -261,6 +278,7 @@ export function NewInstallationForm({
     setDeviceId("");
     setCompany("");
     setDate(today());
+    setCity("");
     setLocation("");
     setPin(null);
     setDeviceType("");
@@ -268,6 +286,7 @@ export function NewInstallationForm({
     setImei("");
     setChecked([...CHECKLIST]);
     setNotes("");
+    setClientApprovedBy("");
     setReason("");
     setPhotosKey((k) => k + 1);
   }
@@ -307,18 +326,20 @@ export function NewInstallationForm({
     simNo,
     imei,
     installDate: date,
+    city,
     location,
     latitude: pin ? pin.lat.toFixed(6) : "",
     longitude: pin ? pin.lng.toFixed(6) : "",
     hasTempSensor: files.current.temp,
     checklist: checked as (typeof CHECKLIST)[number][],
     notes,
+    clientApprovedBy,
     kind,
     deviceBrand,
   });
 
   // ---- Leaving the page with unsaved information: ask to hold it (or discard) first. ----
-  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, location, pin, deviceType, deviceBrand, simNo, imei, checked, notes]);
+  const snapshot = JSON.stringify([vehicleNo, deviceId, company, date, city, location, pin, deviceType, deviceBrand, simNo, imei, checked, notes, clientApprovedBy]);
   const initialSnapshot = useRef<string | null>(null);
   if (initialSnapshot.current === null) initialSnapshot.current = snapshot;
   const dirty = snapshot !== initialSnapshot.current || photoCount > 0;
@@ -446,6 +467,7 @@ export function NewInstallationForm({
     const full = kind === "INSTALLATION";
     if (full && !company) next.company = "Choose a company.";
     if (!date) next.date = "Choose the date.";
+    if (!city) next.city = CITY_REQUIRED;
     if (full && !location.trim()) next.location = "Enter the location.";
     if (full && !deviceType) next.deviceType = "Choose the device model.";
     if (!imei.trim()) {
@@ -455,6 +477,7 @@ export function NewInstallationForm({
     if (!simNo.trim()) {
       if (full) next.simNo = "Enter the SIM number.";
     } else if (simDigits < 10 || simDigits > 25) next.simNo = "A SIM number has 10 to 25 digits.";
+    if (!clientApprovedBy.trim()) next.clientApprovedBy = CLIENT_APPROVAL_REQUIRED;
     setErrors(next);
     setFormError(null);
     setWarning(null);
@@ -584,6 +607,16 @@ export function NewInstallationForm({
           <Field label="Date" htmlFor="date" error={errors.date}>
             <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
+          <Field label="City" htmlFor="city" error={errors.city}>
+            <NativeSelect id="city" value={city} onChange={(e) => setCity(e.target.value)} aria-invalid={!!errors.city}>
+              <option value="">Select city</option>
+              {withCurrent(cities, city).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
           <LocationField
             key={photosKey}
             value={location}
@@ -686,16 +719,29 @@ export function NewInstallationForm({
       </Card>
 
       {held ? (
-        <HeldPhotos id={held.id} files={held.files} photos={held.photos} />
+        <HeldPhotos id={held.id} kind={kind} files={held.files} photos={held.photos} />
       ) : (
         <InstallationPhotos
           key={photosKey}
+          kind={kind}
           onChange={(list, temp) => {
             files.current = { list, temp };
             setPhotoCount(list.length);
           }}
         />
       )}
+
+      <Field label="Client approved by" htmlFor="clientApprovedBy" error={errors.clientApprovedBy}>
+        <Input
+          id="clientApprovedBy"
+          placeholder="Name of the client's person (POC)"
+          autoComplete="off"
+          maxLength={100}
+          value={clientApprovedBy}
+          onChange={(e) => setClientApprovedBy(e.target.value)}
+          aria-invalid={!!errors.clientApprovedBy}
+        />
+      </Field>
 
       <Field label="Notes" htmlFor="notes">
         <Textarea

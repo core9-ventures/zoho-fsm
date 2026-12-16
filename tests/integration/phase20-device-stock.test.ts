@@ -75,6 +75,8 @@ const installInput = (over: Record<string, unknown> = {}) =>
     hasTempSensor: false,
     checklist: [...INSTALLATION_CHECKLIST],
     notes: "",
+    clientApprovedBy: "Test POC",
+    city: "Lahore",
     fill: { lat: 31.5, lng: 74.3, accuracy: 10 },
     ...over,
   }) as InstallationInput;
@@ -258,7 +260,7 @@ describe("installations and the stock", () => {
 });
 
 describe("IMEI on the installation", () => {
-  const bare = { vehicleNo: "AB-1", deviceId: "D-1", installDate: "2026-12-09", latitude: "", longitude: "", hasTempSensor: false, checklist: [], notes: "", customerId: "", simNo: "", location: "", deviceType: "" };
+  const bare = { vehicleNo: "AB-1", deviceId: "D-1", installDate: "2026-12-09", latitude: "", longitude: "", hasTempSensor: false, checklist: [], notes: "", clientApprovedBy: "Test POC", city: "Lahore", customerId: "", simNo: "", location: "", deviceType: "" };
 
   it("is required for a new installation", () => {
     const r = createInstallationSchema.safeParse({ ...bare, kind: "INSTALLATION" });

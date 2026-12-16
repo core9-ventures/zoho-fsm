@@ -1,15 +1,17 @@
-import { Loader2, RefreshCw } from "lucide-react";
+import { Download, Loader2, RefreshCw } from "lucide-react";
 import { authApi } from "../api";
 import { apiBaseUrl } from "../config";
 import { useAsync } from "../data/useAsync";
 import { OfflineStatus } from "../components/OfflineStatus";
 import { useSession } from "../session";
+import { canSelfUpdate, checkForUpdate, installUpdate, useUpdate } from "../update/appUpdate";
 import { APP_VERSION } from "../version";
 
 /** Who is signed in (read from the server) and the server the app is connected to. */
 export function Account() {
   const { signOut } = useSession();
   const { data: me, error, loading, reload } = useAsync(() => authApi.me());
+  const update = useUpdate();
 
   return (
     <div className="space-y-4">
@@ -52,6 +54,41 @@ export function Account() {
       </div>
 
       <OfflineStatus />
+
+      {canSelfUpdate() && (
+        <div className="bg-card space-y-2 rounded-xl border p-4">
+          <p className="text-sm font-medium">App update</p>
+          <p className="text-muted-foreground text-sm" role="status">
+            {update.status === "checking" && "Checking…"}
+            {update.status === "downloading" && `Downloading ${Math.round(update.progress * 100)}%`}
+            {update.status === "available" && update.release && `Version ${update.release.versionName.replace(/\.0$/, "")} is available.`}
+            {update.status === "uptodate" && `You have the latest version (${APP_VERSION}).`}
+            {update.status === "error" && update.error}
+            {update.status === "idle" && `You have version ${APP_VERSION}.`}
+          </p>
+          {update.release && update.release.notes && update.status !== "uptodate" && (
+            <p className="text-sm">{update.release.notes}</p>
+          )}
+          {update.status === "available" && update.release ? (
+            <button
+              type="button"
+              onClick={() => void installUpdate()}
+              className="bg-primary text-primary-foreground flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium"
+            >
+              <Download className="size-4" /> Update now
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={update.status === "checking" || update.status === "downloading"}
+              onClick={() => void checkForUpdate(true)}
+              className="flex w-full items-center justify-center gap-2 rounded-md border px-4 py-2.5 text-sm font-medium disabled:opacity-60"
+            >
+              <RefreshCw className="size-4" /> Check for updates
+            </button>
+          )}
+        </div>
+      )}
 
       <button
         type="button"

@@ -16,6 +16,7 @@ import { paged, type PagedResult } from "@/lib/pagination";
 import { todayIn } from "@/lib/tz";
 import { dateOnly, dateOrNull, nullIfEmpty } from "@/lib/validation";
 import { workHistory, type WorkHistoryItem } from "@/lib/work-history";
+import { dateRangeWhere } from "@/lib/date-range";
 
 const companyOf = (actor: CurrentUser) => {
   if (!actor.companyId) throw new ForbiddenError("This action needs a company account.");
@@ -145,7 +146,7 @@ async function assertOwnership(db: AppDb, i: AssetInput, exceptId?: string) {
 
 /** The filter of the assets list, shared with the Excel export. */
 export function assetListWhere(
-  q: Pick<AssetListQuery, "customerId" | "status" | "warranty" | "search">,
+  q: Pick<AssetListQuery, "customerId" | "status" | "warranty" | "search" | "from" | "to">,
   today: string,
 ): Prisma.AssetWhereInput {
   const has = q.search ? ({ contains: q.search, mode: "insensitive" } as const) : undefined;
@@ -173,8 +174,9 @@ export const assetsService = {
   async list(db: AppDb, q: AssetListQuery, timeZone: string): Promise<PagedResult<AssetDto>> {
     const today = todayIn(timeZone);
     const base = assetListWhere(q, today);
+    const created = await dateRangeWhere(db, q, "createdAt");
     // A vehicle is also found by the Device ID, SIM or IMEI of a device installed on it.
-    let where = base;
+    let where: Prisma.AssetWhereInput = base;
     if (q.search) {
       const has = { contains: q.search, mode: "insensitive" } as const;
       const hits = await db.device.findMany({
@@ -185,6 +187,7 @@ export const assetsService = {
       const ids = [...new Set(hits.map((h) => h.assetId).filter((x): x is string => !!x))];
       if (ids.length > 0 && base.OR) where = { ...base, OR: [...base.OR, { id: { in: ids } }] };
     }
+    where = { AND: [where, created] };
     // Nulls last so "no warranty" assets do not crowd the top of a warranty sort.
     const orderBy: Prisma.AssetOrderByWithRelationInput[] =
       q.sortBy === "warrantyEndDate"

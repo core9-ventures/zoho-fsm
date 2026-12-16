@@ -979,6 +979,8 @@ export type SlotPart = {
   otherSlot: string;
   /** Whether the video box is in this part. */
   video: boolean;
+  /** Slot the part's video is stored with (null or left out = no slot). Each part with a video has its own. */
+  videoSlot?: string | null;
 };
 
 type SlotListProps = {
@@ -1026,7 +1028,7 @@ export function SlotListCard({
   const done = doneIn(all);
   const ROW1 = "grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-x-3 rounded-lg border bg-card px-3 sm:gap-x-5";
 
-  const rows = (list: readonly SlotDef[], withVideo: boolean) => (
+  const rows = (list: readonly SlotDef[], withVideo: boolean, videoSlot: string | null = null) => (
     <div className="space-y-2">
       {list.map((s) => (
         <div key={s.key} className={cn(ROW1, "py-2.5")}>
@@ -1043,8 +1045,9 @@ export function SlotListCard({
             big
             label={video.label}
             kind="VIDEO"
+            slot={videoSlot ?? undefined}
             maxSeconds={video.maxSeconds}
-            item={files.find((m) => m.kind === "VIDEO")}
+            item={files.find((m) => m.kind === "VIDEO" && (m.slot ?? null) === videoSlot)}
             {...c}
           />
         </div>
@@ -1090,7 +1093,7 @@ export function SlotListCard({
                     {partDone}/{part.slots.length}
                   </span>
                 </div>
-                {rows(part.slots, part.video)}
+                {rows(part.slots, part.video, part.videoSlot ?? null)}
                 <OtherPhotos photos={mine} slot={part.otherSlot} {...c} />
               </section>
             );

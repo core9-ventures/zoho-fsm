@@ -34,6 +34,7 @@ import {
   saveInvoiceLineAction,
   updateInvoiceAction,
   voidInvoiceAction,
+  deleteInvoiceAction,
 } from "@/modules/invoices/invoices.actions";
 import {
   invoiceSchema,
@@ -45,6 +46,7 @@ import {
   type InvoiceInput,
   type PaymentInput,
 } from "@/modules/invoices/invoices.schema";
+import { DeleteRecordButton } from "@/components/delete-record-button";
 
 const asNumber = (v: unknown) => (v === "" || v == null ? Number.NaN : Number(v));
 
@@ -111,6 +113,15 @@ export function InvoiceActions({
         <Button variant="outline" onClick={() => setDialog("void")}>
           <Ban /> Void
         </Button>
+      )}
+      {canWrite && (invoice.status === "DRAFT" || invoice.status === "VOID") && invoice.amountPaid === 0 && (
+        <DeleteRecordButton
+          action={() => deleteInvoiceAction(invoice.id)}
+          name={invoice.number}
+          description="It disappears from every list. Only a draft or void invoice without payments can be deleted."
+          redirectTo="/invoices"
+          withLabel
+        />
       )}
       {canWrite && invoice.status === "DRAFT" && (
         <Button onClick={() => setDialog("issue")}>

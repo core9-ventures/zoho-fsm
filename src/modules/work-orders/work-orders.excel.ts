@@ -6,6 +6,7 @@ import { BadRequestError } from "@/lib/errors";
 import { buildWorkbook, EXPORT_MAX_ROWS } from "@/lib/excel";
 import { OPEN_WORK_ORDER_STATUSES, PRIORITY_LABEL, WORK_ORDER_STATUS_LABEL } from "@/lib/statuses";
 import { formatIn } from "@/lib/tz";
+import { dateRangeWhere } from "@/lib/date-range";
 
 export const workOrdersExcel = {
   /**
@@ -14,11 +15,11 @@ export const workOrdersExcel = {
    */
   async export(
     db: AppDb,
-    q: Pick<WorkOrderListQuery, "search" | "status" | "priority" | "customerId" | "sortBy" | "sortDir">,
+    q: Pick<WorkOrderListQuery, "search" | "status" | "priority" | "customerId" | "sortBy" | "sortDir" | "from" | "to">,
   ): Promise<Buffer> {
     const tz = (await db.company.findFirst({ select: { timeZone: true } }))?.timeZone ?? "UTC";
     const rows = await db.workOrder.findMany({
-      where: workOrderListWhere(q),
+      where: { AND: [workOrderListWhere(q), await dateRangeWhere(db, q, "createdAt")] },
       orderBy: q.sortBy === "dueDate" ? [{ dueDate: { sort: q.sortDir, nulls: "last" } }, { createdAt: "desc" }] : [{ [q.sortBy]: q.sortDir }],
       take: EXPORT_MAX_ROWS + 1,
       select: {

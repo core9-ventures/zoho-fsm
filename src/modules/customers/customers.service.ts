@@ -20,6 +20,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@
 import { paged, type PagedResult } from "@/lib/pagination";
 import { nullIfEmpty } from "@/lib/validation";
 import { workHistory, type WorkHistoryItem } from "@/lib/work-history";
+import { dateRangeWhere } from "@/lib/date-range";
 
 const companyOf = (actor: CurrentUser) => {
   if (!actor.companyId) throw new ForbiddenError("This action needs a company account.");
@@ -136,14 +137,14 @@ function searchWhere(search: string): Prisma.CustomerWhereInput {
 }
 
 /** The filter of the customers list (type and search), shared with the Excel export. */
-export const customerListWhere = (q: Pick<CustomerListQuery, "type" | "search">): Prisma.CustomerWhereInput => ({
+export const customerListWhere = (q: Pick<CustomerListQuery, "type" | "search" | "from" | "to">): Prisma.CustomerWhereInput => ({
   ...(q.type ? { type: q.type } : {}),
   ...(q.search ? searchWhere(q.search) : {}),
 });
 
 export const customersService = {
   async list(db: AppDb, q: CustomerListQuery): Promise<PagedResult<CustomerListItem>> {
-    const where = customerListWhere(q);
+    const where = { AND: [customerListWhere(q), await dateRangeWhere(db, q, "createdAt")] };
     const { items, total } = await customersRepository.list(
       db,
       where,
