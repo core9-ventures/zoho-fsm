@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Camera, Images, Loader2, Play, RotateCcw, Trash2, Video } from "lucide-react";
 import { attachments } from "../api";
 import { shrinkPhoto, videoSeconds } from "../lib/photo";
+import { canCompressVideo, mb, pickVideo } from "../lib/videoCompress";
 import { useToast } from "../ui/toast";
 import { AuthImage } from "./AuthImage";
 import { CameraCapture, canOpenCamera } from "./CameraCapture";
@@ -234,7 +235,27 @@ function PickMenu({
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
   const [cam, setCam] = useState(false);
   const [rec, setRec] = useState(false);
+  /** 0-100 while a video is being shrunk on the phone; null otherwise. */
+  const [shrinking, setShrinking] = useState<number | null>(null);
   const isVideo = kind === "VIDEO";
+  const nativeVideo = isVideo && canCompressVideo();
+
+  // Android app: the video is picked and shrunk on the phone (720p, about 8-12 MB) before it is saved.
+  const pickNative = async (source: "gallery" | "camera") => {
+    try {
+      setShrinking(0);
+      const r = await pickVideo(source, maxSeconds, (p) => setShrinking(Math.round(p)));
+      if (r.kind === "tooLong") return void toast.error(`The video is ${Math.round(r.seconds)} seconds; at most ${maxSeconds} seconds is allowed.`);
+      if (r.kind === "cancelled") return;
+      setShrinking(null);
+      const ok = await save(r.file);
+      if (ok && r.compressed) toast.success(`Video compressed from ${mb(r.originalSize)} to ${mb(r.file.size)}.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The video could not be prepared.");
+    } finally {
+      setShrinking(null);
+    }
+  };
   const accept = isVideo ? "video/*" : "image/*";
 
   // Place the menu under the button (above it when there is no room), kept inside the screen.
@@ -250,11 +271,13 @@ function PickMenu({
   const openCamera = () => {
     setMenu(null);
     if (isVideo ? canRecordVideo() : canOpenCamera()) return isVideo ? setRec(true) : setCam(true);
+    if (nativeVideo) return void pickNative("camera");
     phoneCamera.current?.click();
   };
 
   const openGallery = () => {
     setMenu(null);
+    if (nativeVideo) return void pickNative("gallery");
     gallery.current?.click();
   };
 
@@ -272,7 +295,7 @@ function PickMenu({
       <button
         ref={trigger}
         type="button"
-        disabled={busy}
+        disabled={busy || shrinking != null}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={!!menu}
@@ -309,6 +332,18 @@ function PickMenu({
           onClose={() => setCam(false)}
           onShot={save}
         />
+      )}
+      {shrinking != null && (
+        <div role="status" aria-live="polite" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
+          <div className="bg-card w-full max-w-xs space-y-3 rounded-lg p-4 text-center text-sm shadow-lg">
+            <Loader2 className="mx-auto size-6 animate-spin" />
+            <p className="font-medium">{shrinking > 0 ? `Compressing video… ${shrinking}%` : "Preparing video…"}</p>
+            <div className="bg-muted h-2 overflow-hidden rounded-full">
+              <div className="bg-primary h-full transition-all" style={{ width: `${shrinking}%` }} />
+            </div>
+            <p className="text-muted-foreground text-xs">Keep the app open. This works without a signal.</p>
+          </div>
+        </div>
       )}
       {rec && <VideoRecorder open title={title} maxSeconds={maxSeconds} onClose={() => setRec(false)} onShot={save} />}
 
