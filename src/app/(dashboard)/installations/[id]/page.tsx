@@ -11,6 +11,7 @@ import { deviceOptionsService } from "@/modules/device-options";
 import { installationsService, type CustomerChoice, type InstallationDetail } from "@/modules/installations";
 import { DeleteRecordButton } from "@/components/delete-record-button";
 import { deleteInstallationAction } from "@/modules/installations/installations.actions";
+import { CompleteHeldButton } from "../complete-held-button";
 
 export const metadata: Metadata = { title: "Installation" };
 
@@ -113,6 +114,7 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
         </div>
         <div className="flex gap-2">
           {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
+          {i.status === "ON_HOLD" && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
           {user.role === "ADMIN" && (
             <DeleteRecordButton
               action={deleteInstallationAction.bind(null, i.id)}

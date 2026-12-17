@@ -21,6 +21,7 @@ import {
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 import { DeleteRecordButton } from "@/components/delete-record-button";
 import { deleteInstallationAction } from "@/modules/installations/installations.actions";
+import { CompleteHeldButton } from "./complete-held-button";
 
 export const metadata: Metadata = { title: "Installations" };
 
@@ -219,6 +220,7 @@ export default async function InstallationsPage({ searchParams }: { searchParams
                 <TableCell>
                   <div className="flex items-center gap-1">
                     {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} />}
+                    {i.status === "ON_HOLD" && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} />}
                     {user.role === "ADMIN" && (
                       <DeleteRecordButton
                         action={deleteInstallationAction.bind(null, i.id)}

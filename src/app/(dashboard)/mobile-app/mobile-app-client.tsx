@@ -18,7 +18,8 @@ export function PublishAppForm({ currentVersion }: { currentVersion: string | nu
   const [file, setFile] = useState<File | null>(null);
   const [versionName, setVersionName] = useState("");
   const [notes, setNotes] = useState("");
-  const [required, setRequired] = useState(false);
+  // Required by default: phones must update before they can be used again. Untick for an optional update.
+  const [required, setRequired] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,7 +45,7 @@ export function PublishAppForm({ currentVersion }: { currentVersion: string | nu
     setFile(null);
     setVersionName("");
     setNotes("");
-    setRequired(false);
+    setRequired(true);
     router.refresh();
   }
 

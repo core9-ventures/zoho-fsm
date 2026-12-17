@@ -478,6 +478,25 @@ describe("where the technician filled the form", () => {
 });
 
 describe("office puts a completed installation on hold", () => {
+  it("the office can mark a held record as completed again; the technician cannot use this", async () => {
+    const id = await make();
+    await installationsService.putOnHold(db, dispatcher, id, "Check the photos");
+    await expect(installationsService.completeByOffice(dbA, techA, id)).rejects.toBeInstanceOf(ForbiddenError);
+    await installationsService.completeByOffice(db, dispatcher, id);
+    expect(await installationsService.get(db, dispatcher, id)).toMatchObject({ status: "COMPLETED", holdReason: "", holdBy: "" });
+    await expect(installationsService.completeByOffice(db, dispatcher, id)).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("a held record with a required field still empty is refused until the office fills it in", async () => {
+    const id = await make();
+    await installationsService.putOnHold(db, dispatcher, id, "City missing");
+    await installationsService.update(db, id, { ...input(), city: "" });
+    await expect(installationsService.completeByOffice(db, dispatcher, id)).rejects.toBeInstanceOf(BadRequestError);
+    await installationsService.update(db, id, { ...input(), city: "Lahore" });
+    await installationsService.completeByOffice(db, dispatcher, id);
+    expect((await installationsService.get(db, dispatcher, id)).status).toBe("COMPLETED");
+  });
+
   it("only the office can, and it needs a completed record", async () => {
     const id = await make();
     await expect(installationsService.putOnHold(dbA, techA, id, "wrong photo")).rejects.toBeInstanceOf(ForbiddenError);

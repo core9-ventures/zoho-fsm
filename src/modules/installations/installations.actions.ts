@@ -90,6 +90,17 @@ export async function putInstallationOnHoldAction(id: string, reason: string) {
   return res;
 }
 
+/** Office (Admin or Dispatcher) completes a record that is on hold, with what is saved on it. */
+export async function completeHeldByOfficeAction(id: string) {
+  const res = await runAction(
+    { roles: OFFICE, permission: "installations:edit", input: z.object({ id: idParam }) },
+    { id },
+    ({ db, user, input }) => installationsService.completeByOffice(db, user, input.id),
+  );
+  if (res.ok) revalidatePath("/installations", "layout");
+  return res;
+}
+
 /** Office staff correct a saved installation. */
 export async function updateInstallationAction(id: string, input: InstallationInput) {
   const res = await runAction(

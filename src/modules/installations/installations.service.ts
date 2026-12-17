@@ -35,6 +35,7 @@ import {
   CLIENT_APPROVAL_REQUIRED,
   CITY_REQUIRED,
   INSTALLATION_KINDS,
+  createInstallationSchema,
 } from "./installations.schema";
 import { mediaKindOf } from "@/modules/work-orders";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
@@ -646,6 +647,39 @@ export const installationsService = {
       data: { status: "ON_HOLD", holdReason: reason, holdBy: actor.fullName, holdAt: new Date() },
       select: { id: true },
     });
+  },
+
+  /**
+   * The office completes a record that is on hold (for example the technician left it, or the office fixed what was
+   * wrong). It uses what is saved on the record, so the office corrects the fields first; the same fields are required
+   * as on the form (the technician's GPS fill-in is not, since the office is not on site).
+   */
+  async completeByOffice(db: AppDb, actor: CurrentUser, id: string): Promise<{ id: string }> {
+    if (actor.role === "TECHNICIAN") throw new ForbiddenError("Only the office can complete a record here.");
+    const row = await db.installation.findFirst({ where: { id }, select: { id: true, companyId: true, status: true } });
+    if (!row) throw new NotFoundError("Installation", id);
+    if (row.status !== "ON_HOLD") {
+      const message = "This installation is already completed.";
+      throw new ConflictError(message, { form: [message] }, "INSTALLATION_ALREADY_COMPLETED");
+    }
+    const parsed = createInstallationSchema.safeParse(await currentValues(db, id));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const message = `Fix the record first: ${issue?.message ?? "a required field is empty"}`;
+      throw new BadRequestError(message, { form: [message] });
+    }
+    const input = parsed.data;
+    approvalRequired(input);
+    if (input.customerId) await customerOrThrow(db, input.customerId);
+    await uniqueOrThrow(db, input, id);
+    const saved = await db.installation.update({
+      where: { id },
+      data: { status: "COMPLETED", holdReason: null, holdBy: null, holdAt: null },
+      select: { id: true },
+    });
+    await syncVehicleAsset(db, row.companyId, { ...input, ...dataOf(input) });
+    await syncDevice(db, row.companyId, input.deviceId);
+    return saved;
   },
 
   /** Office staff correct a saved record. */
