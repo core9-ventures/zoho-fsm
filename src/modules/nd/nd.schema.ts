@@ -23,8 +23,147 @@ export const ND_STATUS_LABEL: Record<NdTestStatus, string> = {
   ESCALATED: "Escalated",
 };
 
-/** After this many failed tries a test is escalated to the Core9 team. */
+/** After this many failed tries a test is escalated to the Core9 team (default; Admin can change it). */
 export const ND_MAX_TRIES = 3;
+
+// ---------------------------------------------------------------------------------------------------------------
+// ND test settings: which checks run, their names, their limits and the fix the bot tells the gate. Admin edits
+// them on /nd/settings; without saved settings the defaults below apply.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** DriveSense alarm types (the names its alert APIs use), with a plain label. */
+export const ND_ALARM_TYPES = [
+  { key: "fatigueDriving", label: "Fatigue", group: "DSM" },
+  { key: "distractedDriving", label: "Distracted driving", group: "DSM" },
+  { key: "makeCalls", label: "Phone call", group: "DSM" },
+  { key: "smoke", label: "Smoking", group: "DSM" },
+  { key: "notWearingSeatBeltAlarm", label: "No seat belt", group: "DSM" },
+  { key: "driverAnomaly", label: "Driver missing", group: "DSM" },
+  { key: "probeOcclusionAlarm", label: "Camera covered", group: "DSM" },
+  { key: "forwardCollision", label: "Forward collision", group: "ADAS" },
+  { key: "carIsTooClose", label: "Too close to the car ahead", group: "ADAS" },
+  { key: "laneDeparture", label: "Lane departure", group: "ADAS" },
+  { key: "pedestrianCollision", label: "Pedestrian collision", group: "ADAS" },
+] as const;
+export type NdAlarmType = (typeof ND_ALARM_TYPES)[number]["key"];
+const ALARM_KEYS = ND_ALARM_TYPES.map((a) => a.key) as [NdAlarmType, ...NdAlarmType[]];
+
+export const ND_CHECK_KEYS = ["ACCOUNT", "ONLINE", "DSM", "ADAS", "ANGLE", "TIME", "FLEET"] as const satisfies readonly NdCheckKey[];
+
+/** The limits a check can have. Every field is optional; each check uses only its own (see ND_CHECK_FIELDS). */
+export const ndCheckParamsSchema = z.object({
+  account: z.string().trim().max(80).optional(),
+  maxMinutesOffline: z.coerce.number().int().min(1).max(1440).optional(),
+  alarmTypes: z.array(z.enum(ALARM_KEYS)).max(ALARM_KEYS.length).optional(),
+  minAlerts: z.coerce.number().int().min(1).max(50).optional(),
+  attachments: z.coerce.number().int().min(0).max(10).optional(),
+  toleranceMinutes: z.coerce.number().int().min(0).max(120).optional(),
+});
+export type NdCheckParams = z.infer<typeof ndCheckParamsSchema>;
+
+/** The editable fields of each check, for the settings page. */
+export type NdCheckField =
+  | { name: "account"; label: string; kind: "text"; hint: string }
+  | { name: "maxMinutesOffline" | "minAlerts" | "attachments" | "toleranceMinutes"; label: string; kind: "number"; min: number; max: number; unit: string; hint: string }
+  | { name: "alarmTypes"; label: string; kind: "alarms"; hint: string };
+
+export const ND_CHECK_FIELDS: Record<NdCheckKey, NdCheckField[]> = {
+  ACCOUNT: [{ name: "account", label: "DriveSense account", kind: "text", hint: "The device must be on this account and linked to the vehicle." }],
+  ONLINE: [
+    { name: "maxMinutesOffline", label: "Last position at most", kind: "number", min: 1, max: 1440, unit: "minutes old", hint: "Older than this counts as offline." },
+  ],
+  DSM: [
+    { name: "alarmTypes", label: "Alert types that count", kind: "alarms", hint: "Any one of these during the test passes." },
+    { name: "minAlerts", label: "At least", kind: "number", min: 1, max: 50, unit: "alerts", hint: "" },
+    { name: "attachments", label: "Each alert has", kind: "number", min: 0, max: 10, unit: "photos/videos", hint: "0 = attachments not checked." },
+  ],
+  ADAS: [
+    { name: "alarmTypes", label: "Alert types that count", kind: "alarms", hint: "Any one of these during the test passes." },
+    { name: "minAlerts", label: "At least", kind: "number", min: 1, max: 50, unit: "alerts", hint: "" },
+  ],
+  ANGLE: [],
+  TIME: [
+    { name: "toleranceMinutes", label: "Device clock may differ by", kind: "number", min: 0, max: 120, unit: "minutes", hint: "" },
+  ],
+  FLEET: [],
+};
+
+/** Where each check gets its data once it is connected (shown on the settings page). */
+export const ND_CHECK_SOURCE: Record<NdCheckKey, string> = {
+  ACCOUNT: "DriveSense · Vehicle/GetVehicleDetailsWithPosition",
+  ONLINE: "DriveSense · Vehicle/GetVehicleDetailsWithPosition",
+  DSM: "DriveSense · Alert/GetNDSafetyLedgerSummaryPagination + alert details",
+  ADAS: "DriveSense · Alert/GetNDSafetyLedgerSummaryPagination",
+  ANGLE: "No API yet (camera photo check)",
+  TIME: "DriveSense · Vehicle/GetVehicleDetailsWithPosition",
+  FLEET: "No API yet (Hetu)",
+};
+
+export const ndCheckSettingSchema = z.object({
+  key: z.enum(ND_CHECK_KEYS),
+  label: z.string().trim().min(1, "Give the check a name.").max(120),
+  enabled: z.boolean(),
+  /** What the bot tells the gate when this check fails. */
+  fix: z.string().trim().max(300).optional().default(""),
+  params: ndCheckParamsSchema.default({}),
+});
+export type NdCheckSetting = z.infer<typeof ndCheckSettingSchema>;
+
+export const ndTestConfigSchema = z
+  .object({
+    maxTries: z.coerce.number().int().min(1, "At least 1 try.").max(10, "At most 10 tries."),
+    windowMinutes: z.coerce.number().int().min(5, "At least 5 minutes.").max(1440, "At most 24 hours."),
+    checks: z.array(ndCheckSettingSchema).length(ND_CHECK_KEYS.length),
+  })
+  .superRefine((v, ctx) => {
+    if (new Set(v.checks.map((c) => c.key)).size !== ND_CHECK_KEYS.length)
+      ctx.addIssue({ code: "custom", path: ["checks"], message: "Each check must appear once." });
+    if (!v.checks.some((c) => c.enabled)) ctx.addIssue({ code: "custom", path: ["checks"], message: "Turn on at least one check." });
+    v.checks.forEach((c, i) => {
+      if (c.enabled && (c.key === "DSM" || c.key === "ADAS") && !c.params.alarmTypes?.length)
+        ctx.addIssue({ code: "custom", path: ["checks", i, "params", "alarmTypes"], message: `${c.label}: choose at least one alert type.` });
+    });
+  });
+export type NdTestConfig = z.infer<typeof ndTestConfigSchema>;
+
+export const ND_DEFAULT_CONFIG: NdTestConfig = {
+  maxTries: ND_MAX_TRIES,
+  windowMinutes: 60,
+  checks: [
+    { key: "ACCOUNT", label: "Device on the Nestlé account and on this vehicle", enabled: true, fix: "Ask the Core9 team to add the device to the account and link it to this vehicle.", params: { account: "Nestlé" } },
+    { key: "ONLINE", label: "Vehicle online", enabled: true, fix: "Switch the ignition on, check the device power and SIM, then wait 5 minutes.", params: { maxMinutesOffline: 10 } },
+    { key: "DSM", label: "DSM alert with 4 of 4 attachments", enabled: true, fix: "Ask the driver to make a test DSM alert (for example close the eyes for 3 seconds) and wait for the videos.", params: { alarmTypes: ["fatigueDriving", "distractedDriving", "makeCalls", "smoke", "notWearingSeatBeltAlarm", "driverAnomaly"], minAlerts: 1, attachments: 4 } },
+    { key: "ADAS", label: "Forward Collision (ADAS) alert", enabled: true, fix: "Drive towards a vehicle or wall slowly to make a Forward Collision alert.", params: { alarmTypes: ["forwardCollision"], minAlerts: 1 } },
+    { key: "ANGLE", label: "Cameras point the right way", enabled: true, fix: "Adjust the DSM camera to face the driver and the ADAS camera to face the road.", params: {} },
+    { key: "TIME", label: "Device time correct", enabled: true, fix: "Restart the device so it takes the time from GPS.", params: { toleranceMinutes: 5 } },
+    { key: "FLEET", label: "Fleet in Hetu matches the TMS transporter", enabled: true, fix: "Ask the Core9 team to move the vehicle to the right fleet in Hetu.", params: {} },
+  ],
+};
+
+/**
+ * A saved config made whole: every check once (a check added in a later version gets its default, at the end), with
+ * the defaults filling in what was never saved.
+ */
+export function completeConfig(saved: { maxTries?: number; windowMinutes?: number; checks?: unknown } | null): NdTestConfig {
+  if (!saved) return ND_DEFAULT_CONFIG;
+  const list = Array.isArray(saved.checks) ? (saved.checks as Partial<NdCheckSetting>[]) : [];
+  const seen = new Set<string>();
+  const checks: NdCheckSetting[] = [];
+  for (const c of list) {
+    const base = ND_DEFAULT_CONFIG.checks.find((d) => d.key === c?.key);
+    if (!base || seen.has(base.key)) continue;
+    seen.add(base.key);
+    checks.push({
+      key: base.key,
+      label: typeof c.label === "string" && c.label.trim() ? c.label : base.label,
+      enabled: typeof c.enabled === "boolean" ? c.enabled : base.enabled,
+      fix: typeof c.fix === "string" ? c.fix : base.fix,
+      params: { ...base.params, ...(c.params && typeof c.params === "object" ? c.params : {}) },
+    });
+  }
+  for (const d of ND_DEFAULT_CONFIG.checks) if (!seen.has(d.key)) checks.push(d);
+  return { maxTries: saved.maxTries ?? ND_MAX_TRIES, windowMinutes: saved.windowMinutes ?? 60, checks };
+}
 
 export type NdCheck = { key: NdCheckKey; label: string; status: "OK" | "FAIL" | "WAIT"; note?: string };
 

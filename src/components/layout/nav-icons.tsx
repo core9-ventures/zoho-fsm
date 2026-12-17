@@ -12,9 +12,10 @@ import {
   Map,
   MessagesSquare,
   Receipt,
-  Smartphone,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
+  Smartphone,
   Tags,
   Truck,
   UserCog,
@@ -46,4 +47,5 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   roles: ShieldCheck,
   ndEntries: Truck,
   ndChat: MessagesSquare,
+  ndSettings: SlidersHorizontal,
 };

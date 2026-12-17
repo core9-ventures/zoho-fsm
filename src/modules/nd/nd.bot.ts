@@ -5,44 +5,52 @@
  * ready, replace `runDummyTest` with the real checks (DriveSense account, online, DSM and ADAS alerts, Qwen camera
  * angle, device time, Hetu fleet vs TMS). The messages and the "check again" handling stay the same.
  */
-import { ND_CHECKS, ND_MAX_TRIES, type NdCheck, type NdTestStatus } from "./nd.schema";
+import { ND_DEFAULT_CONFIG, type NdCheck, type NdTestConfig, type NdTestStatus } from "./nd.schema";
 import { vehicleKey, type NdVehicle } from "./nd.source";
 
 export const BOT_NAME = "ND Bot";
 
 export type TestOutcome = { status: Exclude<NdTestStatus, "WAITING">; checks: NdCheck[]; result: string | null };
 
-/** The dummy test on try `attempt` (1, 2, 3…). */
-export function runDummyTest(vehicle: NdVehicle | undefined, attempt: number): TestOutcome {
+/**
+ * The dummy test on try `attempt` (1, 2, 3…), following the ND test settings: only the checks that are turned on run,
+ * in their order and with their names, and a failure on a check that is turned off does not count.
+ */
+export function runDummyTest(vehicle: NdVehicle | undefined, attempt: number, config: NdTestConfig = ND_DEFAULT_CONFIG): TestOutcome {
+  const on = config.checks.filter((c) => c.enabled);
+  const escalate = attempt >= config.maxTries;
   if (!vehicle) {
-    const checks: NdCheck[] = ND_CHECKS.map((c) =>
-      c.key === "ACCOUNT"
-        ? { ...c, status: "FAIL", note: "This vehicle is not in the device list." }
-        : { ...c, status: "WAIT" },
+    const checks: NdCheck[] = on.map((c, i) =>
+      c.key === "ACCOUNT" || (i === 0 && !on.some((x) => x.key === "ACCOUNT"))
+        ? { key: c.key, label: c.label, status: "FAIL", note: "This vehicle is not in the device list." }
+        : { key: c.key, label: c.label, status: "WAIT" },
     );
     const result = "The vehicle is not in the device list. Fix: check the vehicle number, or ask the Core9 team to add it.";
-    return { status: attempt >= ND_MAX_TRIES ? "ESCALATED" : "NOT_OK", checks, result };
+    return { status: escalate ? "ESCALATED" : "NOT_OK", checks, result };
   }
   const problem = vehicle.dummy;
-  const fixed = !problem || (problem.fixedOnTry !== undefined && attempt >= problem.fixedOnTry);
-  const checks: NdCheck[] = ND_CHECKS.map((c) =>
-    !fixed && c.key === problem!.fails ? { ...c, status: "FAIL", note: problem!.reason } : { ...c, status: "OK" },
+  const failing = problem && on.find((c) => c.key === problem.fails);
+  const fixed = !failing || (problem!.fixedOnTry !== undefined && attempt >= problem!.fixedOnTry);
+  const checks: NdCheck[] = on.map((c) =>
+    !fixed && c.key === failing!.key
+      ? { key: c.key, label: c.label, status: "FAIL", note: problem!.reason }
+      : { key: c.key, label: c.label, status: "OK" },
   );
   if (fixed) return { status: "OK", checks, result: null };
-  const label = ND_CHECKS.find((c) => c.key === problem!.fails)!.label;
   return {
-    status: attempt >= ND_MAX_TRIES ? "ESCALATED" : "NOT_OK",
+    status: escalate ? "ESCALATED" : "NOT_OK",
     checks,
-    result: `${label}: ${problem!.reason}. Fix: ${problem!.fix}`,
+    result: `${failing!.label}: ${problem!.reason}. Fix: ${failing!.fix?.trim() || problem!.fix}`,
   };
 }
 
 /** What the bot says in the chat about a test. */
-export function testReply(vehicleNo: string, outcome: TestOutcome, attempt: number): string {
-  if (outcome.status === "OK") return `${vehicleNo}: Testing OK ✔ All ${ND_CHECKS.length} checks passed. The vehicle can start its trip.`;
+export function testReply(vehicleNo: string, outcome: TestOutcome, attempt: number, maxTries: number = ND_DEFAULT_CONFIG.maxTries): string {
+  if (outcome.status === "OK")
+    return `${vehicleNo}: Testing OK ✔ All ${outcome.checks.length} check${outcome.checks.length === 1 ? "" : "s"} passed. The vehicle can start its trip.`;
   if (outcome.status === "ESCALATED")
-    return `${vehicleNo}: Escalated ✖ still failing after ${ND_MAX_TRIES} tries. ${outcome.result ?? ""} The Core9 ND team will call the site.`.trim();
-  return `${vehicleNo}: Not OK ✖ (try ${attempt} of ${ND_MAX_TRIES}). ${outcome.result ?? ""} Then send "check again" or "dobara".`;
+    return `${vehicleNo}: Escalated ✖ still failing after ${maxTries} ${maxTries === 1 ? "try" : "tries"}. ${outcome.result ?? ""} The Core9 ND team will call the site.`.trim();
+  return `${vehicleNo}: Not OK ✖ (try ${attempt} of ${maxTries}). ${outcome.result ?? ""} Then send "check again" or "dobara".`;
 }
 
 /** "check again", "dobara" (Roman Urdu), "دوبارہ" (Urdu). */

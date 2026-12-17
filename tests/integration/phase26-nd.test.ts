@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CurrentUser } from "@/lib/auth";
 import { createDb, tenantContext, type AppDb } from "@/lib/db";
 import { BadRequestError, ForbiddenError, NotFoundError } from "@/lib/errors";
-import { ndEntryListQuerySchema, ndService } from "@/modules/nd";
+import { ND_DEFAULT_CONFIG, ndEntryListQuerySchema, ndService } from "@/modules/nd";
 import { asksRetest, vehicleInText } from "@/modules/nd/nd.bot";
 import { dummySource as ndSource } from "@/modules/nd/nd.source";
 import { TINY_PNG } from "../helpers/images";
@@ -169,5 +169,33 @@ describe("ND chat bot", () => {
     expect(asksRetest("check again please")).toBe(true);
     expect(asksRetest("دوبارہ")).toBe(true);
     expect(asksRetest("alerts")).toBe(false);
+  });
+});
+
+describe("ND test settings", () => {
+  it("are saved for the company, used by the next test, and reset to the defaults", async () => {
+    const { db, user } = users.office;
+    const before = await owner.ndTestConfig.findUnique({ where: { companyId } });
+    try {
+      const custom = structuredClone(ND_DEFAULT_CONFIG);
+      custom.maxTries = 5;
+      custom.checks.find((c) => c.key === "FLEET")!.enabled = false;
+      await ndService.saveTestConfig(db, user, custom);
+      const read = await ndService.testConfig(db);
+      expect(read.maxTries).toBe(5);
+      expect(read.checks.filter((c) => c.enabled)).toHaveLength(6);
+
+      const { id } = await create("office", "SKP", "LES-7788");
+      const entry = await ndService.getEntry(db, user, id);
+      expect(entry.testStatus).toBe("OK");
+      expect(entry.checks.map((c) => c.key)).not.toContain("FLEET");
+      expect(entry.checks).toHaveLength(6);
+
+      expect(await ndService.resetTestConfig(db, user)).toEqual(ND_DEFAULT_CONFIG);
+    } finally {
+      // Leave the company's settings as they were.
+      if (before) await owner.ndTestConfig.update({ where: { companyId }, data: { maxTries: before.maxTries, windowMinutes: before.windowMinutes, checks: before.checks ?? [] } });
+      else await owner.ndTestConfig.deleteMany({ where: { companyId } });
+    }
   });
 });

@@ -6,7 +6,7 @@ import { CheckIcon, NdStatusBadge, fileUrl, whenIn } from "../../nd-shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
-import { ND_CHECKS, ND_ENTRY_FILES, ND_MAX_TRIES, ndService, type NdCheck, type NdEntrySlot } from "@/modules/nd";
+import { ND_ENTRY_FILES, ndService, type NdCheck, type NdEntrySlot } from "@/modules/nd";
 
 export const metadata: Metadata = { title: "Vehicle test · ND" };
 
@@ -16,9 +16,15 @@ export default async function NdEntryPage({ params }: { params: Promise<{ id: st
   requireRole(user, ["ADMIN", "DISPATCHER", "GATE_STAFF"]);
   requirePagePermission(user, "/nd/entries");
   const db = dbFor(user);
-  const [e, company] = await Promise.all([ndService.getEntry(db, user, id), db.company.findFirst({ select: { timeZone: true } })]);
+  const [e, company, config] = await Promise.all([
+    ndService.getEntry(db, user, id),
+    db.company.findFirst({ select: { timeZone: true } }),
+    ndService.testConfig(db),
+  ]);
   const tz = company?.timeZone || "Asia/Karachi";
-  const checks: NdCheck[] = e.checks.length ? e.checks : ND_CHECKS.map((c) => ({ ...c, status: "WAIT" }));
+  const checks: NdCheck[] = e.checks.length
+    ? e.checks
+    : config.checks.filter((c) => c.enabled).map((c) => ({ key: c.key, label: c.label, status: "WAIT" }));
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -47,7 +53,7 @@ export default async function NdEntryPage({ params }: { params: Promise<{ id: st
       <Card>
         <CardHeader>
           <CardTitle className="text-base">
-            Vehicle test · try {e.attempts} of {ND_MAX_TRIES}
+            Vehicle test · try {e.attempts} of {config.maxTries}
             {e.testedAt && <span className="text-muted-foreground ml-2 text-sm font-normal">last run {whenIn(e.testedAt, tz)}</span>}
           </CardTitle>
         </CardHeader>

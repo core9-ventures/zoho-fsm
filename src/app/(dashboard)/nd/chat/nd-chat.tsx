@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, FileText, Loader2, Mic, Paperclip, Pause, Play, Send, Square, Trash2, X } from "lucide-react";
+import { Bot, ClipboardList, Factory, FileText, Loader2, MessagesSquare, Mic, Paperclip, Pause, Play, Send, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,6 +11,33 @@ import type { NdMessageDto } from "@/modules/nd/nd.schema";
 import type { NdSite } from "@/modules/nd/nd.source";
 
 const POLL_MS = 4000;
+
+/** "3PL (PSW) (0706)" → { name: "3PL (PSW)", code: "0706" }; a name without a code in brackets stays whole. */
+function splitSite(full: string): { name: string; code: string | null } {
+  const m = /^(.*\S)\s*\(([^()]+)\)$/.exec(full);
+  return m ? { name: m[1], code: m[2] } : { name: full, code: null };
+}
+
+/** Two letters for a round badge: "3PL (PSW)" → "3P", "SKP-4596" → "SK", "Ali Khan" → "AK". */
+function initials(name: string) {
+  const words = name.replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
+  const first = words[0] ?? "?";
+  const second = words[1]?.[0];
+  return (first[0] + (second && /[A-Za-z]/.test(second) ? second : (first[1] ?? ""))).toUpperCase();
+}
+
+/** One of a few calm colours per plant, so each plant's badge is recognisable. */
+const BADGE_COLOURS = [
+  "bg-emerald-600",
+  "bg-sky-600",
+  "bg-violet-600",
+  "bg-amber-600",
+  "bg-rose-600",
+  "bg-teal-600",
+  "bg-indigo-600",
+  "bg-orange-600",
+];
+const badgeColour = (code: string) => BADGE_COLOURS[[...code].reduce((a, c) => a + c.charCodeAt(0), 0) % BADGE_COLOURS.length];
 const fileUrl = (id: string, thumb = false) => `/api/v1/attachments/${id}?inline=1${thumb ? "&thumb=1" : ""}`;
 
 /** The best recording format this browser supports (Chrome/Android: webm, Safari/iOS: mp4). */
@@ -46,7 +73,13 @@ export function NdChat({
   const [elapsed, setElapsed] = useState(0);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
-  const discard = useRef(false);
+  /** What happens when the recorder stops: thrown away or sent. */
+  const after = useRef<"discard" | "send">("send");
+  /** ■ pauses the recording (like WhatsApp); the mic button carries on, Send sends it. */
+  const [paused, setPaused] = useState(false);
+  /** Recorded time before the current stretch (ms), and when the current stretch began (null while paused). */
+  const recordedMs = useRef(0);
+  const stretchStart = useRef<number | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const last = useRef<string | undefined>(initial.at(-1)?.createdAt);
@@ -86,7 +119,10 @@ export function NdChat({
 
   useEffect(() => {
     if (!recording) return;
-    const t = setInterval(() => setElapsed(Math.floor((Date.now() - recording.started) / 1000)), 250);
+    const t = setInterval(
+      () => setElapsed(Math.floor((recordedMs.current + (stretchStart.current ? Date.now() - stretchStart.current : 0)) / 1000)),
+      250,
+    );
     return () => clearInterval(t);
   }, [recording]);
 
@@ -132,109 +168,226 @@ export function NdChat({
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const rec = new MediaRecorder(stream, { mimeType: type });
       chunks.current = [];
-      discard.current = false;
+      after.current = "send";
       rec.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
       rec.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
         setRecording(null);
-        if (discard.current || !chunks.current.length) return;
+        if (after.current === "discard" || !chunks.current.length) return;
         const base = type.split(";")[0];
         const ext = base === "audio/mp4" ? "m4a" : base === "audio/ogg" ? "ogg" : "webm";
-        void send("", new File(chunks.current, `voice-note.${ext}`, { type: base }));
+        const note = new File(chunks.current, `voice-note.${ext}`, { type: base });
+        void send("", note);
       };
       recorder.current = rec;
       rec.start();
       setElapsed(0);
+      recordedMs.current = 0;
+      stretchStart.current = Date.now();
+      setPaused(false);
       setRecording({ started: Date.now(), stream });
     } catch {
       toast.error("Allow the microphone to record a voice note.");
     }
   }
 
-  const stopRecording = (keep: boolean) => {
-    discard.current = !keep;
+  const stopRecording = (then: "discard" | "send") => {
+    after.current = then;
     recorder.current?.stop();
+    setPaused(false);
+  };
+
+  const pauseRecording = () => {
+    if (recorder.current?.state !== "recording") return;
+    recorder.current.pause();
+    if (stretchStart.current) recordedMs.current += Date.now() - stretchStart.current;
+    stretchStart.current = null;
+    setPaused(true);
+  };
+
+  const resumeRecording = () => {
+    if (recorder.current?.state !== "paused") return;
+    recorder.current.resume();
+    stretchStart.current = Date.now();
+    setPaused(false);
   };
 
   const current = sites.find((s) => s.code === site);
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString("en-GB", { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
+  const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone });
+  const dayLabel = (iso: string) => {
+    const d = dayOf(iso);
+    const now = Date.now();
+    if (d === dayOf(new Date(now).toISOString())) return "Today";
+    if (d === dayOf(new Date(now - 86_400_000).toISOString())) return "Yesterday";
+    return new Date(iso).toLocaleDateString("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  };
 
   return (
-    <div className="bg-card flex h-[calc(100dvh-12rem)] min-h-[28rem] overflow-hidden rounded-lg border">
+    <div className="bg-card flex h-[calc(100dvh-12rem)] min-h-[28rem] overflow-hidden rounded-xl border shadow-sm">
       {sites.length > 1 && (
-        <nav aria-label="Plants" className="bg-muted/30 w-44 shrink-0 overflow-y-auto border-r sm:w-56">
-          {sites.map((s) => (
-            <Link
-              key={s.code}
-              href={`/nd/chat?site=${encodeURIComponent(s.code)}`}
-              aria-current={s.code === site ? "page" : undefined}
-              className={cn(
-                "hover:bg-accent flex items-center justify-between gap-2 border-b px-3 py-3 text-sm",
-                s.code === site && "bg-accent font-medium",
-              )}
-            >
-              <span className="truncate">{s.name}</span>
-              {!!counts[s.code] && (
-                <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs tabular-nums" title="Messages in the last 24 hours">
-                  {counts[s.code]}
-                </span>
-              )}
-            </Link>
-          ))}
+        <nav aria-label="Plants" className="bg-muted/20 flex w-48 shrink-0 flex-col border-r sm:w-64">
+          <div className="flex items-center justify-between border-b px-4 py-3">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <Factory className="text-muted-foreground size-4" /> Plants
+            </p>
+            <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs tabular-nums">{sites.length}</span>
+          </div>
+          <div className="flex-1 overflow-y-auto p-2">
+            {sites.map((s) => {
+              const { name, code } = splitSite(s.name);
+              const active = s.code === site;
+              return (
+                <Link
+                  key={s.code}
+                  href={`/nd/chat?site=${encodeURIComponent(s.code)}`}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative mb-1 flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors",
+                    active ? "bg-accent shadow-xs" : "hover:bg-accent/60",
+                  )}
+                >
+                  {active && <span className="absolute top-2 bottom-2 left-0 w-1 rounded-full bg-emerald-500" aria-hidden />}
+                  <span
+                    className={cn(
+                      "flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white",
+                      badgeColour(s.code),
+                    )}
+                    aria-hidden
+                  >
+                    {initials(name)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block truncate", active && "font-semibold")}>{name}</span>
+                    {code && <span className="text-muted-foreground block truncate text-xs">Plant {code}</span>}
+                  </span>
+                  {!!counts[s.code] && (
+                    <span
+                      className="flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-semibold text-white tabular-nums"
+                      title="Messages in the last 24 hours"
+                    >
+                      {counts[s.code]}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
         </nav>
       )}
 
       <section className="flex min-w-0 flex-1 flex-col" aria-label={`Chat of ${current?.name ?? "plant"}`}>
-        <header className="flex items-center justify-between border-b px-4 py-2">
-          <p className="font-medium">{current?.name ?? "No plant"}</p>
-          <Link href="/nd/entries" className="text-muted-foreground text-xs underline">
-            Vehicle entries
-          </Link>
+        <header className="flex items-center justify-between gap-3 border-b px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-3">
+            {current && (
+              <span
+                className={cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white",
+                  badgeColour(current.code),
+                )}
+                aria-hidden
+              >
+                {initials(splitSite(current.name).name)}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{current ? splitSite(current.name).name : "No plant"}</p>
+              <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
+                Gate staff, Core9 team and ND Bot
+                {current && splitSite(current.name).code && <span>· Plant {splitSite(current.name).code}</span>}
+              </p>
+            </div>
+          </div>
+          <Button asChild variant="outline" size="sm" className="shrink-0">
+            <Link href="/nd/entries">
+              <ClipboardList /> Vehicle entries
+            </Link>
+          </Button>
         </header>
 
-        <div className="flex-1 space-y-2 overflow-y-auto bg-[color-mix(in_oklab,var(--muted)_40%,transparent)] px-3 py-3">
+        <div
+          className="flex-1 overflow-y-auto px-3 py-4 sm:px-6"
+          style={{
+            backgroundColor: "color-mix(in oklab, var(--muted) 35%, transparent)",
+            backgroundImage: "radial-gradient(color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px)",
+            backgroundSize: "18px 18px",
+          }}
+        >
           {messages.length === 0 && (
-            <p className="text-muted-foreground py-10 text-center text-sm">
-              No messages yet. {isGate ? 'Send a vehicle number with the Bilty photo, for example "GLTE-512 alerts".' : "Messages from the gate appear here."}
-            </p>
-          )}
-          {messages.map((m) => (
-            <div key={m.id} className={cn("flex", m.mine ? "justify-end" : "justify-start")}>
-              <div
-                className={cn(
-                  "max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-xs sm:max-w-[70%]",
-                  m.mine
-                    ? "bg-emerald-100 text-emerald-950 dark:bg-emerald-900/60 dark:text-emerald-50"
-                    : m.authorKind === "BOT"
-                      ? "border border-sky-500/30 bg-sky-50 text-sky-950 dark:bg-sky-950/60 dark:text-sky-50"
-                      : "bg-background",
-                )}
-              >
-                {!m.mine && (
-                  <p className="mb-0.5 flex items-center gap-1 text-xs font-semibold opacity-80">
-                    {m.authorKind === "BOT" && <Bot className="size-3.5" />}
-                    {m.authorName}
-                    {m.authorKind === "TEAM" && <span className="font-normal">· Core9</span>}
-                  </p>
-                )}
-                {m.file && <MessageFile file={m.file} />}
-                {m.body && <p className="break-words whitespace-pre-wrap">{m.body}</p>}
-                <p className="mt-1 flex items-center justify-end gap-2 text-[11px] opacity-60">
-                  {m.entryId && (
-                    <Link href={`/nd/entries/${m.entryId}`} className="underline">
-                      View test
-                    </Link>
-                  )}
-                  {when(m.createdAt)}
-                </p>
-              </div>
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+              <span className="flex size-14 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <MessagesSquare className="size-7" />
+              </span>
+              <p className="font-medium">No messages yet</p>
+              <p className="text-muted-foreground max-w-sm text-sm">
+                {isGate ? 'Send a vehicle number with the Bilty photo, for example "GLTE-512 alerts".' : "Messages from the gate appear here."}
+              </p>
             </div>
-          ))}
+          )}
+          {messages.map((m, i) => {
+            const prev = messages[i - 1];
+            const newDay = !prev || dayOf(prev.createdAt) !== dayOf(m.createdAt);
+            // Messages in a row from the same sender are grouped: the name shows once and the gap is smaller.
+            const grouped = !newDay && prev && prev.authorName === m.authorName && prev.mine === m.mine && prev.authorKind === m.authorKind;
+            const bot = m.authorKind === "BOT";
+            return (
+              <div key={m.id}>
+                {newDay && (
+                  <div className="my-3 flex justify-center">
+                    <span className="bg-background/90 text-muted-foreground rounded-full border px-3 py-1 text-xs font-medium shadow-xs">
+                      {dayLabel(m.createdAt)}
+                    </span>
+                  </div>
+                )}
+                <div className={cn("flex items-end gap-2", m.mine ? "justify-end" : "justify-start", grouped ? "mt-1" : "mt-3")}>
+                  {!m.mine && (
+                    <span
+                      className={cn(
+                        "flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
+                        grouped && "invisible",
+                        bot ? "bg-sky-600 text-white" : "bg-muted text-foreground",
+                      )}
+                      aria-hidden
+                    >
+                      {bot ? <Bot className="size-4" /> : initials(m.authorName)}
+                    </span>
+                  )}
+                  <div
+                    className={cn(
+                      "max-w-[85%] rounded-2xl px-3 py-2 text-sm shadow-sm sm:max-w-[65%]",
+                      m.mine
+                        ? "rounded-br-md bg-emerald-600 text-white dark:bg-emerald-700"
+                        : bot
+                          ? "rounded-bl-md border border-sky-500/30 bg-sky-50 text-sky-950 dark:bg-sky-950/70 dark:text-sky-50"
+                          : "bg-background rounded-bl-md border",
+                    )}
+                  >
+                    {!m.mine && !grouped && (
+                      <p className={cn("mb-0.5 flex items-center gap-1 text-xs font-semibold", bot ? "text-sky-700 dark:text-sky-300" : "text-emerald-700 dark:text-emerald-400")}>
+                        {m.authorName}
+                        {m.authorKind === "TEAM" && <span className="text-muted-foreground font-normal">· Core9</span>}
+                      </p>
+                    )}
+                    {m.file && <MessageFile file={m.file} />}
+                    {m.body && <p className="leading-relaxed break-words whitespace-pre-wrap">{m.body}</p>}
+                    <p className={cn("mt-1 flex items-center justify-end gap-2 text-[11px]", m.mine ? "text-white/75" : "opacity-60")}>
+                      {m.entryId && (
+                        <Link href={`/nd/entries/${m.entryId}`} className="font-medium underline underline-offset-2">
+                          View test
+                        </Link>
+                      )}
+                      {time(m.createdAt)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
           <div ref={bottom} />
         </div>
 
-        <footer className="space-y-2 border-t p-2">
+        <footer className="bg-card space-y-2 border-t px-3 py-2.5">
           {file && (
             <div className="bg-muted flex items-center gap-2 rounded-md px-2 py-1 text-sm">
               <Paperclip className="size-4" />
@@ -245,17 +398,36 @@ export function NdChat({
             </div>
           )}
           {recording ? (
-            <div className="flex items-center gap-2">
-              <span className="size-2.5 shrink-0 animate-pulse rounded-full bg-red-600" aria-hidden />
+            <div className="bg-muted/40 flex items-center gap-2 rounded-full py-1 pr-1 pl-4">
+              <span className={`size-2.5 shrink-0 rounded-full bg-red-600 ${paused ? "opacity-40" : "animate-pulse"}`} aria-hidden />
               <span className="w-10 shrink-0 text-sm tabular-nums">
                 {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
               </span>
-              <LiveWave stream={recording.stream} />
-              <Button type="button" variant="outline" size="icon" aria-label="Cancel the voice note" onClick={() => stopRecording(false)}>
+              {paused ? (
+                <span className="text-muted-foreground flex-1 text-sm">Paused. Tap the mic to carry on, or Send.</span>
+              ) : (
+                <LiveWave stream={recording.stream} />
+              )}
+              <Button type="button" variant="outline" size="icon" aria-label="Cancel the voice note" onClick={() => stopRecording("discard")}>
                 <Trash2 />
               </Button>
-              <Button type="button" size="icon" aria-label="Send the voice note" onClick={() => stopRecording(true)}>
-                <Square />
+              {paused ? (
+                <Button type="button" variant="outline" size="icon" aria-label="Carry on recording" onClick={resumeRecording}>
+                  <Mic />
+                </Button>
+              ) : (
+                <Button type="button" variant="outline" size="icon" aria-label="Pause the recording" onClick={pauseRecording}>
+                  <Square />
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="icon"
+                className="size-10 shrink-0 rounded-full bg-emerald-600 text-white hover:bg-emerald-700"
+                aria-label="Send the voice note"
+                onClick={() => stopRecording("send")}
+              >
+                <Send />
               </Button>
             </div>
           ) : (
@@ -267,7 +439,14 @@ export function NdChat({
                 accept="image/*,audio/*,video/*,application/pdf"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
-              <Button type="button" variant="ghost" size="icon" aria-label="Add a photo or file" onClick={() => fileInput.current?.click()}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground shrink-0 rounded-full"
+                aria-label="Add a photo or file"
+                onClick={() => fileInput.current?.click()}
+              >
                 <Paperclip />
               </Button>
               <Textarea
@@ -283,15 +462,29 @@ export function NdChat({
                 maxLength={2000}
                 placeholder="Type a message"
                 aria-label="Message"
-                className="max-h-32 min-h-9 flex-1 resize-none"
+                className="bg-muted/40 max-h-32 min-h-10 flex-1 resize-none rounded-3xl border-transparent px-4 py-2.5 shadow-none focus-visible:border-emerald-500/50"
                 disabled={!site}
               />
               {text.trim() || file ? (
-                <Button type="button" size="icon" aria-label="Send" onClick={() => void submit()} disabled={sending}>
+                <Button
+                  type="button"
+                  size="icon"
+                  className="size-10 shrink-0 rounded-full bg-emerald-600 text-white hover:bg-emerald-700"
+                  aria-label="Send"
+                  onClick={() => void submit()}
+                  disabled={sending}
+                >
                   {sending ? <Loader2 className="animate-spin" /> : <Send />}
                 </Button>
               ) : (
-                <Button type="button" size="icon" aria-label="Record a voice note" onClick={() => void startRecording()} disabled={sending || !site}>
+                <Button
+                  type="button"
+                  size="icon"
+                  className="size-10 shrink-0 rounded-full bg-emerald-600 text-white hover:bg-emerald-700"
+                  aria-label="Record a voice note"
+                  onClick={() => void startRecording()}
+                  disabled={sending || !site}
+                >
                   {sending ? <Loader2 className="animate-spin" /> : <Mic />}
                 </Button>
               )}

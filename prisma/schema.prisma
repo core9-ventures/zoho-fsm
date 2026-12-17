@@ -176,6 +176,7 @@ model Company {
   devices                 Device[]
   deviceOptions           DeviceOption[]
   ndEntries               NdEntry[]
+  ndTestConfig            NdTestConfig?
   ndMessages              NdMessage[]
   technicianLocations     TechnicianLocation[]
   notifications           Notification[]
@@ -1166,4 +1167,20 @@ model NdMessage {
   deletedAt   DateTime? @db.Timestamptz(3)
 
   @@index([companyId, site, createdAt])
+}
+
+/// Non Dedicated: how the vehicle test runs, one row per company (ND test settings page, Admin only). Without a row
+/// the defaults in nd.schema.ts apply.
+model NdTestConfig {
+  id            String   @id @default(cuid())
+  companyId     String   @unique
+  company       Company  @relation(fields: [companyId], references: [id])
+  /// Failed tries before a test is escalated to the Core9 team.
+  maxTries      Int      @default(3)
+  /// How far back (minutes before the test) alerts and positions are looked for.
+  windowMinutes Int      @default(60)
+  /// The checks in the order they run: [{ key, label, enabled, fix, params }].
+  checks        Json     @default("[]")
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  updatedById   String?
 }

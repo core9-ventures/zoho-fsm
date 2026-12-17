@@ -35,7 +35,8 @@ export type NavIcon =
   | "checklists"
   | "roles"
   | "ndEntries"
-  | "ndChat";
+  | "ndChat"
+  | "ndSettings";
 
 const OPS: AppRole[] = ["ADMIN", "DISPATCHER"];
 const ADMIN: AppRole[] = ["ADMIN"];
@@ -51,6 +52,7 @@ export const NAV: NavItem[] = [
   { href: "/live-map", label: "Live map", icon: "map", roles: OPS, phase: 5, group: "Operations" },
   { href: "/nd/entries", label: "Vehicle entries", icon: "ndEntries", roles: ND, phase: 10, group: "Non Dedicated" },
   { href: "/nd/chat", label: "ND chat", icon: "ndChat", roles: ND, phase: 10, group: "Non Dedicated" },
+  { href: "/nd/settings", label: "ND test settings", icon: "ndSettings", roles: ADMIN, phase: 10, group: "Non Dedicated" },
   { href: "/customers", label: "Customers", icon: "customers", roles: OPS, phase: 2, group: "Customers" },
   { href: "/assets", label: "Assets", icon: "assets", roles: OPS, phase: 2, group: "Customers" },
   { href: "/estimates", label: "Estimates", icon: "estimates", roles: OPS, phase: 6, group: "Billing" },

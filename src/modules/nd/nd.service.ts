@@ -10,6 +10,8 @@ import { nullIfEmpty } from "@/lib/validation";
 import { BOT_NAME, asksRetest, runDummyTest, testReply, vehicleInText } from "./nd.bot";
 import {
   ND_ENTITY,
+  completeConfig,
+  ND_DEFAULT_CONFIG,
   type CreateNdEntryInput,
   type NdAuthorKind,
   type NdCheck,
@@ -19,6 +21,7 @@ import {
   type NdFile,
   type NdMessageDto,
   type NdMessageInput,
+  type NdTestConfig,
   type NdTestStatus,
 } from "./nd.schema";
 import { ndSource } from "./nd.data";
@@ -155,10 +158,17 @@ async function botSays(db: AppDb, companyId: string, site: string, body: string,
   });
 }
 
+/** The company's ND test settings (the defaults until an admin saves them). */
+async function testConfig(db: AppDb): Promise<NdTestConfig> {
+  const row = await db.ndTestConfig.findFirst({ select: { maxTries: true, windowMinutes: true, checks: true } });
+  return completeConfig(row);
+}
+
 /** Runs the (dummy) vehicle test once more on an entry and posts the result in the plant's chat. */
 async function test(db: AppDb, companyId: string, entry: { id: string; site: string; vehicleNo: string; attempts: number }) {
   const attempt = entry.attempts + 1;
-  const outcome = runDummyTest(await ndSource.vehicle(entry.vehicleNo), attempt);
+  const config = await testConfig(db);
+  const outcome = runDummyTest(await ndSource.vehicle(entry.vehicleNo), attempt, config);
   await db.ndEntry.update({
     where: { id: entry.id },
     data: {
@@ -169,11 +179,32 @@ async function test(db: AppDb, companyId: string, entry: { id: string; site: str
       testedAt: new Date(),
     },
   });
-  await botSays(db, companyId, entry.site, testReply(entry.vehicleNo, outcome, attempt), entry.id);
+  await botSays(db, companyId, entry.site, testReply(entry.vehicleNo, outcome, attempt, config.maxTries), entry.id);
   return outcome;
 }
 
 export const ndService = {
+  /** The ND test settings as they apply now. */
+  testConfig: (db: AppDb) => testConfig(db),
+
+  /** Admin saves the ND test settings; they apply to the next test. */
+  async saveTestConfig(db: AppDb, actor: CurrentUser, input: NdTestConfig): Promise<NdTestConfig> {
+    const companyId = companyOf(actor);
+    const data = {
+      maxTries: input.maxTries,
+      windowMinutes: input.windowMinutes,
+      checks: input.checks as unknown as Prisma.InputJsonValue,
+      updatedById: actor.id,
+    };
+    await db.ndTestConfig.upsert({ where: { companyId }, create: { companyId, ...data }, update: data });
+    return completeConfig(input);
+  },
+
+  /** Back to the defaults. */
+  resetTestConfig(db: AppDb, actor: CurrentUser): Promise<NdTestConfig> {
+    return ndService.saveTestConfig(db, actor, ND_DEFAULT_CONFIG);
+  },
+
   /** The plants this user may use (gate staff: only their own). */
   async sites(db: AppDb, actor: CurrentUser): Promise<NdSite[]> {
     const own = await ownSite(db, actor);
