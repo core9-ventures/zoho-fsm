@@ -4,6 +4,7 @@ import { ClickableRow } from "./clickable-row";
 import { PutOnHoldButton } from "./put-on-hold-button";
 import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
+import { UrlCombobox } from "@/components/data-table/url-combobox";
 import { UrlSelect } from "@/components/data-table/url-select";
 import { ExportButton } from "@/components/domain/excel-import";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +23,7 @@ import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 import { DeleteRecordButton } from "@/components/delete-record-button";
 import { deleteInstallationAction } from "@/modules/installations/installations.actions";
 import { CompleteHeldButton } from "./complete-held-button";
+import { deviceOptionsService } from "@/modules/device-options";
 
 export const metadata: Metadata = { title: "Installations" };
 
@@ -36,11 +38,14 @@ export default async function InstallationsPage({ searchParams }: { searchParams
   // One tab per record type: new installations (the default), uninstallations, tamperings and removals.
   const kind = kindOf(Array.isArray(sp.kind) ? sp.kind[0] : sp.kind);
   const q = installationListQuerySchema.parse({ ...sp, kind });
-  const [result, customers, counts] = await Promise.all([
+  const [result, customers, counts, options] = await Promise.all([
     installationsService.list(db, user, q),
     installationsService.customerOptions(db),
     installationsService.summary(db, user, q),
+    deviceOptionsService.listAll(db, user),
   ]);
+  // The office's City list (cities turned off too, since older records may use them), A to Z.
+  const cities = [...new Set(options.cities.map((c) => c.name))].sort((a, b) => a.localeCompare(b));
   // A card keeps the filters that are set and changes only what it is about.
   const linkWith = (changes: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
@@ -123,24 +128,29 @@ export default async function InstallationsPage({ searchParams }: { searchParams
         ))}
       </nav>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <SearchInput placeholder="Search vehicle, device ID, location, company" />
-        <DateRangeFilter label="Date" />
-        <UrlSelect
-          param="customerId"
-          label="Company"
-          allLabel="Any company"
-          options={customers.map((c) => ({ value: c.id, label: c.name }))}
-        />
-        <UrlSelect
-          param="status"
-          label="Status"
-          allLabel="Any status"
-          options={[
-            { value: "COMPLETED", label: "Completed" },
-            { value: "ON_HOLD", label: "On hold" },
-          ]}
-        />
+      <div className="space-y-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+          <SearchInput placeholder="Search vehicle, device ID, location, company" />
+          <DateRangeFilter label="Installation" captions />
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <UrlSelect
+            param="customerId"
+            label="Company"
+            allLabel="Any company"
+            options={customers.map((c) => ({ value: c.id, label: c.name }))}
+          />
+          <UrlCombobox param="city" label="City" allLabel="Any city" options={cities.map((c) => ({ value: c, label: c }))} />
+          <UrlSelect
+            param="status"
+            label="Status"
+            allLabel="Any status"
+            options={[
+              { value: "COMPLETED", label: "Completed" },
+              { value: "ON_HOLD", label: "On hold" },
+            ]}
+          />
+        </div>
       </div>
 
       <Card className="py-0">

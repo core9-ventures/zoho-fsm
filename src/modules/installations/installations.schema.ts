@@ -316,6 +316,8 @@ export const installationListQuerySchema = pagedQuerySchema.pick({ page: true, p
   customerId: idParam.optional(),
   status: z.enum(INSTALLATION_STATUSES).optional(),
   kind: z.enum(INSTALLATION_KINDS).optional(),
+  /** Only records of this city (exact name, as on the City list). */
+  city: optionalText(60).optional(),
   ...dateRangeFields,
 });
 export type InstallationListQuery = z.infer<typeof installationListQuerySchema>;

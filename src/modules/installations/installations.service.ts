@@ -497,13 +497,14 @@ function approvalRequired(input: InstallationInput) {
 /** The filter of the installations list (also used by the Excel export). */
 export function installationListWhere(
   actor: CurrentUser,
-  q: Pick<InstallationListQuery, "customerId" | "status" | "kind" | "from" | "to" | "search">,
+  q: Pick<InstallationListQuery, "customerId" | "status" | "kind" | "city" | "from" | "to" | "search">,
 ): Prisma.InstallationWhereInput {
   return {
     ...(actor.role === "TECHNICIAN" ? { createdById: actor.id } : {}),
     ...(q.customerId ? { customerId: q.customerId } : {}),
     ...(q.status ? { status: q.status } : {}),
     ...(q.kind ? { kind: q.kind } : {}),
+    ...(q.city ? { city: { equals: q.city, mode: "insensitive" } } : {}),
     ...(q.from || q.to
       ? {
           installDate: {
