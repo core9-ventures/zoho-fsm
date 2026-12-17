@@ -20,6 +20,17 @@ import { paged, type PagedResult } from "@/lib/pagination";
 import { parsePermissions } from "@/lib/permissions";
 import { nullIfEmpty } from "@/lib/validation";
 import { dateRangeWhere } from "@/lib/date-range";
+import { ndSource } from "@/modules/nd/nd.data";
+
+/** Gate staff must have a plant from the ND list; other roles have none. */
+async function gateSite(input: { role: string; ndSite?: string | null }): Promise<string | null> {
+  if (input.role !== "GATE_STAFF") return null;
+  const site = input.ndSite?.trim();
+  if (!site || !(await ndSource.sites()).some((s) => s.code === site)) {
+    throw new BadRequestError("Choose the plant of this gate staff member.", { ndSite: ["Choose the plant."] });
+  }
+  return site;
+}
 
 export function toUserDto(u: UserRow): UserDto {
   const p = u.technicianProfile && !u.technicianProfile.deletedAt ? u.technicianProfile : null;
@@ -31,6 +42,7 @@ export function toUserDto(u: UserRow): UserDto {
     role: u.role as StaffRole,
     customRoleId: u.customRoleId,
     customRoleName: u.customRole?.name ?? null,
+    ndSite: u.ndSite,
     isActive: u.isActive,
     lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
     createdAt: u.createdAt.toISOString(),
@@ -173,6 +185,7 @@ export const usersService = {
           phone: nullIfEmpty(input.phone),
           role: input.role,
           customRoleId: input.customRoleId ?? null,
+          ndSite: await gateSite(input),
           passwordHash,
         });
         if (input.role !== "TECHNICIAN") return toUserDto(user);
@@ -222,6 +235,7 @@ export const usersService = {
           email: input.email,
           phone: nullIfEmpty(input.phone),
           role: input.role,
+          ndSite: await gateSite(input),
           customRole: customRoleId ? { connect: { id: customRoleId } } : { disconnect: true },
         });
         // Becoming a technician: make sure there is a profile to schedule against.

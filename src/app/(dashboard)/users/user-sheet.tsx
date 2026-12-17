@@ -26,6 +26,7 @@ import {
   type TechnicianProfileInput,
   type UserDto,
 } from "@/modules/users/users.schema";
+import type { NdSite } from "@/modules/nd/nd.source";
 
 type CustomRoleOption = { id: string; name: string; baseRole: StaffRole };
 
@@ -35,6 +36,7 @@ type FormValues = {
   phone: string;
   role: StaffRole;
   customRoleId: string | null;
+  ndSite: string | null;
   password: string;
   technicianProfile: TechnicianProfileInput;
 };
@@ -48,6 +50,7 @@ const defaults = (user?: UserDto): FormValues => ({
   phone: user?.phone ?? "",
   role: user?.role ?? "TECHNICIAN",
   customRoleId: user?.customRoleId ?? null,
+  ndSite: user?.ndSite ?? null,
   password: "",
   technicianProfile: user?.technicianProfile ?? DEFAULT_TECHNICIAN_PROFILE,
 });
@@ -59,6 +62,7 @@ export function UserSheet({
   user,
   currency,
   customRoles,
+  ndSites,
   isSelf,
 }: {
   open: boolean;
@@ -66,6 +70,8 @@ export function UserSheet({
   user?: UserDto;
   currency: string;
   customRoles: CustomRoleOption[];
+  /** The Non Dedicated plants (from DriveSense, or the dummy list), for gate staff. */
+  ndSites: NdSite[];
   isSelf?: boolean;
 }) {
   const editing = !!user;
@@ -95,6 +101,7 @@ export function UserSheet({
         phone: v.phone,
         role: v.role,
         customRoleId: v.customRoleId,
+        ndSite: v.role === "GATE_STAFF" ? v.ndSite : null,
         password: v.password,
         technicianProfile: v.role === "TECHNICIAN" ? profile : undefined,
       });
@@ -109,6 +116,7 @@ export function UserSheet({
       phone: v.phone,
       role: v.role,
       customRoleId: v.customRoleId,
+      ndSite: v.role === "GATE_STAFF" ? v.ndSite : null,
     });
     if (!handleResult(res, setError)) return;
     if (v.role === "TECHNICIAN") {
@@ -185,6 +193,33 @@ export function UserSheet({
               )}
             />
           </Field>
+
+          {role === "GATE_STAFF" && (
+            <Field
+              label="Plant"
+              error={e.ndSite?.message}
+              hint="Gate staff see only the Non Dedicated entries and chat of this plant."
+            >
+              <Controller
+                control={control}
+                name="ndSite"
+                render={({ field }) => (
+                  <Select value={field.value ?? ""} onValueChange={(v) => field.onChange(v)}>
+                    <SelectTrigger className="w-full" aria-label="Plant">
+                      <SelectValue placeholder="Choose the plant" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ndSites.map((s) => (
+                        <SelectItem key={s.code} value={s.code}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+          )}
 
           {!editing && (
             <Field

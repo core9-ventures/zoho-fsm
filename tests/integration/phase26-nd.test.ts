@@ -1,0 +1,173 @@
+/**
+ * Non Dedicated (ND): vehicle test entries and the per-plant chat, with the dummy test bot.
+ *  - Gate staff see and use only their own plant; the office sees every plant.
+ *  - An entry needs the Bilty photo; saving it runs the test and posts the result in the plant's chat.
+ *  - "check again" / "dobara" tests again; after 3 failed tries a test is escalated.
+ *  - A gate chat message naming a vehicle starts its test.
+ * Runs against the seeded dev database (Demo company), with its own temporary users, and removes what it creates.
+ */
+import { rm } from "node:fs/promises";
+import path from "node:path";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CurrentUser } from "@/lib/auth";
+import { createDb, tenantContext, type AppDb } from "@/lib/db";
+import { BadRequestError, ForbiddenError, NotFoundError } from "@/lib/errors";
+import { ndEntryListQuerySchema, ndService } from "@/modules/nd";
+import { asksRetest, vehicleInText } from "@/modules/nd/nd.bot";
+import { dummySource as ndSource } from "@/modules/nd/nd.source";
+import { TINY_PNG } from "../helpers/images";
+
+const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_DATABASE_URL });
+const stamp = Date.now().toString(36);
+
+let companyId: string;
+const users: Record<"kbf" | "skp" | "office", { user: CurrentUser; db: AppDb }> = {} as never;
+
+const asUser = (u: { id: string; role: string; companyId: string | null; fullName: string; email: string }) =>
+  ({
+    id: u.id,
+    role: u.role,
+    customRoleId: null,
+    customRoleName: null,
+    permissions: [],
+    companyId: u.companyId,
+    fullName: u.fullName,
+    email: u.email,
+    via: "session",
+  }) as CurrentUser;
+
+const bilty = () => new File([TINY_PNG], "bilty.png", { type: "image/png" });
+
+beforeAll(async () => {
+  const admin = await owner.user.findFirstOrThrow({ where: { email: "admin@demo.local" } });
+  companyId = admin.companyId!;
+  const make = async (key: "kbf" | "skp" | "office", role: "GATE_STAFF" | "DISPATCHER", ndSite: string | null) => {
+    const u = await owner.user.create({
+      data: { companyId, fullName: `ND test ${key}`, email: `nd-${key}-${stamp}@test.local`, role, ndSite, passwordHash: "x" },
+    });
+    users[key] = { user: asUser(u), db: createDb(tenantContext(companyId, u.id)) };
+  };
+  await make("kbf", "GATE_STAFF", "KBF");
+  await make("skp", "GATE_STAFF", "SKP");
+  await make("office", "DISPATCHER", null);
+});
+
+afterAll(async () => {
+  const ids = Object.values(users).map((u) => u.user.id);
+  const entries = await owner.ndEntry.findMany({ where: { createdById: { in: ids } }, select: { id: true } });
+  const messages = await owner.ndMessage.findMany({ where: { createdById: { in: ids } }, select: { id: true } });
+  const owners = [...entries, ...messages].map((x) => x.id);
+  const files = await owner.attachment.findMany({ where: { entityId: { in: owners } }, select: { storageKey: true, thumbKey: true } });
+  const keys = new Set(files.flatMap((f) => [f.storageKey, f.thumbKey]).filter(Boolean) as string[]);
+  for (const k of keys) await rm(path.resolve(process.env.UPLOAD_DIR ?? "./uploads", k), { force: true });
+  await owner.attachment.deleteMany({ where: { entityId: { in: owners } } });
+  await owner.auditLog.deleteMany({ where: { OR: [{ entityId: { in: owners } }, { userId: { in: ids } }] } });
+  await owner.ndMessage.deleteMany({ where: { id: { in: messages.map((m) => m.id) } } });
+  await owner.ndEntry.deleteMany({ where: { id: { in: entries.map((e) => e.id) } } });
+  await owner.user.deleteMany({ where: { id: { in: ids } } });
+  await owner.$disconnect();
+});
+
+const create = (who: "kbf" | "skp" | "office", site: string, vehicleNo: string, withBilty = true) =>
+  ndService.createEntry(users[who].db, users[who].user, { site, vehicleNo, note: "" }, withBilty ? { BILTY: bilty() } : {});
+
+describe("ND entries", () => {
+  it("gate staff only get their own plant", async () => {
+    const { db, user } = users.kbf;
+    expect((await ndService.sites(db, user)).map((s) => s.code)).toEqual(["KBF"]);
+    await expect(create("kbf", "SKP", "GLTE-512")).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await ndService.sites(users.office.db, users.office.user)).length).toBeGreaterThan(1);
+  });
+
+  it("needs the Bilty photo; saving runs the test and posts it in the chat", async () => {
+    await expect(create("kbf", "KBF", "TLC-145", false)).rejects.toBeInstanceOf(BadRequestError);
+    const { id } = await create("kbf", "KBF", "TLC-145");
+    const e = await ndService.getEntry(users.kbf.db, users.kbf.user, id);
+    expect(e).toMatchObject({ testStatus: "OK", attempts: 1, transporter: "Bismillah Transport" });
+    expect(e.checks).toHaveLength(7);
+    expect(e.checks.every((c) => c.status === "OK")).toBe(true);
+    expect(e.files.map((f) => f.slot)).toEqual(["BILTY"]);
+    const chat = await ndService.messages(users.kbf.db, users.kbf.user, "KBF");
+    const mine = chat.filter((m) => m.entryId === id);
+    expect(mine.map((m) => m.authorKind)).toEqual(["GATE", "BOT"]);
+    expect(mine[0].file?.kind).toBe("PHOTO");
+    expect(mine[1].body).toContain("Testing OK");
+  });
+
+  it("a vehicle of another plant is refused", async () => {
+    await expect(create("kbf", "KBF", "GLTE-512")).rejects.toBeInstanceOf(BadRequestError);
+  });
+
+  it("check again: Not OK, then OK once the site fixed it; an OK test is not run again", async () => {
+    const { id } = await create("kbf", "KBF", "MNA-902");
+    expect((await ndService.getEntry(users.kbf.db, users.kbf.user, id)).testStatus).toBe("NOT_OK");
+    expect(await ndService.retest(users.kbf.db, users.kbf.user, id)).toMatchObject({ status: "OK" });
+    await expect(ndService.retest(users.kbf.db, users.kbf.user, id)).rejects.toBeInstanceOf(BadRequestError);
+  });
+
+  it("is escalated after 3 failed tries", async () => {
+    const { id } = await create("skp", "SKP", "JW-3541");
+    await ndService.retest(users.skp.db, users.skp.user, id);
+    expect(await ndService.retest(users.skp.db, users.skp.user, id)).toMatchObject({ status: "ESCALATED" });
+    const e = await ndService.getEntry(users.skp.db, users.skp.user, id);
+    expect(e.attempts).toBe(3);
+    expect(e.checks.find((c) => c.key === "ANGLE")?.status).toBe("FAIL");
+  });
+
+  it("an unknown vehicle fails the account check", async () => {
+    const { id } = await create("skp", "SKP", `ZZ-${stamp}`);
+    const e = await ndService.getEntry(users.skp.db, users.skp.user, id);
+    expect(e.testStatus).toBe("NOT_OK");
+    expect(e.checks.find((c) => c.key === "ACCOUNT")?.status).toBe("FAIL");
+  });
+
+  it("gate staff cannot open another plant's entry or file; the office can", async () => {
+    const { id } = await create("kbf", "KBF", "TLC-145");
+    await expect(ndService.getEntry(users.skp.db, users.skp.user, id)).rejects.toBeInstanceOf(NotFoundError);
+    const office = await ndService.getEntry(users.office.db, users.office.user, id);
+    const meta = { entityType: "ND_ENTRY", entityId: id };
+    expect(office.id).toBe(id);
+    expect(await ndService.canOpenFile(users.skp.db, users.skp.user, meta)).toBe(false);
+    expect(await ndService.canOpenFile(users.kbf.db, users.kbf.user, meta)).toBe(true);
+    expect(await ndService.canOpenFile(users.office.db, users.office.user, meta)).toBe(true);
+    const list = await ndService.listEntries(users.skp.db, users.skp.user, ndEntryListQuerySchema.parse({ site: "KBF" }));
+    expect(list.items.every((x) => x.site === "SKP")).toBe(true);
+  });
+});
+
+describe("ND chat bot", () => {
+  it("a gate message naming a vehicle starts its test, and dobara / check again test it again", async () => {
+    const { db, user } = users.kbf;
+    await ndService.sendMessage(db, user, { site: "KBF", body: "KHI-4410 alerts" }, bilty());
+    let entry = (await ndService.listEntries(db, user, ndEntryListQuerySchema.parse({ search: "KHI-4410" }))).items.find(
+      (e) => e.note === "Asked in the ND chat",
+    )!;
+    expect(entry).toMatchObject({ testStatus: "NOT_OK", attempts: 1 });
+    expect(entry.files.map((f) => f.slot)).toEqual(["BILTY"]);
+    await ndService.sendMessage(db, user, { site: "KBF", body: "dobara" });
+    await ndService.sendMessage(db, user, { site: "KBF", body: "khi 4410 check again" });
+    entry = await ndService.getEntry(db, user, entry.id);
+    expect(entry).toMatchObject({ testStatus: "OK", attempts: 3 });
+  });
+
+  it("the office's messages do not start tests; plain text gets no bot answer", async () => {
+    const before = await ndService.messages(users.office.db, users.office.user, "KBF");
+    await ndService.sendMessage(users.office.db, users.office.user, { site: "KBF", body: "TLC-145 please wait" });
+    await ndService.sendMessage(users.kbf.db, users.kbf.user, { site: "KBF", body: "Assalam o alaikum" });
+    const after = await ndService.messages(users.office.db, users.office.user, "KBF", before.at(-1)?.createdAt);
+    expect(after.map((m) => m.authorKind)).toEqual(["TEAM", "GATE"]);
+    await expect(ndService.sendMessage(users.kbf.db, users.kbf.user, { site: "KBF", body: " " })).rejects.toBeInstanceOf(BadRequestError);
+  });
+
+  it("reads vehicle numbers and retest words in English, Roman Urdu and Urdu", async () => {
+    const vehicles = await ndSource.vehicles();
+    expect(vehicleInText("cor 2601 jw-3541 check alerts", vehicles)?.vehicleNo).toBe("COR-2601");
+    expect(vehicleInText("GLTE-512 alerts", vehicles)?.vehicleNo).toBe("GLTE-512");
+    expect(vehicleInText("hello", vehicles)).toBeUndefined();
+    expect(asksRetest("Dobara")).toBe(true);
+    expect(asksRetest("check again please")).toBe(true);
+    expect(asksRetest("دوبارہ")).toBe(true);
+    expect(asksRetest("alerts")).toBe(false);
+  });
+});

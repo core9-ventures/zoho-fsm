@@ -4,7 +4,7 @@ import { hexColor, hhmm, optionalText, requiredText } from "@/lib/validation";
 import { dateRangeFields } from "@/lib/date-range";
 
 /** Roles an Admin may give to company staff. */
-export const STAFF_ROLES = ["ADMIN", "DISPATCHER", "TECHNICIAN"] as const;
+export const STAFF_ROLES = ["ADMIN", "DISPATCHER", "TECHNICIAN", "GATE_STAFF"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export const WEEK_DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
@@ -38,6 +38,8 @@ const userFields = {
   phone: optionalText(50),
   role: z.enum(STAFF_ROLES),
   customRoleId: z.string().min(1).nullable().optional(),
+  /** Gate staff only: their Non Dedicated plant (site code). */
+  ndSite: z.string().trim().max(20).nullable().optional(),
 };
 
 export const createUserSchema = z.object({
@@ -76,6 +78,7 @@ export type UserDto = {
   role: StaffRole;
   customRoleId: string | null;
   customRoleName: string | null;
+  ndSite: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;

@@ -18,16 +18,26 @@ import { deleteUserAction, setUserActiveAction } from "@/modules/users/users.act
 import type { UserDto } from "@/modules/users/users.schema";
 import type { StaffRole } from "@/modules/users/users.schema";
 
+import type { NdSite } from "@/modules/nd/nd.source";
+
 type CustomRoleOption = { id: string; name: string; baseRole: StaffRole };
 
-export function AddUserButton({ currency, customRoles }: { currency: string; customRoles: CustomRoleOption[] }) {
+export function AddUserButton({
+  currency,
+  customRoles,
+  ndSites,
+}: {
+  currency: string;
+  customRoles: CustomRoleOption[];
+  ndSites: NdSite[];
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button onClick={() => setOpen(true)}>
         <Plus /> Add user
       </Button>
-      <UserSheet open={open} onOpenChange={setOpen} currency={currency} customRoles={customRoles} />
+      <UserSheet open={open} onOpenChange={setOpen} currency={currency} customRoles={customRoles} ndSites={ndSites} />
     </>
   );
 }
@@ -38,11 +48,13 @@ export function UserRowActions({
   user,
   currency,
   customRoles,
+  ndSites,
   isSelf,
 }: {
   user: UserDto;
   currency: string;
   customRoles: CustomRoleOption[];
+  ndSites: NdSite[];
   isSelf: boolean;
 }) {
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -103,6 +115,7 @@ export function UserRowActions({
         user={user}
         currency={currency}
         customRoles={customRoles}
+        ndSites={ndSites}
         isSelf={isSelf}
       />
       <ResetPasswordDialog user={user} open={dialog === "reset"} onOpenChange={close} />

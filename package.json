@@ -21,6 +21,7 @@
     "photos:compress": "tsx scripts/compress-existing-photos.ts",
     "assets:backfill": "tsx scripts/backfill-installation-assets.ts",
     "devices:backfill": "tsx scripts/backfill-device-links.ts",
+    "nd:seed": "tsx scripts/seed-nd.ts",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio"
   },

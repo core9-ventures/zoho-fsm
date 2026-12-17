@@ -11,7 +11,7 @@ export type NavItem = {
   roles: AppRole[];
   /** Phase that delivers the screen (shown on screens not built yet). */
   phase: number;
-  group: "Operations" | "Customers" | "Billing" | "Insights" | "Admin" | "Platform" | "Field";
+  group: "Operations" | "Non Dedicated" | "Customers" | "Billing" | "Insights" | "Admin" | "Platform" | "Field";
 };
 
 export type NavIcon =
@@ -33,10 +33,13 @@ export type NavIcon =
   | "mobileApp"
   | "jobs"
   | "checklists"
-  | "roles";
+  | "roles"
+  | "ndEntries"
+  | "ndChat";
 
 const OPS: AppRole[] = ["ADMIN", "DISPATCHER"];
 const ADMIN: AppRole[] = ["ADMIN"];
+const ND: AppRole[] = ["ADMIN", "DISPATCHER", "GATE_STAFF"];
 
 export const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard", roles: OPS, phase: 8, group: "Operations" },
@@ -46,6 +49,8 @@ export const NAV: NavItem[] = [
   { href: "/devices", label: "Device stock", icon: "assets", roles: OPS, phase: 9, group: "Operations" },
   { href: "/dispatch", label: "Dispatch board", icon: "dispatch", roles: OPS, phase: 4, group: "Operations" },
   { href: "/live-map", label: "Live map", icon: "map", roles: OPS, phase: 5, group: "Operations" },
+  { href: "/nd/entries", label: "Vehicle entries", icon: "ndEntries", roles: ND, phase: 10, group: "Non Dedicated" },
+  { href: "/nd/chat", label: "ND chat", icon: "ndChat", roles: ND, phase: 10, group: "Non Dedicated" },
   { href: "/customers", label: "Customers", icon: "customers", roles: OPS, phase: 2, group: "Customers" },
   { href: "/assets", label: "Assets", icon: "assets", roles: OPS, phase: 2, group: "Customers" },
   { href: "/estimates", label: "Estimates", icon: "estimates", roles: OPS, phase: 6, group: "Billing" },

@@ -15,6 +15,14 @@ const schema = z.object({
   MAX_PHOTO_MB: z.coerce.number().int().min(1).max(100).default(25),
   /** Videos are much larger than photos and documents. */
   MAX_VIDEO_MB: z.coerce.number().int().min(1).max(500).default(50),
+  /**
+   * DriveSense API for the Non Dedicated (ND) dropdowns: plants, transporters and the vehicles on today's trips. The
+   * address is the one the DriveSense web app uses (ending in /api/). The user is a DriveSense account that can see
+   * the ND data. Leave all three empty to use the dummy data.
+   */
+  DRIVESENSE_API_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
+  DRIVESENSE_USERNAME: z.string().optional(),
+  DRIVESENSE_PASSWORD: z.string().optional(),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
 });
 
