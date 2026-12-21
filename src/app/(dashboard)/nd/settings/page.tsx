@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { NdSettingsForm } from "./nd-settings-form";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
-import { ndService } from "@/modules/nd";
+import { ndService, ndSourceIsLive } from "@/modules/nd";
 
 export const metadata: Metadata = { title: "ND test settings" };
 
@@ -19,7 +19,7 @@ export default async function NdSettingsPage() {
           Changes apply to the next test.
         </p>
       </div>
-      <NdSettingsForm initial={config} />
+      <NdSettingsForm initial={config} live={ndSourceIsLive()} />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   MessagesSquare,
   Receipt,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
@@ -47,5 +48,6 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   roles: ShieldCheck,
   ndEntries: Truck,
   ndChat: MessagesSquare,
+  ndTamper: ShieldAlert,
   ndSettings: SlidersHorizontal,
 };

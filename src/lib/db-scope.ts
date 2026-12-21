@@ -42,6 +42,7 @@ export const TENANT_MODELS = new Set<string>([
   "WorkOrderStatusChange",
   "NdEntry",
   "NdMessage",
+  "NdMessageRead",
   "NdTestConfig",
   // nullable companyId, but always scoped for tenant callers:
   "User",

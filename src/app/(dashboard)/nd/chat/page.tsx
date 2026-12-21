@@ -39,6 +39,7 @@ export default async function NdChatPage({ searchParams }: { searchParams: Searc
         counts={counts}
         timeZone={company?.timeZone || "Asia/Karachi"}
         isGate={user.role === "GATE_STAFF"}
+        isAdmin={user.role === "ADMIN"}
       />
     </div>
   );

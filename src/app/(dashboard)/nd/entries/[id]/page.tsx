@@ -6,7 +6,7 @@ import { CheckIcon, NdStatusBadge, fileUrl, whenIn } from "../../nd-shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
-import { ND_ENTRY_FILES, ndService, type NdCheck, type NdEntrySlot } from "@/modules/nd";
+import { ND_ENTRY_FILES, ndService, ndSourceIsLive, type NdCheck, type NdEntrySlot } from "@/modules/nd";
 
 export const metadata: Metadata = { title: "Vehicle test · ND" };
 
@@ -76,7 +76,9 @@ export default async function NdEntryPage({ params }: { params: Promise<{ id: st
             </p>
           )}
           <p className="text-muted-foreground text-xs">
-            Dummy test: results come from the dummy vehicle list until the DriveSense and Hetu APIs are connected.
+            {ndSourceIsLive()
+              ? "Live test on DriveSense. Camera angle and Hetu fleet have no API yet, so the Core9 team checks them by hand."
+              : "Dummy test: DriveSense is not set up, so results come from the dummy vehicle list."}
           </p>
         </CardContent>
       </Card>

@@ -38,8 +38,8 @@ export const ND_ALARM_TYPES = [
   { key: "makeCalls", label: "Phone call", group: "DSM" },
   { key: "smoke", label: "Smoking", group: "DSM" },
   { key: "notWearingSeatBeltAlarm", label: "No seat belt", group: "DSM" },
-  { key: "driverAnomaly", label: "Driver missing", group: "DSM" },
-  { key: "probeOcclusionAlarm", label: "Camera covered", group: "DSM" },
+  { key: "driverAnomaly", label: "Driver anomaly", group: "DSM" },
+  { key: "probeOcclusionAlarm", label: "Probe occlusion", group: "DSM" },
   { key: "forwardCollision", label: "Forward collision", group: "ADAS" },
   { key: "carIsTooClose", label: "Too close to the car ahead", group: "ADAS" },
   { key: "laneDeparture", label: "Lane departure", group: "ADAS" },
@@ -47,6 +47,9 @@ export const ND_ALARM_TYPES = [
 ] as const;
 export type NdAlarmType = (typeof ND_ALARM_TYPES)[number]["key"];
 const ALARM_KEYS = ND_ALARM_TYPES.map((a) => a.key) as [NdAlarmType, ...NdAlarmType[]];
+
+/** The alert types the Tamper watch page counts as tampering (fixed: not part of the ND test settings). */
+export const ND_TAMPER_TYPES: NdAlarmType[] = ["probeOcclusionAlarm", "driverAnomaly"];
 
 export const ND_CHECK_KEYS = ["ACCOUNT", "ONLINE", "DSM", "ADAS", "ANGLE", "TIME", "FLEET"] as const satisfies readonly NdCheckKey[];
 
@@ -165,7 +168,45 @@ export function completeConfig(saved: { maxTries?: number; windowMinutes?: numbe
   return { maxTries: saved.maxTries ?? ND_MAX_TRIES, windowMinutes: saved.windowMinutes ?? 60, checks };
 }
 
-export type NdCheck = { key: NdCheckKey; label: string; status: "OK" | "FAIL" | "WAIT"; note?: string };
+// ---------------------------------------------------------------------------------------------------------------
+// Tamper watch: vehicles on a trip in progress and their tamper alerts since the trip started (page /nd/tamper).
+// Times are Pakistan time as DriveSense gives them: "YYYY-MM-DD HH:mm:ss".
+// ---------------------------------------------------------------------------------------------------------------
+
+export type NdTamperAlert = {
+  alarmNo: string;
+  vehicleNo: string;
+  alarmType: string;
+  /** Plain name of the alert type. */
+  name: string;
+  at: string;
+  /** The Core9 team marked this alert as tampering in DriveSense. */
+  markedTampered: boolean;
+  location: string | null;
+};
+
+export type NdRunningTrip = {
+  vehicleNo: string;
+  site: string;
+  transporter: string;
+  deviceId: string;
+  poNo: string | null;
+  /** When the trip went In Progress (or was dispatched), Pakistan time. */
+  startedAt: string | null;
+  alerts: NdTamperAlert[];
+};
+
+export type NdTamperWatch = {
+  trips: NdRunningTrip[];
+  /** Set when DriveSense could not be read: the trips may be missing or show no alerts. */
+  error: string | null;
+};
+
+/** The plain name of a DriveSense alert type. */
+export const alarmLabel = (type: string, fallback?: string | null) =>
+  ND_ALARM_TYPES.find((a) => a.key === type)?.label ?? (fallback?.trim() || type);
+
+export type NdCheck = { key: NdCheckKey; label: string; status: "OK" | "FAIL" | "WAIT"; note?: string; fix?: string };
 
 /** The file slots of an entry: the Bilty photo and a second file. */
 export const ND_ENTRY_FILES = { BILTY: "Bilty photo", OTHER: "Second file (driver or vehicle photo)" } as const;
@@ -185,8 +226,19 @@ export type CreateNdEntryInput = z.infer<typeof createNdEntrySchema>;
 export const ndMessageSchema = z.object({
   site: z.string().trim().min(1, "Choose the plant.").max(20),
   body: z.string().trim().max(2000, "A message can be at most 2,000 characters.").default(""),
+  /** The message this one answers (Reply). */
+  replyToId: z.string().trim().max(40).optional().catch(undefined),
 });
 export type NdMessageInput = z.infer<typeof ndMessageSchema>;
+
+/** How long after sending a user may still delete their own message (Admin can delete any time). */
+export const ND_DELETE_MINUTES = 60;
+
+/** The messages a user has now seen on screen (Info and the blue ticks). */
+export const ndReadSchema = z.object({
+  site: z.string().trim().min(1).max(20),
+  ids: z.array(z.string().trim().min(1).max(40)).max(200),
+});
 
 export const ndEntryListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1).catch(1),
@@ -227,4 +279,22 @@ export type NdMessageDto = {
   createdAt: string;
   file: NdFile | null;
   mine: boolean;
+  /** The message this one answers: who wrote it and a short piece of it. */
+  replyTo: { id: string; authorName: string; body: string; fileKind: string | null; deleted: boolean } | null;
+  /** Deleted for everyone. Others then get no text or file; Admin still gets both. */
+  deleted: boolean;
+  deletedByName: string | null;
+  /** How many people (other than the sender) have read it. */
+  readCount: number;
+};
+
+/** A message's state for a chat already on screen: deleted since, and how many have read it. */
+export type NdMessageState = { id: string; deleted: boolean; deletedByName: string | null; readCount: number };
+
+export type NdMessageInfo = {
+  id: string;
+  authorName: string;
+  createdAt: string;
+  readBy: { name: string; readAt: string }[];
+  deleted: { by: string | null; at: string } | null;
 };

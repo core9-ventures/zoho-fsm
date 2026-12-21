@@ -1,5 +1,5 @@
 import "server-only";
-import { driveSenseConfigured, driveSenseSource } from "./nd.drivesense";
+import { driveSenseConfigured, driveSenseSource, driveSenseTamper } from "./nd.drivesense";
 import { dummySource } from "./nd.source";
 
 /**
@@ -14,4 +14,10 @@ export const ndSource = {
   vehicle: (vehicleNo: string) =>
     driveSenseConfigured() ? driveSenseSource.vehicle(vehicleNo) : dummySource.vehicle(vehicleNo),
   transporters: () => (driveSenseConfigured() ? driveSenseSource.transporters() : dummySource.transporters()),
+  /** Vehicles on a trip in progress (Tamper watch). */
+  runningVehicles: (site?: string) =>
+    driveSenseConfigured() ? driveSenseSource.runningVehicles(site) : dummySource.runningVehicles(site),
+  /** Alerts of these types on these vehicles since `since` (Pakistan time "YYYY-MM-DD HH:mm:ss"). */
+  alertList: (vehicleNos: string[], alarmTypes: string[], since: string) =>
+    driveSenseConfigured() ? driveSenseTamper.alertList(vehicleNos, alarmTypes, since) : dummySource.tamperAlerts(vehicleNos, alarmTypes),
 };

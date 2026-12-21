@@ -13,7 +13,14 @@ export type NdVehicle = {
   transporter: string;
   deviceId: string;
   /** Live only: the DriveSense trip the vehicle is on. */
-  trip?: { id: number; poNo: string | null; status: string | null; dispatchDate: string | null };
+  trip?: {
+    id: number;
+    poNo: string | null;
+    status: string | null;
+    dispatchDate: string | null;
+    /** When the trip started (In Progress), or was dispatched: Pakistan time "YYYY-MM-DD HH:mm:ss". */
+    startedAt?: string | null;
+  };
   /** Dummy only: how the dummy vehicle test goes (see nd.bot.ts). */
   dummy?: {
     /** The check that fails. */
@@ -119,7 +126,55 @@ export const dummySource = {
   async transporters(): Promise<string[]> {
     return [...new Set(VEHICLES.map((v) => v.transporter))].sort();
   },
+  /** Dummy trips on the road: every other vehicle, started 2 to 9 hours ago. */
+  async runningVehicles(site?: string): Promise<NdVehicle[]> {
+    return RUNNING.filter((v) => !site || v.site === site).map((v, i) => ({
+      ...v,
+      trip: { id: 900 + i, poNo: `PO-D${i + 1}`, status: "In Progress", dispatchDate: null, startedAt: pkAgo((2 + i) * 60) },
+    }));
+  },
+  /** Dummy tamper alerts for the dummy trips on the road. */
+  async tamperAlerts(vehicleNos: string[], alarmTypes: string[]): Promise<DummyAlert[]> {
+    const plan: { vehicleNo: string; alarmType: string; name: string; minutesAgo: number; marked: boolean }[] = [
+      { vehicleNo: "JW-3541", alarmType: "probeOcclusionAlarm", name: "Probe occlusion", minutesAgo: 25, marked: true },
+      { vehicleNo: "JW-3541", alarmType: "probeOcclusionAlarm", name: "Probe occlusion", minutesAgo: 70, marked: false },
+      { vehicleNo: "JW-3541", alarmType: "driverAnomaly", name: "Driver anomaly", minutesAgo: 95, marked: false },
+      { vehicleNo: "MNA-902", alarmType: "driverAnomaly", name: "Driver anomaly", minutesAgo: 40, marked: false },
+    ];
+    return plan
+      .filter((p) => vehicleNos.includes(p.vehicleNo) && alarmTypes.includes(p.alarmType))
+      .map((p, i) => ({
+        alarmNo: `D-${1000 + i}`,
+        vehicleNo: p.vehicleNo,
+        alarmType: p.alarmType,
+        name: p.name,
+        at: pkAgo(p.minutesAgo),
+        subType: p.marked ? "Tampered" : null,
+        location: "Lahore–Islamabad Motorway (M-2)",
+      }));
+  },
 };
+
+type DummyAlert = { alarmNo: string; vehicleNo: string; alarmType: string; name: string; at: string; subType: string | null; location: string };
+
+const RUNNING = VEHICLES.filter((_, i) => i % 2 === 0 || i === 5);
+
+/** Pakistan time `minutes` ago, "YYYY-MM-DD HH:mm:ss". */
+function pkAgo(minutes: number) {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(new Date(Date.now() - minutes * 60_000));
+}
+
+/** Pakistan time now minus `minutes`, "YYYY-MM-DD HH:mm:ss" (also for the live source). */
+export const pkTimeAgo = pkAgo;
 
 /** Plant names seen from the live source, so labels can be found without waiting for it. */
 const knownSites = new Map<string, string>();

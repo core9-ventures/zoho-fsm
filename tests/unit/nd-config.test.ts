@@ -72,3 +72,24 @@ describe("ND settings are validated and made whole", () => {
     expect(ndTestConfigSchema.safeParse(twice).success).toBe(false);
   });
 });
+
+describe("bot reply with checks left for the Core9 team", () => {
+  it("says how many automatic checks passed and which are left to check by hand", async () => {
+    const { testReply } = await import("@/modules/nd/nd.bot");
+    const text = testReply(
+      "ABC-1",
+      {
+        status: "OK",
+        result: null,
+        checks: [
+          { key: "ACCOUNT", label: "Account", status: "OK" },
+          { key: "ONLINE", label: "Online", status: "OK" },
+          { key: "ANGLE", label: "Camera angle", status: "WAIT" },
+        ],
+      },
+      1,
+    );
+    expect(text).toContain("All 2 automatic checks passed");
+    expect(text).toContain("Still to check by hand: Camera angle");
+  });
+});

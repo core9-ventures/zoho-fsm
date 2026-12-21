@@ -70,6 +70,8 @@ export function NewEntryForm({ sites, vehicles }: { sites: NdSite[]; vehicles: N
       setOther(null);
       setNote("");
       setFormKey((k) => k + 1);
+      // Clear the saved copy of the list, so the new entry is there without a reload (also when going back).
+      router.refresh();
       router.push(`/nd/entries/${json.data!.id}`);
     } catch {
       setErrors({ form: "Could not reach the server. Check your connection and try again." });

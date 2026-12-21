@@ -36,6 +36,7 @@ export type NavIcon =
   | "roles"
   | "ndEntries"
   | "ndChat"
+  | "ndTamper"
   | "ndSettings";
 
 const OPS: AppRole[] = ["ADMIN", "DISPATCHER"];
@@ -52,6 +53,7 @@ export const NAV: NavItem[] = [
   { href: "/live-map", label: "Live map", icon: "map", roles: OPS, phase: 5, group: "Operations" },
   { href: "/nd/entries", label: "Vehicle entries", icon: "ndEntries", roles: ND, phase: 10, group: "Non Dedicated" },
   { href: "/nd/chat", label: "ND chat", icon: "ndChat", roles: ND, phase: 10, group: "Non Dedicated" },
+  { href: "/nd/tamper", label: "Tamper watch", icon: "ndTamper", roles: OPS, phase: 10, group: "Non Dedicated" },
   { href: "/nd/settings", label: "ND test settings", icon: "ndSettings", roles: ADMIN, phase: 10, group: "Non Dedicated" },
   { href: "/customers", label: "Customers", icon: "customers", roles: OPS, phase: 2, group: "Customers" },
   { href: "/assets", label: "Assets", icon: "assets", roles: OPS, phase: 2, group: "Customers" },

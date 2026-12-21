@@ -2,12 +2,44 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, ClipboardList, Factory, FileText, Loader2, MessagesSquare, Mic, Paperclip, Pause, Play, Send, Square, Trash2, X } from "lucide-react";
+import {
+  Ban,
+  Bot,
+  Check,
+  CheckCheck,
+  ChevronDown,
+  ClipboardList,
+  Copy,
+  Download,
+  Factory,
+  FileText,
+  Info,
+  Loader2,
+  MessagesSquare,
+  Mic,
+  Paperclip,
+  Pause,
+  Play,
+  Reply,
+  Send,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import type { NdMessageDto } from "@/modules/nd/nd.schema";
+import { ND_DELETE_MINUTES, type NdMessageDto, type NdMessageInfo, type NdMessageState } from "@/modules/nd/nd.schema";
 import type { NdSite } from "@/modules/nd/nd.source";
 
 const POLL_MS = 4000;
@@ -40,6 +72,15 @@ const BADGE_COLOURS = [
 const badgeColour = (code: string) => BADGE_COLOURS[[...code].reduce((a, c) => a + c.charCodeAt(0), 0) % BADGE_COLOURS.length];
 const fileUrl = (id: string, thumb = false) => `/api/v1/attachments/${id}?inline=1${thumb ? "&thumb=1" : ""}`;
 
+/** What a reply shows of the message it answers: its text, or the kind of file. */
+function snippet(m: { body: string; fileKind?: string | null; file?: { kind: string } | null; deleted?: boolean }) {
+  if (m.deleted && !m.body) return "This message was deleted";
+  const kind = m.fileKind ?? m.file?.kind ?? null;
+  const text = m.body.split("\n")[0];
+  if (text) return text;
+  return kind === "PHOTO" ? "📷 Photo" : kind === "AUDIO" ? "🎤 Voice note" : kind === "VIDEO" ? "🎥 Video" : kind ? "📄 File" : "";
+}
+
 /** The best recording format this browser supports (Chrome/Android: webm, Safari/iOS: mp4). */
 function recorderType() {
   if (typeof MediaRecorder === "undefined") return "";
@@ -50,6 +91,52 @@ function recorderType() {
  * WhatsApp-style chat of one plant. New messages arrive by asking the server every few seconds. Text, a photo or
  * document, and voice notes recorded with the microphone are kept exactly as sent.
  */
+
+/**
+ * A bot message laid out for reading: the first line is the heading (green when OK, red otherwise), "✖ …" lines are
+ * the failed checks, "Fix: …" lines say what to do, and an empty line starts a new block.
+ */
+function BotText({ body }: { body: string }) {
+  const lines = body.split("\n");
+  const ok = /✔/.test(lines[0] ?? "");
+  const blocks: string[][] = [[]];
+  for (const line of lines.slice(1)) {
+    if (line.trim() === "") blocks.push([]);
+    else blocks[blocks.length - 1].push(line);
+  }
+  return (
+    <div className="space-y-2 leading-relaxed break-words">
+      <p className={cn("font-semibold", ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>{lines[0]}</p>
+      {blocks
+        .filter((b) => b.length)
+        .map((block, i) => {
+          const failed = block[0].startsWith("✖ ");
+          return (
+            <div key={i} className={cn(failed && "rounded-lg border border-red-500/25 bg-red-500/5 px-2.5 py-1.5")}>
+              {block.map((line, j) =>
+                failed && j === 0 ? (
+                  <p key={j} className="flex gap-1.5 font-medium">
+                    <span className="text-red-600 dark:text-red-400">✖</span>
+                    {line.slice(2)}
+                  </p>
+                ) : line.startsWith("Fix: ") ? (
+                  <p key={j} className="mt-0.5">
+                    <span className="font-semibold">Fix: </span>
+                    {line.slice(5)}
+                  </p>
+                ) : (
+                  <p key={j} className={cn(failed && "text-xs opacity-80")}>
+                    {line}
+                  </p>
+                ),
+              )}
+            </div>
+          );
+        })}
+    </div>
+  );
+}
+
 export function NdChat({
   sites,
   site,
@@ -57,6 +144,7 @@ export function NdChat({
   counts,
   timeZone,
   isGate,
+  isAdmin,
 }: {
   sites: NdSite[];
   site: string;
@@ -64,6 +152,7 @@ export function NdChat({
   counts: Record<string, number>;
   timeZone: string;
   isGate: boolean;
+  isAdmin: boolean;
 }) {
   const [messages, setMessages] = useState<NdMessageDto[]>(initial);
   const [text, setText] = useState("");
@@ -83,6 +172,18 @@ export function NdChat({
   const bottom = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const last = useRef<string | undefined>(initial.at(-1)?.createdAt);
+  /** The message being answered (shown above the box), the one whose menu is open, Info, and Delete. */
+  const [replyTo, setReplyTo] = useState<NdMessageDto | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [infoFor, setInfoFor] = useState<NdMessageDto | null>(null);
+  const [deleting, setDeleting] = useState<NdMessageDto | null>(null);
+  /** A message flashes when you jump to it from a reply. */
+  const [flash, setFlash] = useState<string | null>(null);
+  const textBox = useRef<HTMLTextAreaElement>(null);
+  const press = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Messages already reported as read from this screen. */
+  const seen = useRef(new Set<string>());
+  const latest = useRef(messages);
 
   const add = useCallback((more: NdMessageDto[]) => {
     if (!more.length) return;
@@ -94,17 +195,77 @@ export function NdChat({
     });
   }, []);
 
+  /** Deleted since, and how many have read: for messages already on screen. */
+  const applyState = useCallback(
+    (state: NdMessageState[]) => {
+      const by = new Map(state.map((s) => [s.id, s]));
+      setMessages((cur) => {
+        let changed = false;
+        const next = cur.map((m) => {
+          const s = by.get(m.id);
+          if (!s || (s.readCount === m.readCount && s.deleted === m.deleted)) return m;
+          changed = true;
+          const hide = s.deleted && !isAdmin;
+          return {
+            ...m,
+            readCount: s.readCount,
+            deleted: s.deleted,
+            deletedByName: s.deletedByName,
+            ...(hide ? { body: "", file: null, replyTo: null } : {}),
+          };
+        });
+        return changed ? next : cur;
+      });
+    },
+    [isAdmin],
+  );
+
   const poll = useCallback(async () => {
     if (!site) return;
     const qs = new URLSearchParams({ site, ...(last.current ? { after: last.current } : {}) });
     try {
       const res = await fetch(`/api/v1/nd/messages?${qs}`, { cache: "no-store" });
-      const json = (await res.json()) as { success?: boolean; data?: NdMessageDto[] };
-      if (res.ok && json.success) add(json.data ?? []);
+      const json = (await res.json()) as { success?: boolean; data?: { messages: NdMessageDto[]; state: NdMessageState[] } };
+      if (res.ok && json.success && json.data) {
+        add(json.data.messages);
+        applyState(json.data.state);
+      }
     } catch {
       // Offline for a moment: the next poll tries again.
     }
-  }, [site, add]);
+  }, [site, add, applyState]);
+
+  /** Tells the server which messages from others are now on screen (Info and the blue ticks). */
+  const markSeen = useCallback(async () => {
+    if (!site || document.visibilityState !== "visible") return;
+    const ids = latest.current
+      .filter((m) => !m.mine && !m.deleted && !seen.current.has(m.id))
+      .map((m) => m.id)
+      .slice(-200);
+    if (!ids.length) return;
+    ids.forEach((id) => seen.current.add(id));
+    try {
+      const res = await fetch("/api/v1/nd/messages/read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ site, ids }),
+      });
+      if (!res.ok) throw new Error();
+    } catch {
+      ids.forEach((id) => seen.current.delete(id));
+    }
+  }, [site]);
+
+  useEffect(() => {
+    latest.current = messages;
+    void markSeen();
+  }, [messages, markSeen]);
+
+  useEffect(() => {
+    const onShow = () => void markSeen();
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [markSeen]);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -133,6 +294,7 @@ export function NdChat({
       const form = new FormData();
       form.set("site", site);
       form.set("body", body);
+      if (replyTo) form.set("replyToId", replyTo.id);
       if (attachment) form.set("file", attachment);
       const res = await fetch("/api/v1/nd/messages", { method: "POST", body: form });
       const json = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string };
@@ -140,6 +302,7 @@ export function NdChat({
         toast.error(json.message ?? "The message was not sent.");
         return false;
       }
+      setReplyTo(null);
       await poll();
       return true;
     } catch {
@@ -210,6 +373,63 @@ export function NdChat({
     recorder.current.resume();
     stretchStart.current = Date.now();
     setPaused(false);
+  };
+
+  /** Your own message within the time limit, or any person's message for Admin. Bot messages stay. */
+  const canDelete = (m: NdMessageDto) =>
+    !m.deleted &&
+    m.authorKind !== "BOT" &&
+    (isAdmin || (m.mine && Date.now() - new Date(m.createdAt).getTime() < ND_DELETE_MINUTES * 60_000));
+  /** The office sees Info on every message, gate staff on their own. */
+  const canInfo = (m: NdMessageDto) => !isGate || m.mine;
+  /** Ticks on your own messages, and for the office on the bot's (did the gate read the result?). */
+  const showTicks = (m: NdMessageDto) => !m.deleted && (m.mine || (!isGate && m.authorKind === "BOT"));
+
+  function startReply(m: NdMessageDto) {
+    setReplyTo(m);
+    setTimeout(() => textBox.current?.focus(), 0);
+  }
+
+  async function copyText(m: NdMessageDto) {
+    try {
+      await navigator.clipboard.writeText(m.body);
+      toast.success("Copied.");
+    } catch {
+      toast.error("Could not copy. Select the text and copy it instead.");
+    }
+  }
+
+  function jumpTo(id: string) {
+    const el = document.getElementById(`msg-${id}`);
+    if (!el) {
+      toast.info("That message is older than the ones shown here.");
+      return;
+    }
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    setFlash(id);
+    setTimeout(() => setFlash((f) => (f === id ? null : f)), 1600);
+  }
+
+  async function deleteMessage(m: NdMessageDto) {
+    const res = await fetch(`/api/v1/nd/messages/${m.id}`, { method: "DELETE" }).catch(() => null);
+    const json = (await res?.json().catch(() => ({}))) as { success?: boolean; message?: string } | undefined;
+    if (!res?.ok || !json?.success) {
+      toast.error(json?.message ?? "The message was not deleted.");
+      return false;
+    }
+    if (replyTo?.id === m.id) setReplyTo(null);
+    toast.success("Message deleted.");
+    await poll();
+  }
+
+  /** Long press on a phone opens the menu (like WhatsApp). */
+  const pressStart = (id: string) => {
+    if (press.current) clearTimeout(press.current);
+    press.current = setTimeout(() => setMenuFor(id), 500);
+  };
+  const pressEnd = () => {
+    if (press.current) clearTimeout(press.current);
+    press.current = null;
   };
 
   const current = sites.find((s) => s.code === site);
@@ -340,7 +560,15 @@ export function NdChat({
                     </span>
                   </div>
                 )}
-                <div className={cn("flex items-end gap-2", m.mine ? "justify-end" : "justify-start", grouped ? "mt-1" : "mt-3")}>
+                <div
+                  id={`msg-${m.id}`}
+                  className={cn(
+                    "flex items-end gap-2 rounded-xl transition-colors duration-500",
+                    m.mine ? "justify-end" : "justify-start",
+                    grouped ? "mt-1" : "mt-3",
+                    flash === m.id && "bg-emerald-500/15",
+                  )}
+                >
                   {!m.mine && (
                     <span
                       className={cn(
@@ -354,8 +582,16 @@ export function NdChat({
                     </span>
                   )}
                   <div
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setMenuFor(m.id);
+                    }}
+                    onTouchStart={() => pressStart(m.id)}
+                    onTouchEnd={pressEnd}
+                    onTouchMove={pressEnd}
                     className={cn(
-                      "max-w-[85%] rounded-2xl px-3 py-2 text-sm shadow-sm sm:max-w-[65%]",
+                      "group relative max-w-[85%] rounded-2xl px-3 py-2 text-sm shadow-sm select-text sm:max-w-[65%]",
+                      m.deleted && !isAdmin && "opacity-80",
                       m.mine
                         ? "rounded-br-md bg-emerald-600 text-white dark:bg-emerald-700"
                         : bot
@@ -369,15 +605,64 @@ export function NdChat({
                         {m.authorKind === "TEAM" && <span className="text-muted-foreground font-normal">· Core9</span>}
                       </p>
                     )}
-                    {m.file && <MessageFile file={m.file} />}
-                    {m.body && <p className="leading-relaxed break-words whitespace-pre-wrap">{m.body}</p>}
+                    {(!m.deleted || isAdmin) && (
+                      <MessageMenu
+                        m={m}
+                        open={menuFor === m.id}
+                        onOpenChange={(o) => setMenuFor(o ? m.id : null)}
+                        onReply={!m.deleted ? () => startReply(m) : undefined}
+                        onCopy={m.body ? () => void copyText(m) : undefined}
+                        onInfo={canInfo(m) ? () => setInfoFor(m) : undefined}
+                        onDelete={canDelete(m) ? () => setDeleting(m) : undefined}
+                      />
+                    )}
+                    {m.deleted && (
+                      <p className={cn("flex items-center gap-1.5 italic", m.mine ? "text-white/85" : "text-muted-foreground")}>
+                        <Ban className="size-3.5 shrink-0" />
+                        {m.mine && !isAdmin ? "You deleted this message" : "This message was deleted"}
+                        {isAdmin && m.deletedByName && <span className="not-italic">· by {m.deletedByName}</span>}
+                      </p>
+                    )}
+                    {m.replyTo && (
+                      <button
+                        type="button"
+                        onClick={() => jumpTo(m.replyTo!.id)}
+                        className={cn(
+                          "mb-1.5 block w-full rounded-lg border-l-4 px-2 py-1 text-left text-xs",
+                          m.mine ? "border-white/70 bg-black/15" : "border-emerald-500 bg-black/5 dark:bg-white/10",
+                        )}
+                      >
+                        <span className={cn("block font-semibold", m.mine ? "text-white" : "text-emerald-700 dark:text-emerald-400")}>
+                          {m.replyTo.authorName}
+                        </span>
+                        <span className={cn("line-clamp-2 break-words", m.replyTo.deleted && "italic")}>{snippet(m.replyTo)}</span>
+                      </button>
+                    )}
+                    <div className={cn(m.deleted && isAdmin && "mt-1 opacity-60")}>
+                      {m.file && <MessageFile file={m.file} />}
+                      {m.body &&
+                        (bot && m.body.includes("\n") ? (
+                          <BotText body={m.body} />
+                        ) : (
+                          <p className="leading-relaxed break-words whitespace-pre-wrap">{m.body}</p>
+                        ))}
+                    </div>
                     <p className={cn("mt-1 flex items-center justify-end gap-2 text-[11px]", m.mine ? "text-white/75" : "opacity-60")}>
-                      {m.entryId && (
+                      {m.entryId && !m.deleted && (
                         <Link href={`/nd/entries/${m.entryId}`} className="font-medium underline underline-offset-2">
                           View test
                         </Link>
                       )}
                       {time(m.createdAt)}
+                      {showTicks(m) &&
+                        (m.readCount > 0 ? (
+                          <CheckCheck
+                            className={cn("size-4", m.mine ? "text-sky-200" : "text-sky-600 dark:text-sky-400")}
+                            aria-label={`Read by ${m.readCount}`}
+                          />
+                        ) : (
+                          <Check className="size-4" aria-label="Sent, not read yet" />
+                        ))}
                     </p>
                   </div>
                 </div>
@@ -388,6 +673,20 @@ export function NdChat({
         </div>
 
         <footer className="bg-card space-y-2 border-t px-3 py-2.5">
+          {replyTo && (
+            <div className="bg-muted/60 flex items-center gap-2 rounded-lg border-l-4 border-emerald-500 px-3 py-1.5 text-sm">
+              <Reply className="text-muted-foreground size-4 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                  Replying to {replyTo.mine ? "yourself" : replyTo.authorName}
+                </p>
+                <p className="text-muted-foreground truncate text-xs">{snippet(replyTo)}</p>
+              </div>
+              <button type="button" aria-label="Cancel the reply" onClick={() => setReplyTo(null)}>
+                <X className="size-4" />
+              </button>
+            </div>
+          )}
           {file && (
             <div className="bg-muted flex items-center gap-2 rounded-md px-2 py-1 text-sm">
               <Paperclip className="size-4" />
@@ -450,9 +749,11 @@ export function NdChat({
                 <Paperclip />
               </Button>
               <Textarea
+                ref={textBox}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.key === "Escape" && replyTo) setReplyTo(null);
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     void submit();
@@ -492,7 +793,165 @@ export function NdChat({
           )}
         </footer>
       </section>
+
+      <MessageInfoDialog message={infoFor} onClose={() => setInfoFor(null)} timeZone={timeZone} />
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title="Delete for everyone?"
+        description={
+          isAdmin && deleting && !deleting.mine
+            ? `${deleting.authorName}'s message will show as "This message was deleted" for everyone. Admins can still see it.`
+            : 'The message will show as "This message was deleted" for everyone. Admins can still see it.'
+        }
+        confirmLabel="Delete for everyone"
+        destructive
+        onConfirm={async () => (deleting ? deleteMessage(deleting) : undefined)}
+      />
     </div>
+  );
+}
+
+/** The ⌄ button on a message (and right click / long press): Reply, Copy, Download, Info, Delete. */
+function MessageMenu({
+  m,
+  open,
+  onOpenChange,
+  onReply,
+  onCopy,
+  onInfo,
+  onDelete,
+}: {
+  m: NdMessageDto;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onReply?: () => void;
+  onCopy?: () => void;
+  onInfo?: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Message options"
+          className={cn(
+            "absolute top-1 right-1 z-10 flex size-6 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
+            m.mine ? "bg-emerald-700/80 text-white" : "bg-background/90 text-muted-foreground shadow-xs",
+          )}
+        >
+          <ChevronDown className="size-4" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={m.mine ? "end" : "start"} className="w-44">
+        {onReply && (
+          <DropdownMenuItem onSelect={onReply}>
+            <Reply /> Reply
+          </DropdownMenuItem>
+        )}
+        {onCopy && (
+          <DropdownMenuItem onSelect={onCopy}>
+            <Copy /> Copy
+          </DropdownMenuItem>
+        )}
+        {m.file && (
+          <DropdownMenuItem asChild>
+            <a href={`/api/v1/attachments/${m.file.id}`} download={m.file.fileName}>
+              <Download /> Download
+            </a>
+          </DropdownMenuItem>
+        )}
+        {onInfo && (
+          <DropdownMenuItem onSelect={onInfo}>
+            <Info /> Info
+          </DropdownMenuItem>
+        )}
+        {onDelete && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+              <Trash2 /> Delete for everyone
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Info: when the message was sent and who read it, with the time (like WhatsApp's "Read by"). */
+function MessageInfoDialog({ message, onClose, timeZone }: { message: NdMessageDto | null; onClose: () => void; timeZone: string }) {
+  const [info, setInfo] = useState<NdMessageInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!message) return;
+    let live = true;
+    setInfo(null);
+    setError(null);
+    fetch(`/api/v1/nd/messages/${message.id}`, { cache: "no-store" })
+      .then((r) => r.json() as Promise<{ success?: boolean; data?: NdMessageInfo; message?: string }>)
+      .then((j) => {
+        if (!live) return;
+        if (j.success && j.data) setInfo(j.data);
+        else setError(j.message ?? "Could not load the message info.");
+      })
+      .catch(() => live && setError("Could not reach the server."));
+    return () => {
+      live = false;
+    };
+  }, [message]);
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString("en-GB", { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return (
+    <Dialog open={!!message} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Message info</DialogTitle>
+          <DialogDescription className="line-clamp-2">{message ? snippet(message) || "Message" : ""}</DialogDescription>
+        </DialogHeader>
+        {error && <p className="text-destructive text-sm">{error}</p>}
+        {!info && !error && (
+          <p className="text-muted-foreground flex items-center gap-2 text-sm">
+            <Loader2 className="size-4 animate-spin" /> Loading…
+          </p>
+        )}
+        {info && (
+          <div className="space-y-4 text-sm">
+            <p className="text-muted-foreground">
+              Sent by <span className="text-foreground font-medium">{info.authorName}</span> · {when(info.createdAt)}
+            </p>
+            {info.deleted && (
+              <p className="text-destructive flex items-center gap-1.5">
+                <Ban className="size-4" /> Deleted{info.deleted.by ? ` by ${info.deleted.by}` : ""} · {when(info.deleted.at)}
+              </p>
+            )}
+            <div>
+              <p className="mb-2 flex items-center gap-1.5 font-semibold">
+                <CheckCheck className="size-4 text-sky-600" /> Read by {info.readBy.length}
+              </p>
+              {info.readBy.length === 0 ? (
+                <p className="text-muted-foreground">Nobody has read it yet.</p>
+              ) : (
+                <ul className="divide-y rounded-md border">
+                  {info.readBy.map((r) => (
+                    <li key={r.name + r.readAt} className="flex items-center justify-between gap-3 px-3 py-2">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="bg-muted flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold">
+                          {initials(r.name)}
+                        </span>
+                        <span className="truncate">{r.name}</span>
+                      </span>
+                      <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{when(r.readAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

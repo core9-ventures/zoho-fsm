@@ -33,7 +33,7 @@ import {
 } from "@/modules/nd/nd.schema";
 
 /** The ND test settings: general limits, then one card per check (on/off, order, name, limits, fix). */
-export function NdSettingsForm({ initial }: { initial: NdTestConfig }) {
+export function NdSettingsForm({ initial, live }: { initial: NdTestConfig; live: boolean }) {
   const [config, setConfig] = useState<NdTestConfig>(initial);
   const [saved, setSaved] = useState(JSON.stringify(initial));
   const [pending, start] = useTransition();
@@ -79,9 +79,9 @@ export function NdSettingsForm({ initial }: { initial: NdTestConfig }) {
       <div className="flex gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 text-sm">
         <Info className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-400" />
         <p>
-          The test results are still simulated until the DriveSense alert APIs are connected. These settings already decide which
-          checks run, their order and names, the number of tries and the fix messages. The limits (minutes, alert types,
-          attachments) are used once the real checks are connected.
+          {live
+            ? "The test runs live on the DriveSense alert APIs with these settings: which checks run, their order and names, the limits, the number of tries and the fix messages. Camera angle and Hetu fleet have no API yet, so the bot leaves them for the Core9 team to check by hand."
+            : "DriveSense is not set up here, so the test results are simulated. The limits (minutes, alert types, attachments) apply once DriveSense is set up."}
         </p>
       </div>
 

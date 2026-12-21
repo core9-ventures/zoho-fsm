@@ -4,6 +4,7 @@
  *  - An entry needs the Bilty photo; saving it runs the test and posts the result in the plant's chat.
  *  - "check again" / "dobara" tests again; after 3 failed tries a test is escalated.
  *  - A gate chat message naming a vehicle starts its test.
+ *  - Chat message options: Reply, read ticks and Info, Delete for everyone (own within the time limit, Admin any).
  * Runs against the seeded dev database (Demo company), with its own temporary users, and removes what it creates.
  */
 import { rm } from "node:fs/promises";
@@ -22,7 +23,7 @@ const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_DATABASE_URL 
 const stamp = Date.now().toString(36);
 
 let companyId: string;
-const users: Record<"kbf" | "skp" | "office", { user: CurrentUser; db: AppDb }> = {} as never;
+const users: Record<"kbf" | "skp" | "office" | "admin", { user: CurrentUser; db: AppDb }> = {} as never;
 
 const asUser = (u: { id: string; role: string; companyId: string | null; fullName: string; email: string }) =>
   ({
@@ -42,7 +43,7 @@ const bilty = () => new File([TINY_PNG], "bilty.png", { type: "image/png" });
 beforeAll(async () => {
   const admin = await owner.user.findFirstOrThrow({ where: { email: "admin@demo.local" } });
   companyId = admin.companyId!;
-  const make = async (key: "kbf" | "skp" | "office", role: "GATE_STAFF" | "DISPATCHER", ndSite: string | null) => {
+  const make = async (key: "kbf" | "skp" | "office" | "admin", role: "GATE_STAFF" | "DISPATCHER" | "ADMIN", ndSite: string | null) => {
     const u = await owner.user.create({
       data: { companyId, fullName: `ND test ${key}`, email: `nd-${key}-${stamp}@test.local`, role, ndSite, passwordHash: "x" },
     });
@@ -51,6 +52,7 @@ beforeAll(async () => {
   await make("kbf", "GATE_STAFF", "KBF");
   await make("skp", "GATE_STAFF", "SKP");
   await make("office", "DISPATCHER", null);
+  await make("admin", "ADMIN", null);
 });
 
 afterAll(async () => {
@@ -63,6 +65,7 @@ afterAll(async () => {
   for (const k of keys) await rm(path.resolve(process.env.UPLOAD_DIR ?? "./uploads", k), { force: true });
   await owner.attachment.deleteMany({ where: { entityId: { in: owners } } });
   await owner.auditLog.deleteMany({ where: { OR: [{ entityId: { in: owners } }, { userId: { in: ids } }] } });
+  await owner.ndMessageRead.deleteMany({ where: { OR: [{ userId: { in: ids } }, { messageId: { in: messages.map((m) => m.id) } }] } });
   await owner.ndMessage.deleteMany({ where: { id: { in: messages.map((m) => m.id) } } });
   await owner.ndEntry.deleteMany({ where: { id: { in: entries.map((e) => e.id) } } });
   await owner.user.deleteMany({ where: { id: { in: ids } } });
@@ -197,5 +200,26 @@ describe("ND test settings", () => {
       if (before) await owner.ndTestConfig.update({ where: { companyId }, data: { maxTries: before.maxTries, windowMinutes: before.windowMinutes, checks: before.checks ?? [] } });
       else await owner.ndTestConfig.deleteMany({ where: { companyId } });
     }
+  });
+});
+
+describe("ND tamper watch", () => {
+  it("lists the trips in progress with their probe occlusion and driver anomaly alerts, newest first, by plant", async () => {
+    const { db, user } = users.office;
+    const all = await ndService.tamperWatch(db, user);
+    expect(all.error).toBeNull();
+    expect(all.trips.map((t) => t.vehicleNo)).toEqual(["JW-3541", "MNA-902", "GLTE-512", "KHI-4410", "PSH-1207", "TLC-145"]);
+    const jw = all.trips[0];
+    expect(jw.alerts.map((a) => a.name)).toEqual(["Probe occlusion", "Probe occlusion", "Driver anomaly"]);
+    expect(jw.alerts.filter((a) => a.markedTampered)).toHaveLength(1);
+    expect(jw.alerts[0].at > jw.alerts[1].at).toBe(true);
+    expect(all.trips.find((t) => t.vehicleNo === "GLTE-512")!.alerts).toEqual([]);
+
+    // One plant only.
+    const kbf = await ndService.tamperWatch(db, user, "KBF");
+    expect(kbf.trips.map((t) => t.vehicleNo)).toEqual(["MNA-902", "KHI-4410", "TLC-145"]);
+    // Gate staff only ever see their own plant.
+    const gate = await ndService.tamperWatch(users.skp.db, users.skp.user, "KBF");
+    expect(gate.trips.every((t) => t.site === "SKP")).toBe(true);
   });
 });

@@ -97,6 +97,10 @@ export function permissionForApi(pathname: string, method: string): PermissionRu
     API_RESOURCES[Object.keys(API_RESOURCES).find((key) => path === key || path.startsWith(`${key}/`)) ?? ""];
   if (!resource) return null;
 
+  // ND chat: marking messages read is part of viewing; deleting your own message is part of sending (the service
+  // allows only your own, within the time limit, and Admin any).
+  if (path === "nd/messages/read" && method === "POST") return "nd:view";
+  if (/^nd\/messages\/[^/]+$/.test(path) && method === "DELETE") return "nd:create";
   // Files of a job are shown to the office (work orders) and to the technician it is assigned to (field).
   if (resource === "workOrders" && /^attachments\//.test(path) && method === "GET")
     return ["workOrders:view", "installations:view", "field:view", "nd:view"];

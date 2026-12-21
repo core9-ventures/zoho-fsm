@@ -43,13 +43,41 @@ function fakeDriveSense(opts: { expireFirstToken?: boolean } = {}) {
       ]);
     if (url.includes("/api/NdData/GetTransporters"))
       return ok([{ transporterName: "Shah Carriers" }, { transporterName: "Al-Madina Goods" }, { transporterName: null }]);
+    if (url.includes("/api/NdData/GetAllTripOrdersbyDate") && new URL(url).searchParams.get("status") === "In Progress")
+      return ok({
+        trips: [
+          { tripId: 21, vehicleNumber: "run-1", plantCode: "SKP", transporterName: "Al-Madina Goods", deviceNo: "MDVR9", status: "In Progress", dispatchDate: "2026-12-20T08:00:00", inProgressOn: "2026-12-20T10:15:00.123", pO_No: "PO-21" },
+          { tripId: 22, vehicleNumber: "RUN-2", plantCode: "KBF", transporterName: "Shah Carriers", deviceNo: "MDVR8", status: "In Progress", dispatchDate: "2026-12-20 09:00", inProgressOn: null },
+          // The API filters by status; anything else that slips through is left out.
+          { tripId: 23, vehicleNumber: "DONE-3", plantCode: "SKP", status: "Completed", dispatchDate: "2026-12-20T09:00:00" },
+        ],
+      });
+    if (url.includes("DetailsByAlarmTypeAndLicenseNum")) {
+      const body = JSON.parse(String(init?.body)) as { processStatus: number };
+      const nd = url.includes("GetNDSafetyLedger");
+      const row = (alarmNo: string, startTime: string, extra: Record<string, unknown> = {}) => ({
+        alarmNo,
+        licenseNum: "RUN-1",
+        alarmType: "probeOcclusionAlarm",
+        alertMappingName: "Possible Collision",
+        startTime,
+        location: " M-2 ",
+        driverName: "never read",
+        ...extra,
+      });
+      if (nd && body.processStatus === 0) return json([row("A1", "2026-12-20 11:00:00")]);
+      if (nd && body.processStatus === 1) return json([row("A2", "2026-12-20T12:30:00", { alarmSubType: "Tampered" })]);
+      // The main ledger repeats A1 and adds one more.
+      if (body.processStatus === 0) return json([row("A1", "2026-12-20 11:00:00"), row("A3", "2026-12-20 13:00:00", { alarmType: "driverAnomaly" })]);
+      return json([]);
+    }
     if (url.includes("/api/NdData/GetAllTripOrdersbyDate"))
       return ok({
         trips: [
           { tripId: 11, vehicleNumber: "glte-512", plantCode: "SKP", transporterName: "Al-Madina Goods", deviceNo: "MDVR1", status: "Created", dispatchDate: "2026-12-17T08:00:00", pO_No: "PO-9" },
           { tripId: 12, vehicleNumber: "GLTE-512", plantCode: "SKP", transporterName: "Al-Madina Goods", deviceNo: "MDVR1", status: "In Progress", dispatchDate: "2026-12-17T15:00:00", pO_No: "PO-10" },
           { tripId: 13, vehicleNumber: "OLD-1", plantCode: "SKP", transporterName: "X", deviceNo: "D", status: "Completed", dispatchDate: "2026-12-17T09:00:00" },
-          { tripId: 14, vehicleNumber: null, transporterVehicleNo: "kbf 77", plantCode: "KBF", transporterName: "Shah Carriers", deviceNo: null, status: "Ready to Serve", dispatchDate: "2026-12-17T10:00:00" },
+          { tripId: 14, vehicleNumber: null, transporterVehicleNo: "kbf 77", plantCode: "KBF", transporterName: "Shah Carriers", deviceNo: null, status: "created ", dispatchDate: "2026-12-17T10:00:00" },
           { tripId: 15, vehicleNumber: "NOPLANT-1", plantCode: null, status: "Created" },
         ],
       });
@@ -80,15 +108,16 @@ describe("ND live source (DriveSense)", () => {
     expect(calls.find((c) => c.url.includes("GetPlants"))?.auth).toBe("Bearer t1");
   });
 
-  it("lists one vehicle per open trip, newest trip first, and finds a vehicle by number", async () => {
+  it("lists one vehicle per trip that has not started (Created), and finds a vehicle by number", async () => {
     const { calls } = fakeDriveSense();
     const { driveSenseSource } = await import("@/modules/nd/nd.drivesense");
     const all = await driveSenseSource.vehicles();
     expect(all.map((v) => [v.vehicleNo, v.site, v.transporter, v.deviceId, v.trip?.poNo, v.trip?.status])).toEqual([
-      ["GLTE-512", "SKP", "Al-Madina Goods", "MDVR1", "PO-10", "In Progress"],
-      ["KBF 77", "KBF", "Shah Carriers", "—", null, "Ready to Serve"],
+      ["GLTE-512", "SKP", "Al-Madina Goods", "MDVR1", "PO-9", "Created"],
+      ["KBF 77", "KBF", "Shah Carriers", "—", null, "created "],
     ]);
-    expect((await driveSenseSource.vehicle("glte 512"))?.trip?.id).toBe(12);
+    // The In Progress trip of the same vehicle is left out: the tests are done before the trip starts.
+    expect((await driveSenseSource.vehicle("glte 512"))?.trip?.id).toBe(11);
     expect(await driveSenseSource.vehicle("OLD-1")).toBeUndefined();
     const url = new URL(calls.find((c) => c.url.includes("GetAllTripOrdersbyDate"))!.url);
     expect(url.searchParams.get("startDate")).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00$/);
@@ -121,5 +150,38 @@ describe("ND live source (DriveSense)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html></html>", { status: 200, headers: { "content-type": "text/html" } })));
     const { driveSenseSource } = await import("@/modules/nd/nd.drivesense");
     await expect(driveSenseSource.sites()).rejects.toThrow(/web page, not the DriveSense API/);
+  });
+
+  it("lists the trips in progress with their start time", async () => {
+    const { calls } = fakeDriveSense();
+    const { driveSenseSource } = await import("@/modules/nd/nd.drivesense");
+    const running = await driveSenseSource.runningVehicles();
+    expect(running.map((v) => [v.vehicleNo, v.site, v.trip?.status, v.trip?.startedAt])).toEqual([
+      ["RUN-1", "SKP", "In Progress", "2026-12-20 10:15:00"],
+      // No start time: the dispatch date stands in.
+      ["RUN-2", "KBF", "In Progress", "2026-12-20 09:00:00"],
+    ]);
+    const url = new URL(calls.find((c) => c.url.includes("status=In"))!.url);
+    expect(url.searchParams.get("status")).toBe("In Progress");
+    // A trip on the road may have been dispatched days ago: the window starts a week back.
+    const days = (Date.now() - new Date(`${url.searchParams.get("startDate")}Z`).getTime()) / 86_400_000;
+    expect(days).toBeGreaterThan(6);
+    expect(days).toBeLessThan(8.1);
+  });
+
+  it("lists the alerts of both ledgers once each, newest first", async () => {
+    const { calls } = fakeDriveSense();
+    const { driveSenseTamper } = await import("@/modules/nd/nd.drivesense");
+    const alerts = await driveSenseTamper.alertList(["RUN-1"], ["probeOcclusionAlarm", "driverAnomaly"], "2026-12-20 10:15:00");
+    expect(alerts).toEqual([
+      { alarmNo: "A3", vehicleNo: "RUN-1", alarmType: "driverAnomaly", name: "Possible Collision", at: "2026-12-20 13:00:00", subType: null, location: "M-2" },
+      { alarmNo: "A2", vehicleNo: "RUN-1", alarmType: "probeOcclusionAlarm", name: "Possible Collision", at: "2026-12-20 12:30:00", subType: "Tampered", location: "M-2" },
+      { alarmNo: "A1", vehicleNo: "RUN-1", alarmType: "probeOcclusionAlarm", name: "Possible Collision", at: "2026-12-20 11:00:00", subType: null, location: "M-2" },
+    ]);
+    const detailCalls = calls.filter((c) => c.url.includes("DetailsByAlarmTypeAndLicenseNum"));
+    expect(detailCalls).toHaveLength(4);
+    // Kept for a short time: asking again does not call DriveSense.
+    await driveSenseTamper.alertList(["RUN-1"], ["driverAnomaly", "probeOcclusionAlarm"], "2026-12-20 10:15:00");
+    expect(calls.filter((c) => c.url.includes("DetailsByAlarmTypeAndLicenseNum"))).toHaveLength(4);
   });
 });

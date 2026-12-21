@@ -178,6 +178,7 @@ model Company {
   ndEntries               NdEntry[]
   ndTestConfig            NdTestConfig?
   ndMessages              NdMessage[]
+  ndMessageReads          NdMessageRead[]
   technicianLocations     TechnicianLocation[]
   notifications           Notification[]
   numberSequences         NumberSequence[]
@@ -1147,24 +1148,42 @@ model NdEntry {
   @@index([companyId, site, createdAt])
 }
 
+/// Non Dedicated: who read a chat message, and when (Info and the blue ticks). One row per reader.
+model NdMessageRead {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  messageId String
+  userId    String
+  userName  String
+  readAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([messageId, userId])
+  @@index([companyId, messageId])
+}
+
 /// Non Dedicated chat of one plant: gate staff, the Core9 team and the bot. A message holds text and/or one file
 /// (photo, voice note or document), stored as an attachment ND_MESSAGE exactly as sent.
 model NdMessage {
-  id          String    @id @default(cuid())
-  companyId   String
-  company     Company   @relation(fields: [companyId], references: [id])
-  site        String
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  site          String
   /// GATE (gate staff) | TEAM (Core9 team) | BOT
-  authorKind  String
-  authorName  String
-  body        String    @default("")
+  authorKind    String
+  authorName    String
+  body          String    @default("")
   /// The entry (vehicle test) the message is about, if any.
-  entryId     String?
-  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
-  createdById String?
-  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
-  updatedById String?
-  deletedAt   DateTime? @db.Timestamptz(3)
+  entryId       String?
+  /// The message this one answers (Reply), if any.
+  replyToId     String?
+  /// Who deleted it ("This message was deleted"); the text and file stay for Admin.
+  deletedByName String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  createdById   String?
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById   String?
+  deletedAt     DateTime? @db.Timestamptz(3)
 
   @@index([companyId, site, createdAt])
 }
@@ -1172,15 +1191,15 @@ model NdMessage {
 /// Non Dedicated: how the vehicle test runs, one row per company (ND test settings page, Admin only). Without a row
 /// the defaults in nd.schema.ts apply.
 model NdTestConfig {
-  id            String   @id @default(cuid())
-  companyId     String   @unique
-  company       Company  @relation(fields: [companyId], references: [id])
+  id               String   @id @default(cuid())
+  companyId        String   @unique
+  company          Company  @relation(fields: [companyId], references: [id])
   /// Failed tries before a test is escalated to the Core9 team.
-  maxTries      Int      @default(3)
+  maxTries         Int      @default(3)
   /// How far back (minutes before the test) alerts and positions are looked for.
-  windowMinutes Int      @default(60)
+  windowMinutes    Int      @default(60)
   /// The checks in the order they run: [{ key, label, enabled, fix, params }].
-  checks        Json     @default("[]")
-  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
-  updatedById   String?
+  checks           Json     @default("[]")
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+  updatedById      String?
 }
