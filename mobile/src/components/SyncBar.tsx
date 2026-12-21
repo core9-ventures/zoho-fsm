@@ -1,10 +1,21 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CloudOff, Loader2, RefreshCw } from "lucide-react";
+import { CloudOff, Info, Loader2, RefreshCw } from "lucide-react";
 import { connection } from "../local/connection";
-import { discardChange, listOutbox, outboxStatus, retryFailed, type OutboxItem } from "../local/outbox";
+import {
+  discardChange,
+  dismissNotice,
+  fixAndResend,
+  listNotices,
+  listOutbox,
+  outboxStatus,
+  retryFailed,
+  type Editable,
+  type Notice,
+  type OutboxItem,
+} from "../local/outbox";
 import { loadSyncStatus, syncNow, syncStatus } from "../local/sync";
 import { explain } from "../local/rejections";
-import { Button, Modal } from "../ui/kit";
+import { Button, Modal, inputClass } from "../ui/kit";
 import { useToast } from "../ui/toast";
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago". */
@@ -82,6 +93,7 @@ export function SyncBar() {
   if (!s.available) return null;
 
   const waiting = out.pending + out.failed;
+  const showList = waiting > 0 || out.notices > 0;
 
   return (
     <>
@@ -90,6 +102,18 @@ export function SyncBar() {
         <CloudOff className="size-4 shrink-0" />
         <span>You are offline. Everything you do is saved on this phone and sent when the signal returns.</span>
       </div>
+    )}
+    {out.notices > 0 && waiting === 0 && (
+      <button
+        type="button"
+        onClick={() => setReviewing(true)}
+        className="flex w-full items-center gap-2 border-b bg-sky-500/10 px-4 py-1.5 text-left text-xs font-medium text-sky-700"
+      >
+        <Info className="size-3.5 shrink-0" />
+        <span className="min-w-0 flex-1">
+          {out.notices} record{out.notices === 1 ? " was" : "s were"} already on the server. Tap to see.
+        </span>
+      </button>
     )}
     {waiting > 0 && (
       <button
@@ -130,22 +154,47 @@ export function SyncBar() {
         {s.syncing ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Sync
       </button>
     </div>
-    <OutboxReview open={reviewing} onClose={() => setReviewing(false)} />
+    <OutboxReview open={reviewing && showList} onClose={() => setReviewing(false)} />
     </>
   );
 }
 
-/** The changes that are waiting or were refused, with what the server said and a way to try again or give up. */
+/** Short text for the photos and videos that wait for a record: "3 photos/videos wait for it". */
+const childrenText = (n: number) => `${n} photo${n === 1 ? "" : "s"}/video${n === 1 ? "" : "s"} and changes wait for it`;
+
+/**
+ * The changes that are waiting or were refused, with what the server said and a way to try again, fix or give up.
+ * The photos of a record are shown with it, not one by one: they go when the record goes.
+ */
 function OutboxReview({ open, onClose }: { open: boolean; onClose: () => void }) {
   const toast = useToast();
   const out = useSyncExternalStore(outboxStatus.subscribe, outboxStatus.get);
   const [items, setItems] = useState<OutboxItem[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [fixing, setFixing] = useState<OutboxItem | null>(null);
   useEffect(() => {
-    if (open) void listOutbox().then(setItems);
-  }, [open, out.pending, out.failed]);
+    if (!open) return;
+    void listOutbox().then(setItems);
+    void listNotices().then(setNotices);
+  }, [open, out.pending, out.failed, out.notices]);
   useEffect(() => {
-    if (open && out.pending + out.failed === 0) onClose();
-  }, [open, out.pending, out.failed, onClose]);
+    if (open && out.pending + out.failed + out.notices === 0) onClose();
+  }, [open, out.pending, out.failed, out.notices, onClose]);
+
+  const present = new Set(items.map((i) => i.seq));
+  const top = items.filter((i) => i.parentSeq === null || !present.has(i.parentSeq));
+  const childCount = (seq: number) => {
+    let n = 0;
+    const walk = (p: number) =>
+      items.forEach((c) => {
+        if (c.parentSeq === p) {
+          n++;
+          walk(c.seq);
+        }
+      });
+    walk(seq);
+    return n;
+  };
 
   return (
     <Modal
@@ -158,15 +207,28 @@ function OutboxReview({ open, onClose }: { open: boolean; onClose: () => void })
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
-          <Button onClick={() => void retryFailed().then(() => syncNow())} busy={out.sending}>
-            Send now
-          </Button>
+          {out.pending + out.failed > 0 && (
+            <Button onClick={() => void retryFailed().then(() => syncNow())} busy={out.sending}>
+              Send now
+            </Button>
+          )}
         </>
       }
     >
       <ul className="max-h-80 space-y-2 overflow-y-auto text-sm">
-        {items.map((i) => {
+        {notices.map((n) => (
+          <li key={`n${n.id}`} className="rounded-md border border-sky-500/40 bg-sky-500/5 p-2">
+            <p className="font-medium">{n.title}</p>
+            <p className="text-muted-foreground text-xs">{n.text}</p>
+            <button type="button" className="mt-1.5 text-xs font-medium underline" onClick={() => void dismissNotice(n.id)}>
+              OK
+            </button>
+          </li>
+        ))}
+        {top.map((i) => {
           const why = i.status === "failed" ? explain(i.errorCode, i.error) : null;
+          const kids = childCount(i.seq);
+          const canFix = !!i.editable && i.status === "failed";
           return (
             <li key={i.seq} className={`rounded-md border p-2 ${why ? "border-red-500/40" : ""}`}>
               <p className="font-medium">{i.label}</p>
@@ -178,12 +240,18 @@ function OutboxReview({ open, onClose }: { open: boolean; onClose: () => void })
               ) : (
                 <p className="text-muted-foreground text-xs">{i.error ?? "Waiting to be sent"}</p>
               )}
+              {kids > 0 && <p className="text-muted-foreground mt-1 text-xs">{childrenText(kids)}.</p>}
               {i.detail && (
                 <p className="bg-muted mt-1 rounded p-1.5 text-xs break-words whitespace-pre-wrap">
                   {i.detail.kind === "note" ? `Your note: ${i.detail.text}` : `File kept on the phone: ${i.detail.text}`}
                 </p>
               )}
               <div className="mt-1.5 flex flex-wrap gap-3 text-xs">
+                {canFix && (
+                  <button type="button" className="font-medium underline" onClick={() => setFixing(i)}>
+                    Fix and send
+                  </button>
+                )}
                 {why?.canRetry && (
                   <button type="button" className="font-medium underline" onClick={() => void retryFailed(i.seq)}>
                     Try again
@@ -202,7 +270,8 @@ function OutboxReview({ open, onClose }: { open: boolean; onClose: () => void })
                   type="button"
                   className="text-muted-foreground underline"
                   onClick={() => {
-                    if (!i.detail || window.confirm("This deletes the change and what it holds from the phone. Continue?")) void discardChange(i.seq);
+                    const what = kids > 0 ? `This deletes the record and its ${kids} photos/videos from the phone.` : "This deletes the change and what it holds from the phone.";
+                    if ((!i.detail && kids === 0) || window.confirm(`${what} Continue?`)) void discardChange(i.seq);
                   }}
                 >
                   {i.status === "failed" ? "Delete this change" : "Delete before sending"}
@@ -212,6 +281,54 @@ function OutboxReview({ open, onClose }: { open: boolean; onClose: () => void })
           );
         })}
       </ul>
+      {fixing && <FixDialog item={fixing} onClose={() => setFixing(null)} />}
     </Modal>
+  );
+}
+
+/** Corrects the vehicle number, Device ID, SIM or IMEI of a refused installation and sends it again with its photos. */
+function FixDialog({ item, onClose }: { item: OutboxItem; onClose: () => void }) {
+  const toast = useToast();
+  const [values, setValues] = useState<Editable>(item.editable!);
+  const [busy, setBusy] = useState(false);
+  const fields: { key: keyof Editable; label: string }[] = [
+    { key: "vehicleNo", label: "Vehicle No." },
+    { key: "deviceId", label: "Device ID" },
+    { key: "simNo", label: "SIM No." },
+    { key: "imei", label: "IMEI" },
+  ];
+  async function save() {
+    setBusy(true);
+    try {
+      await fixAndResend(item.seq, values);
+      toast.success("Corrected. It is sent again with its photos.");
+      onClose();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-3 space-y-2 rounded-md border p-2">
+      <p className="text-sm font-medium">Fix {item.label}</p>
+      {item.error && <p className="text-muted-foreground text-xs">{item.error}</p>}
+      {fields.map((f) => (
+        <label key={f.key} className="block text-xs">
+          <span className="text-muted-foreground">{f.label}</span>
+          <input
+            className={`${inputClass} mt-0.5`}
+            value={values[f.key]}
+            onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+          />
+        </label>
+      ))}
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button busy={busy} onClick={() => void save()}>
+          Save and send
+        </Button>
+      </div>
+    </div>
   );
 }

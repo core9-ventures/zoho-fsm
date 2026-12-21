@@ -122,6 +122,19 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS devices_key ON devices (device_key)`,
     ],
   },
+  {
+    version: 6,
+    statements: [
+      // Things the technician should know about a change that went away by itself (for example a record someone
+      // else had already saved for the same vehicle). Shown until the technician taps OK.
+      `CREATE TABLE IF NOT EXISTS notices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

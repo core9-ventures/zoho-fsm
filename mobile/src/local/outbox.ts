@@ -27,7 +27,17 @@ export type OutboxItem = {
   detail: { kind: "note" | "file"; text: string } | null;
   attempts: number;
   createdAt: number;
+  /** The waiting or refused change that creates the record this change belongs to (a photo of a new record). */
+  parentSeq: number | null;
+  /** For a saved installation: the values the technician can correct here before sending it again. */
+  editable: Editable | null;
 };
+
+/** The values of a waiting installation that "Fix and send" can change. */
+export type Editable = { vehicleNo: string; deviceId: string; simNo: string; imei: string };
+
+/** Something the technician should know about a change that went away by itself. */
+export type Notice = { id: number; title: string; text: string; createdAt: number };
 
 type Row = {
   seq: number;
@@ -59,8 +69,8 @@ export const isLocalId = (id: string) => id.startsWith(LOCAL_ID_PREFIX);
 
 // ---- What the screens show: how many changes wait, and whether the last attempt is running ----
 
-export type OutboxStatus = { pending: number; failed: number; sending: boolean };
-let status: OutboxStatus = { pending: 0, failed: 0, sending: false };
+export type OutboxStatus = { pending: number; failed: number; sending: boolean; notices: number };
+let status: OutboxStatus = { pending: 0, failed: 0, sending: false, notices: 0 };
 const listeners = new Set<() => void>();
 const setStatus = (patch: Partial<OutboxStatus>) => {
   status = { ...status, ...patch };
@@ -79,18 +89,26 @@ export const outboxStatus = {
 /** Counts what is in the outbox (call when the app opens and after every change to the queue). */
 export async function refreshOutboxStatus(): Promise<void> {
   const db = await getDb();
-  if (!db) return setStatus({ pending: 0, failed: 0 });
+  if (!db) return setStatus({ pending: 0, failed: 0, notices: 0 });
   const rows = await db.all<{ status: string; n: number }>("SELECT status, COUNT(*) AS n FROM outbox GROUP BY status");
+  const notices = await db.all<{ n: number }>("SELECT COUNT(*) AS n FROM notices").catch(() => [{ n: 0 }]);
   setStatus({
     pending: rows.find((r) => r.status === "pending")?.n ?? 0,
     failed: rows.find((r) => r.status === "failed")?.n ?? 0,
+    notices: notices[0]?.n ?? 0,
   });
+}
+
+/** True when a change made now would wait on the phone instead of reaching the server at once. */
+export function willQueue(): boolean {
+  return isLocalDbAvailable() && (status.pending > 0 || sending || offline());
 }
 
 export async function listOutbox(): Promise<OutboxItem[]> {
   const db = await getDb();
   if (!db) return [];
   const rows = await db.all<Row>("SELECT * FROM outbox ORDER BY seq");
+  const creators = rows.filter((r) => r.local_id && !r.file_name);
   return rows.map((r) => ({
     seq: r.seq,
     label: r.label,
@@ -100,7 +118,100 @@ export async function listOutbox(): Promise<OutboxItem[]> {
     detail: detailOf(r),
     attempts: r.attempts,
     createdAt: r.created_at,
+    parentSeq: creators.find((c) => c.seq !== r.seq && mentions(r, c.local_id!))?.seq ?? null,
+    editable: editableOf(r),
   }));
+}
+
+/** Whether a change refers to a record by this temporary id (a photo of it, or finishing it). */
+const mentions = (r: Pick<Row, "path" | "body">, localId: string) => r.path.includes(localId) || (r.body ?? "").includes(localId);
+
+/** The installation calls whose body holds the vehicle, Device ID, SIM and IMEI. */
+const INSTALLATION_SAVE = /^\/field\/installations(\/hold|\/[^/]+\/hold|\/[^/]+\/complete)?$/;
+
+function editableOf(r: Row): Editable | null {
+  if (r.file_name || !r.body || !INSTALLATION_SAVE.test(r.path)) return null;
+  try {
+    const b = JSON.parse(r.body) as Record<string, unknown>;
+    const s = (k: string) => (typeof b[k] === "string" ? (b[k] as string) : "");
+    return { vehicleNo: s("vehicleNo"), deviceId: s("deviceId"), simNo: s("simNo"), imei: s("imei") };
+  } catch {
+    return null;
+  }
+}
+
+/** A saved installation waiting on the phone (or refused), as `findLocalClash` compares it. */
+export type QueuedInstallation = Editable & { localId: string | null; path: string; kind: string; installDate: string };
+
+/** The installations saved on the phone that the server has not accepted yet, oldest first. */
+export async function queuedInstallations(): Promise<QueuedInstallation[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db.all<Row>("SELECT * FROM outbox WHERE file_name IS NULL ORDER BY seq");
+  const out: QueuedInstallation[] = [];
+  for (const r of rows) {
+    const e = editableOf(r);
+    if (!e) continue;
+    let kind = "INSTALLATION";
+    let installDate = "";
+    try {
+      const b = JSON.parse(r.body ?? "{}") as { kind?: unknown; installDate?: unknown };
+      if (typeof b.kind === "string") kind = b.kind;
+      if (typeof b.installDate === "string") installDate = b.installDate;
+    } catch {
+      /* not JSON */
+    }
+    out.push({ ...e, localId: r.local_id, path: r.path, kind, installDate });
+  }
+  return out;
+}
+
+/**
+ * The change itself and every waiting change that belongs to the record it creates (its photos, its video, finishing
+ * it), and theirs in turn. Used when such a record goes: nothing that belongs to it is left behind.
+ */
+async function withDependents(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, row: Row): Promise<Row[]> {
+  const all = await db.all<Row>("SELECT * FROM outbox ORDER BY seq");
+  const picked = new Map<number, Row>([[row.seq, row]]);
+  const ids = row.local_id ? [row.local_id] : [];
+  while (ids.length) {
+    const id = ids.pop()!;
+    for (const r of all) {
+      if (picked.has(r.seq) || !mentions(r, id)) continue;
+      picked.set(r.seq, r);
+      if (r.local_id) ids.push(r.local_id);
+    }
+  }
+  return [...picked.values()];
+}
+
+/** Removes changes, their stored files and the phone's temporary copies of the records they created. */
+async function dropRows(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, rows: Row[]) {
+  for (const r of rows) if (r.file_name && r.local_id) await fileStore.remove(r.local_id);
+  await db.batch(
+    rows.flatMap((r) => [
+      { sql: "DELETE FROM outbox WHERE seq = ?", params: [r.seq] },
+      ...(r.local_id && !r.file_name
+        ? [
+            { sql: "DELETE FROM installations WHERE id = ?", params: [r.local_id] },
+            { sql: "DELETE FROM installation_details WHERE id = ?", params: [r.local_id] },
+          ]
+        : []),
+    ]),
+  );
+}
+
+export async function listNotices(): Promise<Notice[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db.all<{ id: number; title: string; text: string; created_at: number }>("SELECT * FROM notices ORDER BY id");
+  return rows.map((r) => ({ id: r.id, title: r.title, text: r.text, createdAt: r.created_at }));
+}
+
+export async function dismissNotice(id: number): Promise<void> {
+  const db = await getDb();
+  await db?.batch([{ sql: "DELETE FROM notices WHERE id = ?", params: [id] }]);
+  await refreshOutboxStatus();
 }
 
 function detailOf(r: Row): OutboxItem["detail"] {
@@ -313,6 +424,24 @@ export function flushOutbox(): Promise<FlushResult> {
           sent++;
         } catch (e) {
           const message = e instanceof Error ? e.message : "The change could not be sent.";
+          // The same vehicle was already saved on the server (by someone else, or by this phone in another entry):
+          // this copy and its photos go, and the technician is told who saved it. Nothing is left stuck.
+          if (e instanceof ApiError && e.code === "ALREADY_RECORDED" && row.local_id && !row.file_name) {
+            const gone = await withDependents(db, row);
+            await dropRows(db, gone);
+            const files = gone.filter((r) => r.file_name).length;
+            await db.batch([
+              {
+                sql: "INSERT INTO notices (title, text, created_at) VALUES (?, ?, ?)",
+                params: [
+                  `${row.label}: already on the server`,
+                  `${message} Your copy${files ? ` and its ${files} photo${files === 1 ? "" : "s"}/video` : ""} was removed from this phone.`,
+                  Date.now(),
+                ],
+              },
+            ]);
+            continue;
+          }
           if (isRetryable(e) || (e instanceof ApiError && e.status === 401)) {
             await db.batch([
               { sql: "UPDATE outbox SET attempts = attempts + 1, error = ? WHERE seq = ?", params: [message, row.seq] },
@@ -344,24 +473,78 @@ export function flushOutbox(): Promise<FlushResult> {
   return running;
 }
 
-/** Puts every refused change back in the queue to be sent again, or just one of them (`seq`). */
+/**
+ * Puts every refused change back in the queue to be sent again, or just one of them (`seq`) together with the
+ * changes that were waiting for it (the photos of a record that was refused).
+ */
 export async function retryFailed(seq?: number): Promise<void> {
   const db = await getDb();
-  await db?.batch([
-    seq === undefined
-      ? { sql: "UPDATE outbox SET status = 'pending', error = NULL, error_code = NULL WHERE status = 'failed'" }
-      : { sql: "UPDATE outbox SET status = 'pending', error = NULL, error_code = NULL WHERE seq = ? AND status = 'failed'", params: [seq] },
-  ]);
+  if (!db) return;
+  if (seq === undefined) {
+    await db.batch([{ sql: "UPDATE outbox SET status = 'pending', error = NULL, error_code = NULL WHERE status = 'failed'" }]);
+  } else {
+    const row = (await db.all<Row>("SELECT * FROM outbox WHERE seq = ?", [seq]))[0];
+    const rows = row ? await withDependents(db, row) : [];
+    await db.batch(
+      rows
+        .filter((r) => r.seq === seq || r.error_code === "DEPENDS_ON_FAILED")
+        .map((r) => ({
+          sql: "UPDATE outbox SET status = 'pending', error = NULL, error_code = NULL WHERE seq = ? AND status = 'failed'",
+          params: [r.seq],
+        })),
+    );
+  }
   await refreshOutboxStatus();
   await flushOutbox();
 }
 
-/** Drops one waiting or refused change (the technician chose to give it up). */
+/**
+ * Corrects a waiting or refused installation (a wrong Device ID, SIM, IMEI or vehicle number) and sends it again with
+ * its photos. Only the fields given change. A new key is used: the corrected call is a different call.
+ */
+export async function fixAndResend(seq: number, patch: Partial<Editable>): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  const row = (await db.all<Row>("SELECT * FROM outbox WHERE seq = ?", [seq]))[0];
+  if (!row?.body || !editableOf(row)) return;
+  const body = JSON.parse(row.body) as Record<string, unknown>;
+  const clean: Partial<Editable> = {};
+  for (const [k, v] of Object.entries(patch) as [keyof Editable, unknown][]) {
+    if (typeof v === "string") clean[k] = k === "vehicleNo" ? v.trim().toUpperCase() : v.trim();
+  }
+  Object.assign(body, clean);
+  // The phone's own copy of the record shows the corrected values until the server's copy replaces it.
+  const copyId = row.local_id ?? row.path.split("/")[3];
+  const copies = copyId
+    ? [
+        ...(await db.all<{ data: string }>("SELECT data FROM installations WHERE id = ?", [copyId])).map((c) => ({
+          sql: "UPDATE installations SET data = ? WHERE id = ?",
+          params: [JSON.stringify({ ...(JSON.parse(c.data) as object), ...clean }), copyId],
+        })),
+        ...(await db.all<{ data: string }>("SELECT data FROM installation_details WHERE id = ?", [copyId])).map((c) => ({
+          sql: "UPDATE installation_details SET data = ? WHERE id = ?",
+          params: [JSON.stringify({ ...(JSON.parse(c.data) as object), ...clean }), copyId],
+        })),
+      ]
+    : [];
+  await db.batch([
+    ...copies,
+    {
+      sql: "UPDATE outbox SET body = ?, key = ?, status = 'pending', error = NULL, error_code = NULL WHERE seq = ?",
+      params: [JSON.stringify(body), newKey(), seq],
+    },
+  ]);
+  await retryFailed(seq);
+}
+
+/**
+ * Drops one waiting or refused change (the technician chose to give it up). A change that creates a record takes
+ * everything that belongs to that record with it (its photos and video), so nothing is left that can never be sent.
+ */
 export async function discardChange(seq: number): Promise<void> {
   const db = await getDb();
   const row = db ? (await db.all<Row>("SELECT * FROM outbox WHERE seq = ?", [seq]))[0] : null;
-  if (row?.file_name && row.local_id) await fileStore.remove(row.local_id);
-  await db?.batch([{ sql: "DELETE FROM outbox WHERE seq = ?", params: [seq] }]);
+  if (db && row) await dropRows(db, row.local_id && !row.file_name ? await withDependents(db, row) : [row]);
   await refreshOutboxStatus();
 }
 

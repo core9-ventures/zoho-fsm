@@ -33,6 +33,8 @@ import {
   isOtherSlot,
   createInstallationSchema,
 } from "@/modules/installations/installations.schema";
+import { findLocalClash } from "../local/clash";
+import { willQueue } from "../local/outbox";
 import { Button, Field, Modal, inputClass } from "../ui/kit";
 import { useToast } from "../ui/toast";
 
@@ -369,6 +371,24 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
     }
   }
 
+  /**
+   * Without a signal the server cannot check the Device ID, SIM and IMEI now: the phone checks them against what it
+   * holds (saves still waiting, and this technician's records). Returns false when the technician stops to fix it.
+   */
+  async function noLocalClash(): Promise<boolean> {
+    if (!willQueue()) return true;
+    const clash = await findLocalClash(values(), held?.id ?? null);
+    if (!clash) return true;
+    setErrors((prev) => ({ ...prev, [clash.field]: clash.message }));
+    const advice = clash.sameVehicle
+      ? "This looks like the same job saved twice. Save it again anyway?"
+      : "One device or SIM can only be on one vehicle. Save anyway?";
+    if (window.confirm(`${clash.message}\n\n${advice}`)) return true;
+    setFormError(clash.message);
+    toast.error(clash.message);
+    return false;
+  }
+
   // ---- Add Record ----
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -407,6 +427,7 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       return;
     }
 
+    if (!(await noLocalClash())) return;
     setBusy(true);
     try {
       // Where the technician is when saving: the office checks they were on site.
@@ -455,6 +476,10 @@ export function InstallationForm({ customers, held }: { customers: CustomerChoic
       return;
     }
     setReasonError("");
+    if (!(await noLocalClash())) {
+      setHoldOpen(false);
+      return;
+    }
     setBusy(true);
     try {
       const pos = await readPosition(8_000);

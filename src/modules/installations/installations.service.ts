@@ -183,7 +183,7 @@ async function holderOf(db: AppDb, field: "deviceId" | "simNo" | "imei", value: 
   const inst = await db.installation.findFirst({
     where: { kind: "INSTALLATION", [field]: equals, ...(exceptId ? { id: { not: exceptId } } : {}) } as Prisma.InstallationWhereInput,
     orderBy: { createdAt: "desc" },
-    select: { vehicleNo: true, deviceId: true, installDate: true, createdAt: true, status: true },
+    select: { id: true, vehicleNo: true, deviceId: true, installDate: true, createdAt: true, createdById: true, status: true },
   });
   if (!inst) return null;
   if (inst.status === "COMPLETED") {
@@ -203,13 +203,48 @@ async function holderOf(db: AppDb, field: "deviceId" | "simNo" | "imei", value: 
   return inst;
 }
 
-/** A device can be installed once at a time: refuse a Device ID that is still installed on a vehicle. */
-async function deviceFreeOrThrow(db: AppDb, deviceId: string, exceptId?: string) {
-  if (!deviceId.trim()) return;
-  const used = await holderOf(db, "deviceId", deviceId, exceptId);
+/** Vehicle numbers compared the way people write them: "jv 4244", "JV-4244" and "JV4244" are the same vehicle. */
+const sameVehicle = (a: string, b: string) => compactVehicleNo(a) !== "" && compactVehicleNo(a) === compactVehicleNo(b);
+
+const CLASH_NAMES = { deviceId: "Device", simNo: "SIM", imei: "IMEI" } as const;
+
+/**
+ * Refuses a Device ID, SIM or IMEI that another record still holds, and says who recorded that record. Two kinds:
+ * - ALREADY_RECORDED: the other record is for the same vehicle, so this one is a second copy of the same job (two
+ *   technicians, or one technician twice, saved it offline). The phone drops its copy and tells the technician.
+ * - ALREADY_IN_USE: the other record is another vehicle. One of the two is wrong, so a person must check.
+ */
+async function freeOrThrow(
+  db: AppDb,
+  field: keyof typeof CLASH_NAMES,
+  value: string,
+  input: { vehicleNo?: string },
+  exceptId?: string,
+) {
+  if (!value.trim()) return;
+  const used = await holderOf(db, field, value, exceptId);
   if (!used) return;
-  const message = `Device ${deviceId.trim()} is already installed on vehicle ${used.vehicleNo} (${day(used.installDate)}).`;
-  throw new ConflictError(message, { deviceId: [message] });
+  const by = used.createdById
+    ? ((await db.user.findFirst({ where: { id: used.createdById }, select: { fullName: true } }))?.fullName ?? null)
+    : null;
+  const what = `${CLASH_NAMES[field]} ${value.trim()}`;
+  const vehicle = used.vehicleNo || "(no vehicle no.)";
+  const who = by ? ` by ${by}` : "";
+  const same = sameVehicle(used.vehicleNo, input.vehicleNo ?? "");
+  const message = same
+    ? `${vehicle} with ${what} was already recorded${who} (${day(used.installDate)}).`
+    : field === "simNo"
+      ? `${what} is already used on vehicle ${vehicle} (${day(used.installDate)})${by ? `, recorded${who}` : ""}.`
+      : `${what} is already installed on vehicle ${vehicle} (${day(used.installDate)})${by ? `, recorded${who}` : ""}.`;
+  throw new ConflictError(message, { [field]: [message] }, same ? "ALREADY_RECORDED" : "ALREADY_IN_USE", {
+    field,
+    value: value.trim(),
+    existingId: used.id,
+    vehicleNo: used.vehicleNo,
+    by,
+    installDate: day(used.installDate),
+    recordedAt: used.createdAt.toISOString(),
+  });
 }
 
 /** A device the office marked faulty is not installed again until the office puts it back in stock. */
@@ -225,32 +260,18 @@ async function deviceNotFaultyOrThrow(db: AppDb, deviceId: string, exceptId?: st
   throw new ConflictError(message, { deviceId: [message] });
 }
 
-/** A SIM card goes in one device: refuse a SIM number that is still in use. */
-async function simFreeOrThrow(db: AppDb, simNo: string, exceptId?: string) {
-  if (!simNo.trim()) return;
-  const used = await holderOf(db, "simNo", simNo, exceptId);
-  if (!used) return;
-  const message = `SIM ${simNo.trim()} is already used on vehicle ${used.vehicleNo || "(no vehicle no.)"} (${day(used.installDate)}).`;
-  throw new ConflictError(message, { simNo: [message] });
-}
-
-/** An IMEI belongs to one device: refuse an IMEI that is still installed on a vehicle. */
-async function imeiFreeOrThrow(db: AppDb, imei: string, exceptId?: string) {
-  if (!imei.trim()) return;
-  const used = await holderOf(db, "imei", imei, exceptId);
-  if (!used) return;
-  const message = `IMEI ${imei.trim()} is already installed on vehicle ${used.vehicleNo} (${day(used.installDate)}).`;
-  throw new ConflictError(message, { imei: [message] });
-}
-
 /** Device ID, SIM number and IMEI must each be unused. */
-async function uniqueOrThrow(db: AppDb, input: { deviceId: string; simNo: string; imei?: string; kind?: string }, exceptId?: string) {
+async function uniqueOrThrow(
+  db: AppDb,
+  input: { vehicleNo?: string; deviceId: string; simNo: string; imei?: string; kind?: string },
+  exceptId?: string,
+) {
   // An uninstallation or a tampering is about a device that is already installed: the Device ID, SIM and IMEI repeat there.
   if (input.kind && input.kind !== "INSTALLATION") return;
-  await deviceFreeOrThrow(db, input.deviceId, exceptId);
+  await freeOrThrow(db, "deviceId", input.deviceId, input, exceptId);
   await deviceNotFaultyOrThrow(db, input.deviceId, exceptId);
-  await simFreeOrThrow(db, input.simNo, exceptId);
-  await imeiFreeOrThrow(db, input.imei ?? "", exceptId);
+  await freeOrThrow(db, "simNo", input.simNo, input, exceptId);
+  await freeOrThrow(db, "imei", input.imei ?? "", input, exceptId);
 }
 
 /** The latest finished installation or uninstallation of a Device ID (the work date decides, then when it was saved). */

@@ -62,6 +62,8 @@ import { flushGps, gpsBacklog, recordReading } from "../../mobile/src/local/gps"
 import {
   cancelQueuedFile,
   discardChange,
+  fixAndResend,
+  listNotices,
   flushOutbox,
   isLocalId,
   listOutbox,
@@ -74,6 +76,7 @@ import {
   retryFailed,
   write,
 } from "../../mobile/src/local/outbox";
+import { findLocalClash } from "../../mobile/src/local/clash";
 
 function memoryDb(): Db {
   const sql = new sqliteModule!.DatabaseSync(":memory:");
@@ -837,5 +840,139 @@ describe("Offline Phase 6 — knowing when the server is reachable", () => {
     expect(changes).toBe(2);
     stop();
     unsub();
+  });
+});
+
+describe.skipIf(!sqliteModule)("Offline — the same device or SIM saved twice", () => {
+  beforeEach(async () => {
+    holder.db = memoryDb();
+    await migrate(holder.db);
+    calls.length = 0;
+    files.clear();
+    failSave = false;
+    respond = () => null;
+    setOnline(false);
+    await refreshOutboxStatus();
+  });
+
+  const inst = (over: Record<string, string> = {}) => ({
+    kind: "INSTALLATION",
+    vehicleNo: "JV-4244",
+    deviceId: "9671526073607",
+    simNo: "8992300002568549805",
+    imei: "868982080182470",
+    installDate: "2026-12-18",
+    ...over,
+  });
+
+  /** A new installation saved without a signal, with two photos waiting behind it. */
+  async function queueRecord(over: Record<string, string> = {}) {
+    const localId = newLocalId();
+    const body = inst(over);
+    await write({ method: "POST", path: "/field/installations", body, label: `New installation ${body.vehicleNo}`, localId });
+    for (const n of [1, 2]) {
+      await write({
+        method: "POST",
+        path: `/field/installations/${localId}/files`,
+        label: "Photo for an installation",
+        localId: newLocalId(),
+        file: { blob: new Blob([`p${n}`], { type: "image/jpeg" }), name: `p${n}.jpg`, fields: {} },
+      });
+    }
+    return localId;
+  }
+
+  it("a record someone already saved for the same vehicle goes away with its photos, and the technician is told who", async () => {
+    await queueRecord();
+    expect(files.size).toBe(2);
+    respond = (c) => {
+      if (c.path === "/field/installations") {
+        throw new ApiError("JV-4244 with Device 9671526073607 was already recorded by Usama (2026-12-18).", 409, {}, "ALREADY_RECORDED");
+      }
+      return { id: "srv" };
+    };
+    setOnline(true);
+    await flushOutbox();
+    expect(await listOutbox()).toEqual([]);
+    expect(files.size).toBe(0);
+    expect(calls.map((c) => c.path)).toEqual(["/field/installations"]);
+    const notes = await listNotices();
+    expect(notes).toHaveLength(1);
+    expect(notes[0].text).toContain("by Usama");
+    expect(notes[0].text).toContain("2 photos");
+    expect(outboxStatus.get()).toMatchObject({ pending: 0, failed: 0, notices: 1 });
+  });
+
+  it("a device on another vehicle waits with its photos; Fix and send corrects it and sends everything", async () => {
+    const localId = await queueRecord();
+    respond = (c) => {
+      const body = c.body as { simNo?: string } | undefined;
+      if (c.path === "/field/installations" && body?.simNo === "8992300002568549805") {
+        throw new ApiError("SIM 8992300002568549805 is already used on vehicle EA-8324 (2026-12-18), recorded by Usama.", 409, {}, "ALREADY_IN_USE");
+      }
+      return c.path === "/field/installations" ? { id: "srv-1" } : { id: "file" };
+    };
+    setOnline(true);
+    await flushOutbox();
+    const items = await listOutbox();
+    expect(items.map((i) => [i.status, i.errorCode])).toEqual([
+      ["failed", "ALREADY_IN_USE"],
+      ["failed", "DEPENDS_ON_FAILED"],
+      ["failed", "DEPENDS_ON_FAILED"],
+    ]);
+    // The photos are shown with their record, and the record can be corrected here.
+    expect(items[1].parentSeq).toBe(items[0].seq);
+    expect(items[0].editable).toMatchObject({ vehicleNo: "JV-4244", simNo: "8992300002568549805" });
+    const firstKey = calls[0].idempotencyKey;
+
+    await fixAndResend(items[0].seq, { simNo: " 8992300002568549806 " });
+    expect(await listOutbox()).toEqual([]);
+    const resent = calls.filter((c) => c.path === "/field/installations").at(-1)!;
+    expect((resent.body as { simNo: string }).simNo).toBe("8992300002568549806");
+    expect(resent.idempotencyKey).not.toBe(firstKey);
+    // The photos went to the record's real id.
+    expect(calls.filter((c) => c.path.endsWith("/files")).map((c) => c.path)).toEqual([
+      "/field/installations/srv-1/files",
+      "/field/installations/srv-1/files",
+    ]);
+    expect(localId).toBeTruthy();
+  });
+
+  it("deleting a refused record deletes its waiting photos too, so nothing stays stuck", async () => {
+    await queueRecord();
+    respond = (c) => {
+      if (c.path === "/field/installations") throw new ApiError("Device is already installed on vehicle X.", 409, {}, "ALREADY_IN_USE");
+      return null;
+    };
+    setOnline(true);
+    await flushOutbox();
+    expect(await listOutbox()).toHaveLength(3);
+    await discardChange((await listOutbox())[0].seq);
+    expect(await listOutbox()).toEqual([]);
+    expect(files.size).toBe(0);
+    expect(outboxStatus.get()).toMatchObject({ pending: 0, failed: 0 });
+  });
+
+  it("without a signal, a device or SIM already saved on the phone is found before saving", async () => {
+    const localId = await queueRecord();
+    const same = await findLocalClash(inst({ vehicleNo: "jv 4244", imei: "" }));
+    expect(same).toMatchObject({ field: "deviceId", sameVehicle: true });
+    expect(same?.message).toContain("waiting to be sent");
+    const other = await findLocalClash(inst({ vehicleNo: "EA-8324", deviceId: "NEW-1" }));
+    expect(other).toMatchObject({ field: "simNo", sameVehicle: false });
+    expect(other?.message).toContain("is already on vehicle JV-4244");
+    // The record itself (finishing or changing it) does not clash with its own values.
+    expect(await findLocalClash(inst(), localId)).toBeNull();
+    // Removals and tamperings name installed devices: no check, as on the server.
+    expect(await findLocalClash(inst({ kind: "REMOVAL" }))).toBeNull();
+    // Taken off again later: free to install elsewhere.
+    await write({
+      method: "POST",
+      path: "/field/installations",
+      body: inst({ kind: "UNINSTALLATION", simNo: "", imei: "" }),
+      label: "Uninstallation JV-4244",
+      localId: newLocalId(),
+    });
+    expect(await findLocalClash(inst({ vehicleNo: "KHI-1", simNo: "", imei: "" }))).toBeNull();
   });
 });

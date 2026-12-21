@@ -55,8 +55,8 @@ const BY_CODE: Record<string, Explanation> = {
     canRetry: false,
   },
   DEPENDS_ON_FAILED: {
-    title: "An earlier change it depends on was not accepted.",
-    advice: "Fix or delete the earlier change first.",
+    title: "Waiting for the record it belongs to.",
+    advice: "That record was not accepted. Fix it or delete it; its photos go with it.",
     canRetry: false,
   },
   FILE_MISSING: {
@@ -71,8 +71,25 @@ const BY_CODE: Record<string, Explanation> = {
   },
 };
 
+/** Refusals whose own sentence says best what happened (which vehicle holds the device, and who saved it). */
+const OWN_SENTENCE: Record<string, Omit<Explanation, "title"> & { fallback: string }> = {
+  ALREADY_IN_USE: {
+    fallback: "This device or SIM is already saved on another vehicle.",
+    advice:
+      "Check the device and SIM on this vehicle. If you typed or scanned a wrong number, tap Fix and send. If yours is right, ask the office to correct the other record, then tap Try again. Your photos wait with it.",
+    canRetry: true,
+  },
+  ALREADY_RECORDED: {
+    fallback: "This vehicle was already saved with this device.",
+    advice: "Your copy is not needed. Delete it, or fix the numbers if this is a different job.",
+    canRetry: false,
+  },
+};
+
 /** What to tell the technician about a refused change. Unknown codes show the server's own sentence. */
 export function explain(code: string | null, message: string | null): Explanation {
+  const own = code ? OWN_SENTENCE[code] : undefined;
+  if (own) return { title: message || own.fallback, advice: own.advice, canRetry: own.canRetry };
   const known = code ? BY_CODE[code] : undefined;
   if (known) return known;
   return {

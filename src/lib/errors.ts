@@ -5,13 +5,16 @@ export class AppError extends Error {
   readonly status: number;
   readonly code: string;
   readonly errors?: FieldErrors;
+  /** Extra facts for the client (for example which record already holds a device). */
+  readonly details?: Record<string, unknown>;
 
-  constructor(message: string, status = 400, code = "BAD_REQUEST", errors?: FieldErrors) {
+  constructor(message: string, status = 400, code = "BAD_REQUEST", errors?: FieldErrors, details?: Record<string, unknown>) {
     super(message);
     this.name = new.target.name;
     this.status = status;
     this.code = code;
     this.errors = errors;
+    this.details = details;
   }
 }
 
@@ -48,8 +51,8 @@ export class NotFoundError extends AppError {
 /** Business-rule conflicts: invalid status move, schedule overlap, duplicate email… */
 export class ConflictError extends AppError {
   /** `code` is a short machine-readable reason (e.g. JOB_CANCELLED) the phone turns into a plain explanation. */
-  constructor(message: string, errors?: FieldErrors, code = "CONFLICT") {
-    super(message, 409, code, errors);
+  constructor(message: string, errors?: FieldErrors, code = "CONFLICT", details?: Record<string, unknown>) {
+    super(message, 409, code, errors, details);
   }
 }
 

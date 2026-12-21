@@ -13,6 +13,7 @@ import { removeInstallationLeftovers } from "./cleanup-installations";
 import type { CurrentUser } from "@/lib/auth";
 import { createDb, prismaBase, tenantContext, type AppDb } from "@/lib/db";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
+import { toErrorResponse } from "@/lib/api";
 import {
   createInstallationSchema,
   holdInstallationSchema,
@@ -352,6 +353,28 @@ describe("unique device", () => {
     await expect(installationsService.create(dbA, techA, input({ deviceId: ` ${device} ` }))).rejects.toBeInstanceOf(
       ConflictError,
     );
+  });
+
+  it("says who recorded the device first: the same vehicle is ALREADY_RECORDED, another vehicle ALREADY_IN_USE", async () => {
+    const device = `WHO-${stamp}`;
+    const first = await make(techA, dbA, { deviceId: device, vehicleNo: `WHO-${stamp}` });
+    // Technician B saved the same job offline: same vehicle (written differently) and same device.
+    const same = await make(techB, dbB, { deviceId: device, vehicleNo: ` who ${stamp} ` }).catch((e: unknown) => e);
+    expect(same).toBeInstanceOf(ConflictError);
+    const s = same as ConflictError;
+    expect(s.code).toBe("ALREADY_RECORDED");
+    expect(s.message).toContain(`by ${techA.fullName}`);
+    expect(s.details).toMatchObject({ field: "deviceId", existingId: first, by: techA.fullName });
+    // On another vehicle the device clashes: one of the two records is wrong.
+    const other = await make(techB, dbB, { deviceId: device, vehicleNo: `OTHER-${stamp}` }).catch((e: unknown) => e);
+    expect((other as ConflictError).code).toBe("ALREADY_IN_USE");
+    expect((other as ConflictError).message).toContain(`is already installed on vehicle WHO-${stamp}`);
+    expect((other as ConflictError).message).toContain(`recorded by ${techA.fullName}`);
+    expect((other as ConflictError).errors).toHaveProperty("deviceId");
+    // The phone gets the reason code and the facts in the answer.
+    const answer = (await toErrorResponse(other).json()) as { code: string; details: Record<string, unknown> };
+    expect(answer.code).toBe("ALREADY_IN_USE");
+    expect(answer.details).toMatchObject({ vehicleNo: `WHO-${stamp}`, by: techA.fullName });
   });
 
   it("lets a record keep its own Device ID when edited, and frees it when deleted", async () => {
