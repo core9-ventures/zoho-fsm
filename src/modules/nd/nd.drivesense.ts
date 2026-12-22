@@ -453,8 +453,22 @@ async function trips(site: string | undefined, kind: "created" | "running" = "cr
   return [...byVehicle.values()].sort((a, b) => a.vehicleNo.localeCompare(b.vehicleNo));
 }
 
+/** The last plant list DriveSense gave, used while it does not answer (the plants rarely change). */
+let lastPlants: NdSite[] | null = null;
+
 export const driveSenseSource = {
-  sites(): Promise<NdSite[]> {
+  async sites(): Promise<NdSite[]> {
+    try {
+      return await this.freshSites();
+    } catch (err) {
+      if (lastPlants) {
+        logger.warn({ err }, "nd.drivesense.plants_stale");
+        return lastPlants;
+      }
+      throw err;
+    }
+  },
+  freshSites(): Promise<NdSite[]> {
     return cached("plants", PLANTS_TTL, async () => {
       const plants = await get<Plant[]>("NdData/GetPlants");
       const seen = new Map<string, NdSite>();
@@ -466,6 +480,7 @@ export const driveSenseSource = {
       }
       const list = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
       rememberSites(list);
+      lastPlants = list;
       return list;
     });
   },

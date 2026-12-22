@@ -215,8 +215,8 @@ model User {
   role         Role
   customRoleId String?
   customRole   CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
-  /// Gate staff only: the Non Dedicated plant (site code, e.g. SKP) whose entries and chat they use.
-  ndSite       String?
+  /// Gate staff only: the Non Dedicated plants (site codes, e.g. SKP) whose entries and chat they use.
+  ndSites      String[]    @default([])
   isActive     Boolean     @default(true)
   lastLoginAt  DateTime?   @db.Timestamptz(3)
   createdAt    DateTime    @default(now()) @db.Timestamptz(3)
@@ -1191,15 +1191,15 @@ model NdMessage {
 /// Non Dedicated: how the vehicle test runs, one row per company (ND test settings page, Admin only). Without a row
 /// the defaults in nd.schema.ts apply.
 model NdTestConfig {
-  id               String   @id @default(cuid())
-  companyId        String   @unique
-  company          Company  @relation(fields: [companyId], references: [id])
+  id            String   @id @default(cuid())
+  companyId     String   @unique
+  company       Company  @relation(fields: [companyId], references: [id])
   /// Failed tries before a test is escalated to the Core9 team.
-  maxTries         Int      @default(3)
+  maxTries      Int      @default(3)
   /// How far back (minutes before the test) alerts and positions are looked for.
-  windowMinutes    Int      @default(60)
+  windowMinutes Int      @default(60)
   /// The checks in the order they run: [{ key, label, enabled, fix, params }].
-  checks           Json     @default("[]")
-  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
-  updatedById      String?
+  checks        Json     @default("[]")
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  updatedById   String?
 }

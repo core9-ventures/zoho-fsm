@@ -89,7 +89,9 @@ export default async function NdEntryPage({ params }: { params: Promise<{ id: st
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
           {(Object.keys(ND_ENTRY_FILES) as NdEntrySlot[]).map((slot) => {
-            const f = e.files.find((x) => x.slot === slot);
+            // The newest file of the slot (a screenshot test keeps one screenshot per try).
+            const f = e.files.findLast((x) => x.slot === slot);
+            if (slot === "IVEHICLE" && !f) return null;
             return (
               <div key={slot} className="space-y-1.5">
                 <p className="text-sm font-medium">{ND_ENTRY_FILES[slot]}</p>

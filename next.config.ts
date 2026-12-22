@@ -7,7 +7,7 @@ const { version } = JSON.parse(readFileSync("./package.json", "utf8")) as { vers
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_APP_VERSION: version },
   // Loaded from node_modules at runtime instead of being bundled (worker threads / native-ish code).
-  serverExternalPackages: ["pino", "bcryptjs", "sharp"],
+  serverExternalPackages: ["pino", "bcryptjs", "sharp", "tesseract.js", "@tesseract.js-data/eng"],
   poweredByHeader: false,
   experimental: {
     // The middleware (CORS for /api/v1) sees every request body, and Next.js cuts it off at 10 MB by default. A larger

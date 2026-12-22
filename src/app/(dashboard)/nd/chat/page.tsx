@@ -23,14 +23,9 @@ export default async function NdChatPage({ searchParams }: { searchParams: Searc
   ]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-3">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">ND chat</h1>
-        <p className="text-muted-foreground text-sm">
-          Gate staff, the Core9 team and the bot. Send a vehicle number (for example &quot;GLTE-512 alerts&quot;) with the
-          Bilty photo to start a test, and &quot;check again&quot; or &quot;dobara&quot; after a fix.
-        </p>
-      </div>
+    // The chat fills the whole area under the top bar, edge to edge, so more messages fit (like WhatsApp Web).
+    <div className="-m-4 flex h-[calc(100svh-3.5rem)] flex-col md:-m-6">
+      <h1 className="sr-only">ND chat</h1>
       <NdChat
         key={site}
         sites={sites}

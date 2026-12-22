@@ -38,8 +38,8 @@ const userFields = {
   phone: optionalText(50),
   role: z.enum(STAFF_ROLES),
   customRoleId: z.string().min(1).nullable().optional(),
-  /** Gate staff only: their Non Dedicated plant (site code). */
-  ndSite: z.string().trim().max(20).nullable().optional(),
+  /** Gate staff only: their Non Dedicated plants (site codes), at least one. */
+  ndSites: z.array(z.string().trim().min(1).max(20)).max(100).optional(),
 };
 
 export const createUserSchema = z.object({
@@ -78,7 +78,7 @@ export type UserDto = {
   role: StaffRole;
   customRoleId: string | null;
   customRoleName: string | null;
-  ndSite: string | null;
+  ndSites: string[];
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;

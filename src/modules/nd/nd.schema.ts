@@ -208,8 +208,15 @@ export const alarmLabel = (type: string, fallback?: string | null) =>
 
 export type NdCheck = { key: NdCheckKey; label: string; status: "OK" | "FAIL" | "WAIT"; note?: string; fix?: string };
 
-/** The file slots of an entry: the Bilty photo and a second file. */
-export const ND_ENTRY_FILES = { BILTY: "Bilty photo", OTHER: "Second file (driver or vehicle photo)" } as const;
+/** The file slots of an entry: the Bilty photo, a second file, and the iVehicle screenshot that started a photo test. */
+export const ND_ENTRY_FILES = {
+  BILTY: "Bilty photo",
+  OTHER: "Second file (driver or vehicle photo)",
+  IVEHICLE: "iVehicle screenshot",
+} as const;
+
+/** The note on an entry started by an iVehicle screenshot in the chat (its test: the four ticks, then DSM only). */
+export const ND_IVEHICLE_NOTE = "From the iVehicle screenshot";
 export type NdEntrySlot = keyof typeof ND_ENTRY_FILES;
 
 export const ND_ENTITY = { ENTRY: "ND_ENTRY", MESSAGE: "ND_MESSAGE" } as const;

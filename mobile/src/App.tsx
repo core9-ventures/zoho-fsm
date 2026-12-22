@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { NdLayout } from "./components/NdLayout";
 import { OfficeLayout } from "./components/OfficeLayout";
 import { TechLayout } from "./components/TechLayout";
 import { Account } from "./pages/Account";
@@ -25,11 +26,27 @@ import { WorkOrders } from "./pages/office/WorkOrders";
 import { MyInstallations } from "./pages/MyInstallations";
 import { MyJobs } from "./pages/MyJobs";
 import { NewInstallation } from "./pages/NewInstallation";
+import { NdChatRoom } from "./pages/nd/NdChatRoom";
+import { NdEntries } from "./pages/nd/NdEntries";
+import { NdEntryDetail } from "./pages/nd/NdEntryDetail";
+import { NdNewEntry } from "./pages/nd/NdNewEntry";
+import { NdPlants } from "./pages/nd/NdPlants";
 import { useSession } from "./session";
 import { Spinner } from "./ui/kit";
 
 // The map library is large: load it only when the Live map screen is opened.
 const LiveMap = lazy(() => import("./pages/office/LiveMap").then((m) => ({ default: m.LiveMap })));
+
+/** The ND (Non Dedicated) screens: gate staff get only these; Admin and Dispatcher find them in the menu. */
+const ndRoutes = (
+  <>
+    <Route path="/nd/chat" element={<NdPlants />} />
+    <Route path="/nd/chat/:site" element={<NdChatRoom />} />
+    <Route path="/nd/entries" element={<NdEntries />} />
+    <Route path="/nd/entries/new" element={<NdNewEntry />} />
+    <Route path="/nd/entries/:id" element={<NdEntryDetail />} />
+  </>
+);
 
 export function App() {
   const { role, restoring } = useSession();
@@ -61,9 +78,22 @@ export function App() {
     );
   }
 
+  if (role === "ND") {
+    return (
+      <Routes>
+        <Route element={<NdLayout />}>
+          {ndRoutes}
+          <Route path="/account" element={<Account />} />
+          <Route path="*" element={<Navigate to="/nd/chat" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
+
   return (
     <Routes>
       <Route element={<OfficeLayout />}>
+        {ndRoutes}
         <Route path="/dispatch" element={<Dispatch />} />
         <Route path="/work-orders" element={<WorkOrders />} />
         <Route path="/work-orders/:id" element={<WorkOrderDetail />} />

@@ -7,7 +7,8 @@ const ND_ROLES = ["ADMIN", "DISPATCHER", "GATE_STAFF"] as const;
 
 /**
  * GET /api/v1/nd/messages?site=SKP[&after=ISO] — a plant's chat: `messages` (only newer ones when `after` is given)
- * and `state` (deleted or not, and how many have read each of the latest messages).
+ * `state` (deleted or not, and how many have read each of the latest messages) and `bot` (what the bot is busy
+ * with now, for the "ND Bot is testing…" bubble, or null).
  */
 export const GET = route(
   { roles: ND_ROLES, query: z.object({ site: z.string().trim().min(1).max(20), after: z.string().max(40).optional() }) },
@@ -16,7 +17,7 @@ export const GET = route(
       ndService.messages(db, user, query.site, query.after),
       ndService.messageStates(db, user, query.site),
     ]);
-    return { messages, state };
+    return { messages, state, bot: ndService.botStatus(user, query.site) };
   },
 );
 

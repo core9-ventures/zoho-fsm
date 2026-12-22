@@ -29,3 +29,20 @@ export async function saveFile(blob: Blob, fileName: string): Promise<void> {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/**
+ * Opens a file (a PDF or video from the ND chat) in the phone's own app for that type. In a browser it opens in a
+ * new tab.
+ */
+export async function openFile(blob: Blob, fileName: string): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    const { FileOpener } = await import("@capacitor-community/file-opener");
+    const safe = fileName.replace(/[^\w.-]+/g, "_") || "file";
+    const written = await Filesystem.writeFile({ path: safe, data: await toBase64(blob), directory: Directory.Cache });
+    await FileOpener.open({ filePath: written.uri, contentType: blob.type || "application/octet-stream", openWithDefault: true });
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  window.open(url, "_blank", "noopener");
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

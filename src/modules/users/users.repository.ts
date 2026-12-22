@@ -10,7 +10,7 @@ export const userSelect = {
   phone: true,
   role: true,
   customRoleId: true,
-  ndSite: true,
+  ndSites: true,
   customRole: { select: { name: true, permissions: true } },
   isActive: true,
   lastLoginAt: true,

@@ -23,7 +23,7 @@ const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_DATABASE_URL 
 const stamp = Date.now().toString(36);
 
 let companyId: string;
-const users: Record<"kbf" | "skp" | "office" | "admin", { user: CurrentUser; db: AppDb }> = {} as never;
+const users: Record<"kbf" | "skp" | "office" | "admin" | "both", { user: CurrentUser; db: AppDb }> = {} as never;
 
 const asUser = (u: { id: string; role: string; companyId: string | null; fullName: string; email: string }) =>
   ({
@@ -43,9 +43,10 @@ const bilty = () => new File([TINY_PNG], "bilty.png", { type: "image/png" });
 beforeAll(async () => {
   const admin = await owner.user.findFirstOrThrow({ where: { email: "admin@demo.local" } });
   companyId = admin.companyId!;
-  const make = async (key: "kbf" | "skp" | "office" | "admin", role: "GATE_STAFF" | "DISPATCHER" | "ADMIN", ndSite: string | null) => {
+  const make = async (key: "kbf" | "skp" | "office" | "admin" | "both", role: "GATE_STAFF" | "DISPATCHER" | "ADMIN", ndSite: string | string[] | null) => {
+    const ndSites = ndSite === null ? [] : Array.isArray(ndSite) ? ndSite : [ndSite];
     const u = await owner.user.create({
-      data: { companyId, fullName: `ND test ${key}`, email: `nd-${key}-${stamp}@test.local`, role, ndSite, passwordHash: "x" },
+      data: { companyId, fullName: `ND test ${key}`, email: `nd-${key}-${stamp}@test.local`, role, ndSites, passwordHash: "x" },
     });
     users[key] = { user: asUser(u), db: createDb(tenantContext(companyId, u.id)) };
   };
@@ -53,6 +54,7 @@ beforeAll(async () => {
   await make("skp", "GATE_STAFF", "SKP");
   await make("office", "DISPATCHER", null);
   await make("admin", "ADMIN", null);
+  await make("both", "GATE_STAFF", ["KBF", "SKP"]);
 });
 
 afterAll(async () => {
@@ -81,6 +83,25 @@ describe("ND entries", () => {
     expect((await ndService.sites(db, user)).map((s) => s.code)).toEqual(["KBF"]);
     await expect(create("kbf", "SKP", "GLTE-512")).rejects.toBeInstanceOf(ForbiddenError);
     expect((await ndService.sites(users.office.db, users.office.user)).length).toBeGreaterThan(1);
+  });
+
+  it("gate staff with two plants use both, and only those", async () => {
+    const { db, user } = users.both;
+    expect((await ndService.sites(db, user)).map((s) => s.code).sort()).toEqual(["KBF", "SKP"]);
+    const kbf = await ndService.createEntry(db, user, { site: "KBF", vehicleNo: "TLC-145", note: "" }, { BILTY: bilty() });
+    const skp = await ndService.createEntry(db, user, { site: "SKP", vehicleNo: "GLTE-512", note: "" }, { BILTY: bilty() });
+    await expect(
+      ndService.createEntry(db, user, { site: "ISB/PSW", vehicleNo: "GLTE-512", note: "" }, { BILTY: bilty() }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    const mine = await ndService.listEntries(db, user, ndEntryListQuerySchema.parse({ pageSize: 100 }));
+    expect(mine.items.map((e) => e.id)).toEqual(expect.arrayContaining([kbf.id, skp.id]));
+    expect(mine.items.every((e) => ["KBF", "SKP"].includes(e.site))).toBe(true);
+    const onlySkp = await ndService.listEntries(db, user, ndEntryListQuerySchema.parse({ site: "SKP", pageSize: 100 }));
+    expect(onlySkp.items.every((e) => e.site === "SKP")).toBe(true);
+    const other = await ndService.listEntries(db, user, ndEntryListQuerySchema.parse({ site: "ISB/PSW" }));
+    expect(other.items).toHaveLength(0);
+    await expect(ndService.sendMessage(db, user, { site: "SKP", body: "hello" })).resolves.toBeTruthy();
+    await expect(ndService.sendMessage(db, user, { site: "ISB/PSW", body: "hello" })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("needs the Bilty photo; saving runs the test and posts it in the chat", async () => {

@@ -47,8 +47,12 @@ async function main() {
     const existing = await prisma.user.findFirst({ where: { companyId, email: g.email } });
     const user =
       existing ??
-      (await prisma.user.create({ data: { ...g, companyId, role: "GATE_STAFF", passwordHash }, select: { id: true, fullName: true } }));
-    if (existing && existing.ndSite !== g.ndSite) await prisma.user.update({ where: { id: existing.id }, data: { ndSite: g.ndSite } });
+      (await prisma.user.create({
+        data: { fullName: g.fullName, email: g.email, ndSites: [g.ndSite], companyId, role: "GATE_STAFF", passwordHash },
+        select: { id: true, fullName: true },
+      }));
+    if (existing && !existing.ndSites.includes(g.ndSite))
+      await prisma.user.update({ where: { id: existing.id }, data: { ndSites: [...existing.ndSites, g.ndSite] } });
     gateBySite.set(g.ndSite, { id: user.id, fullName: user.fullName });
     console.log(`${existing ? "exists " : "created"}  ${g.email} (${g.ndSite})`);
   }

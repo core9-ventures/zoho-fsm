@@ -13,6 +13,7 @@ import {
   Download,
   Factory,
   FileText,
+  ImageUp,
   Info,
   Loader2,
   MessagesSquare,
@@ -43,6 +44,8 @@ import { ND_DELETE_MINUTES, type NdMessageDto, type NdMessageInfo, type NdMessag
 import type { NdSite } from "@/modules/nd/nd.source";
 
 const POLL_MS = 4000;
+/** While the bot is testing, the chat looks again sooner so its answer shows quickly. */
+const BUSY_POLL_MS = 1500;
 
 /** "3PL (PSW) (0706)" → { name: "3PL (PSW)", code: "0706" }; a name without a code in brackets stays whole. */
 function splitSite(full: string): { name: string; code: string | null } {
@@ -82,6 +85,15 @@ function snippet(m: { body: string; fileKind?: string | null; file?: { kind: str
 }
 
 /** The best recording format this browser supports (Chrome/Android: webm, Safari/iOS: mp4). */
+/** What can be sent in the chat: photos, videos, voice notes and PDFs (the same as the file picker). */
+const SENDABLE = /^(image|video|audio)\/|^application\/pdf$/;
+const SENDABLE_ACCEPT = "image/*,audio/*,video/*,application/pdf";
+
+function sizeText(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 function recorderType() {
   if (typeof MediaRecorder === "undefined") return "";
   return ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
@@ -157,6 +169,8 @@ export function NdChat({
   const [messages, setMessages] = useState<NdMessageDto[]>(initial);
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  /** What the bot is busy with in this chat ("Testing JZ-8115"), shown as an animated bubble; null when idle. */
+  const [botBusy, setBotBusy] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [recording, setRecording] = useState<{ started: number; stream: MediaStream } | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -171,6 +185,9 @@ export function NdChat({
   const stretchStart = useRef<number | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** A file dragged over the chat (the drop area shows); a counter because dragenter/dragleave fire per child. */
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
   const last = useRef<string | undefined>(initial.at(-1)?.createdAt);
   /** The message being answered (shown above the box), the one whose menu is open, Info, and Delete. */
   const [replyTo, setReplyTo] = useState<NdMessageDto | null>(null);
@@ -225,10 +242,14 @@ export function NdChat({
     const qs = new URLSearchParams({ site, ...(last.current ? { after: last.current } : {}) });
     try {
       const res = await fetch(`/api/v1/nd/messages?${qs}`, { cache: "no-store" });
-      const json = (await res.json()) as { success?: boolean; data?: { messages: NdMessageDto[]; state: NdMessageState[] } };
+      const json = (await res.json()) as {
+        success?: boolean;
+        data?: { messages: NdMessageDto[]; state: NdMessageState[]; bot?: { label: string } | null };
+      };
       if (res.ok && json.success && json.data) {
         add(json.data.messages);
         applyState(json.data.state);
+        setBotBusy(json.data.bot?.label ?? null);
       }
     } catch {
       // Offline for a moment: the next poll tries again.
@@ -270,13 +291,13 @@ export function NdChat({
   useEffect(() => {
     const t = setInterval(() => {
       if (document.visibilityState === "visible") void poll();
-    }, POLL_MS);
+    }, botBusy ? BUSY_POLL_MS : POLL_MS);
     return () => clearInterval(t);
-  }, [poll]);
+  }, [poll, botBusy]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages.length]);
+  }, [messages.length, botBusy]);
 
   useEffect(() => {
     if (!recording) return;
@@ -316,10 +337,27 @@ export function NdChat({
   async function submit() {
     if (await send(text, file)) {
       setText("");
-      setFile(null);
-      if (fileInput.current) fileInput.current.value = "";
+      closePreview();
     }
   }
+
+  /** A file chosen, dropped or pasted: shown large with a caption box before it is sent (like WhatsApp). */
+  function pick(f: File | null | undefined) {
+    if (!f) return;
+    if (!SENDABLE.test(f.type)) {
+      toast.error("Send a photo, video, voice note or PDF.");
+      return;
+    }
+    if (!site) return;
+    setFile(f);
+  }
+
+  function closePreview() {
+    setFile(null);
+    if (fileInput.current) fileInput.current.value = "";
+  }
+
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 
   async function startRecording() {
     const type = recorderType();
@@ -444,12 +482,18 @@ export function NdChat({
   };
 
   return (
-    <div className="bg-card flex h-[calc(100dvh-12rem)] min-h-[28rem] overflow-hidden rounded-xl border shadow-sm">
+    <div className="bg-card flex min-h-0 flex-1 overflow-hidden">
       {sites.length > 1 && (
         <nav aria-label="Plants" className="bg-muted/20 flex w-48 shrink-0 flex-col border-r sm:w-64">
           <div className="flex items-center justify-between border-b px-4 py-3">
             <p className="flex items-center gap-2 text-sm font-semibold">
               <Factory className="text-muted-foreground size-4" /> Plants
+              <span
+                title={`Gate staff, the Core9 team and the bot. Send a vehicle number (for example "GLTE-512 alerts") with the Bilty photo, or a screenshot of the iVehicle main screen, to start a test, and "check again" or "dobara" after a fix.`}
+                className="text-muted-foreground cursor-help"
+              >
+                <Info className="size-3.5" aria-label="How the ND chat works" />
+              </span>
             </p>
             <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs tabular-nums">{sites.length}</span>
           </div>
@@ -496,7 +540,54 @@ export function NdChat({
         </nav>
       )}
 
-      <section className="flex min-w-0 flex-1 flex-col" aria-label={`Chat of ${current?.name ?? "plant"}`}>
+      <section
+        className="relative flex min-w-0 flex-1 flex-col"
+        aria-label={`Chat of ${current?.name ?? "plant"}`}
+        onDragEnter={(e) => {
+          if (!hasFiles(e) || !site) return;
+          e.preventDefault();
+          dragDepth.current += 1;
+          setDragging(true);
+        }}
+        onDragOver={(e) => {
+          if (!hasFiles(e) || !site) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+        }}
+        onDragLeave={(e) => {
+          if (!hasFiles(e)) return;
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          if (dragDepth.current === 0) setDragging(false);
+        }}
+        onDrop={(e) => {
+          if (!hasFiles(e)) return;
+          e.preventDefault();
+          dragDepth.current = 0;
+          setDragging(false);
+          pick(e.dataTransfer.files[0]);
+        }}
+      >
+        {dragging && (
+          <div className="pointer-events-none absolute inset-2 z-30 flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-emerald-500 bg-emerald-500/10 backdrop-blur-sm">
+            <span className="flex size-16 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg">
+              <ImageUp className="size-8" />
+            </span>
+            <p className="text-lg font-semibold">Drop the photo here</p>
+            <p className="text-muted-foreground text-sm">Photos, videos, voice notes and PDFs</p>
+          </div>
+        )}
+        {file && (
+          <FilePreview
+            file={file}
+            caption={text}
+            onCaption={setText}
+            onClose={closePreview}
+            onSend={() => void submit()}
+            onChange={() => fileInput.current?.click()}
+            sending={sending}
+            replyTo={replyTo ? `Replying to ${replyTo.mine ? "yourself" : replyTo.authorName}: ${snippet(replyTo)}` : null}
+          />
+        )}
         <header className="flex items-center justify-between gap-3 border-b px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-3">
             {current && (
@@ -669,6 +760,7 @@ export function NdChat({
               </div>
             );
           })}
+          {botBusy && <BotWorking label={botBusy} />}
           <div ref={bottom} />
         </div>
 
@@ -683,15 +775,6 @@ export function NdChat({
                 <p className="text-muted-foreground truncate text-xs">{snippet(replyTo)}</p>
               </div>
               <button type="button" aria-label="Cancel the reply" onClick={() => setReplyTo(null)}>
-                <X className="size-4" />
-              </button>
-            </div>
-          )}
-          {file && (
-            <div className="bg-muted flex items-center gap-2 rounded-md px-2 py-1 text-sm">
-              <Paperclip className="size-4" />
-              <span className="min-w-0 flex-1 truncate">{file.name}</span>
-              <button type="button" aria-label="Remove the file" onClick={() => setFile(null)}>
                 <X className="size-4" />
               </button>
             </div>
@@ -735,8 +818,8 @@ export function NdChat({
                 ref={fileInput}
                 type="file"
                 className="hidden"
-                accept="image/*,audio/*,video/*,application/pdf"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                accept={SENDABLE_ACCEPT}
+                onChange={(e) => pick(e.target.files?.[0])}
               />
               <Button
                 type="button"
@@ -752,6 +835,14 @@ export function NdChat({
                 ref={textBox}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+                onPaste={(e) => {
+                  // A copied photo (a screenshot, Ctrl+V) opens the preview like a chosen one.
+                  const pasted = Array.from(e.clipboardData.files)[0];
+                  if (pasted) {
+                    e.preventDefault();
+                    pick(pasted);
+                  }
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Escape" && replyTo) setReplyTo(null);
                   if (e.key === "Enter" && !e.shiftKey) {
@@ -952,6 +1043,132 @@ function MessageInfoDialog({ message, onClose, timeZone }: { message: NdMessageD
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** "ND Bot · Testing JZ-8115 • • •" with bouncing dots, while the bot reads a photo or runs a test. */
+function BotWorking({ label }: { label: string }) {
+  return (
+    <div className="mt-3 flex items-end gap-2" role="status" aria-live="polite">
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white" aria-hidden>
+        <Bot className="size-4 animate-pulse" />
+      </span>
+      <div className="rounded-2xl rounded-bl-md border border-sky-500/30 bg-sky-50 px-3 py-2 text-sm text-sky-950 shadow-sm dark:bg-sky-950/70 dark:text-sky-50">
+        <p className="mb-0.5 text-xs font-semibold text-sky-700 dark:text-sky-300">ND Bot</p>
+        <p className="flex items-center gap-2">
+          <span>{label}</span>
+          <span className="flex items-center gap-1 pt-1" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="size-1.5 animate-bounce rounded-full bg-sky-500" style={{ animationDelay: `${i * 160}ms` }} />
+            ))}
+          </span>
+        </p>
+        <p className="text-muted-foreground mt-0.5 text-xs">Please wait, this takes a few seconds.</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The chosen photo (or video, voice note, PDF) shown large over the chat before it is sent, with a caption box and
+ * Send, like WhatsApp. Esc closes it.
+ */
+function FilePreview({
+  file,
+  caption,
+  onCaption,
+  onClose,
+  onSend,
+  onChange,
+  sending,
+  replyTo,
+}: {
+  file: File;
+  caption: string;
+  onCaption: (v: string) => void;
+  onClose: () => void;
+  onSend: () => void;
+  onChange: () => void;
+  sending: boolean;
+  replyTo: string | null;
+}) {
+  // Made and freed in the same effect: with useMemo, React's double effect run in development frees it too early.
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  const kind = file.type.split("/")[0];
+  return (
+    <div
+      className="bg-card absolute inset-0 z-20 flex flex-col"
+      role="dialog"
+      aria-label="Send a file"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+    >
+      <div className="flex items-center gap-3 border-b px-3 py-2.5">
+        <Button type="button" variant="ghost" size="icon" className="rounded-full" aria-label="Close the preview" onClick={onClose}>
+          <X />
+        </Button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{file.name || "Pasted photo"}</p>
+          <p className="text-muted-foreground text-xs">{sizeText(file.size)}</p>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={onChange}>
+          <Paperclip /> Change
+        </Button>
+      </div>
+      <div className="bg-muted/30 flex min-h-0 flex-1 items-center justify-center p-4 sm:p-8">
+        {!url ? null : kind === "image" ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={url} alt={file.name || "Photo to send"} className="max-h-full max-w-full rounded-lg object-contain shadow-lg" />
+        ) : kind === "video" ? (
+          <video src={url} controls className="max-h-full max-w-full rounded-lg shadow-lg" />
+        ) : kind === "audio" ? (
+          <audio src={url} controls className="w-full max-w-md" />
+        ) : (
+          <div className="bg-card flex flex-col items-center gap-3 rounded-xl border px-10 py-8 shadow-sm">
+            <FileText className="text-muted-foreground size-14" />
+            <p className="max-w-xs truncate font-medium">{file.name}</p>
+            <p className="text-muted-foreground text-xs">PDF · {sizeText(file.size)}</p>
+          </div>
+        )}
+      </div>
+      <div className="space-y-2 border-t px-3 py-2.5">
+        {replyTo && <p className="text-muted-foreground truncate border-l-4 border-emerald-500 pl-2 text-xs">{replyTo}</p>}
+        <div className="mx-auto flex max-w-3xl items-end gap-2">
+          <Textarea
+            autoFocus
+            value={caption}
+            onChange={(e) => onCaption(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                onSend();
+              }
+            }}
+            rows={1}
+            maxLength={2000}
+            placeholder="Add a caption"
+            aria-label="Caption"
+            className="bg-muted/40 max-h-32 min-h-10 flex-1 resize-none rounded-3xl border-transparent px-4 py-2.5 shadow-none focus-visible:border-emerald-500/50"
+          />
+          <Button
+            type="button"
+            size="icon"
+            className="size-12 shrink-0 rounded-full bg-emerald-600 text-white shadow-md hover:bg-emerald-700"
+            aria-label="Send"
+            onClick={onSend}
+            disabled={sending}
+          >
+            {sending ? <Loader2 className="animate-spin" /> : <Send />}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 

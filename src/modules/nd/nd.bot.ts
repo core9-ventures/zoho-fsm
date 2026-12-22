@@ -56,7 +56,14 @@ export function runDummyTest(vehicle: NdVehicle | undefined, attempt: number, co
  *
  *   When it is fixed, send "check again" or "dobara".
  */
-export function testReply(vehicleNo: string, outcome: TestOutcome, attempt: number, maxTries: number = ND_DEFAULT_CONFIG.maxTries): string {
+export function testReply(
+  vehicleNo: string,
+  outcome: TestOutcome,
+  attempt: number,
+  maxTries: number = ND_DEFAULT_CONFIG.maxTries,
+  /** The last line of a Not OK answer: what to send once it is fixed. */
+  again = 'When it is fixed, send "check again" or "dobara".',
+): string {
   if (outcome.status === "OK") {
     const passed = outcome.checks.filter((c) => c.status === "OK").length;
     const byHand = outcome.checks.filter((c) => c.status === "WAIT");
@@ -79,7 +86,24 @@ export function testReply(vehicleNo: string, outcome: TestOutcome, attempt: numb
       `Still failing after ${maxTries} ${maxTries === 1 ? "try" : "tries"}. The Core9 ND team will call the site.`,
       ...problems,
     ].join("\n");
-  return [`${vehicleNo} · Not OK ✖`, `Try ${attempt} of ${maxTries}`, ...problems, "", 'When it is fixed, send "check again" or "dobara".'].join("\n");
+  return [`${vehicleNo} · Not OK ✖`, `Try ${attempt} of ${maxTries}`, ...problems, "", again].join("\n");
+}
+
+export const NO_ALERT_NOTE = "No DSM alert from this vehicle yet";
+export const NO_ALERT_FIX = "Please generate an alert (for example the driver closes the eyes for 3 seconds), then we will be able to verify it.";
+
+/**
+ * A DSM check that failed because the vehicle sent no DSM alert at all (not because of missing photos/videos) says
+ * so plainly: the gate has to make one. Changes the outcome in place and says whether it did.
+ */
+export function explainNoAlert(outcome: TestOutcome): boolean {
+  const dsm = outcome.checks.find((c) => c.key === "DSM" && c.status === "FAIL" && /^0 DSM alerts?\b/.test(c.note ?? ""));
+  if (!dsm) return false;
+  // "0 DSM alerts in the last 60 minutes (need 1)" → "No DSM alert from this vehicle in the last 60 minutes"
+  dsm.note = (dsm.note ?? "").replace(/^0 DSM alerts? in/, "No DSM alert from this vehicle in").replace(/\s*\(need \d+\)$/, "");
+  dsm.fix = NO_ALERT_FIX;
+  outcome.result = `${dsm.label}: ${NO_ALERT_NOTE}. Fix: ${NO_ALERT_FIX}`;
+  return true;
 }
 
 /** "check again", "dobara" (Roman Urdu), "دوبارہ" (Urdu). */

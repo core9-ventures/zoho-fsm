@@ -1,13 +1,32 @@
 import "server-only";
+import { after } from "next/server";
 import type { Prisma } from "@prisma/client";
 import type { CurrentUser } from "@/lib/auth";
 import type { AppDb } from "@/lib/db";
 import { dateRangeWhere } from "@/lib/date-range";
 import { BadRequestError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { paged, toSkipTake, type PagedResult } from "@/lib/pagination";
-import { baseType, deleteStoredFile, isAudioType, isVideoType, nameForType, safeFileName, saveFile } from "@/lib/storage";
+import {
+  baseType,
+  deleteStoredFile,
+  isAudioType,
+  isVideoType,
+  nameForType,
+  safeFileName,
+  saveFile,
+} from "@/lib/storage";
+import { logger } from "@/lib/logger";
 import { nullIfEmpty } from "@/lib/validation";
-import { BOT_NAME, asksRetest, runDummyTest, testReply, vehicleInText } from "./nd.bot";
+import {
+  BOT_NAME,
+  NO_ALERT_FIX,
+  asksRetest,
+  explainNoAlert,
+  runDummyTest,
+  testReply,
+  vehicleInText,
+  type TestOutcome,
+} from "./nd.bot";
 import {
   ND_ENTITY,
   completeConfig,
@@ -30,13 +49,16 @@ import {
   ND_TAMPER_TYPES,
   type NdRunningTrip,
   type NdTamperWatch,
+  ND_IVEHICLE_NOTE,
 } from "./nd.schema";
 import { runLiveTest } from "./nd.checks";
+import { driveSenseAlerts } from "./nd.drivesense";
+import { readIVehicleScreen, type IVehicleRead } from "./nd.ivehicle";
 import { ndSource, ndSourceIsLive } from "./nd.data";
-import { pkTimeAgo, siteName, vehicleKey, type NdSite } from "./nd.source";
+import { pkTimeAgo, siteName, vehicleKey, type NdSite, type NdVehicle } from "./nd.source";
 
 /**
- * Non Dedicated (ND): vehicle test entries and the per-plant chat. Gate staff see only their own plant; Admin and
+ * Non Dedicated (ND): vehicle test entries and the per-plant chat. Gate staff see only their own plants; Admin and
  * Dispatcher see every plant. Files (Bilty photo, second file, chat photos and voice notes) are attachments kept
  * exactly as sent.
  */
@@ -47,17 +69,21 @@ const companyOf = (actor: CurrentUser) => {
 };
 
 /** The one plant a gate staff member works at; null for the office (every plant). */
-async function ownSite(db: AppDb, actor: CurrentUser): Promise<string | null> {
+/** The plants a gate staff member may use; null for everyone else (all plants). */
+async function ownSites(db: AppDb, actor: CurrentUser): Promise<string[] | null> {
   if (actor.role !== "GATE_STAFF") return null;
-  const me = await db.user.findFirst({ where: { id: actor.id }, select: { ndSite: true } });
-  if (!me?.ndSite) throw new ForbiddenError("Your account has no plant yet. Ask an admin to set it on your user.");
-  return me.ndSite;
+  const me = await db.user.findFirst({ where: { id: actor.id }, select: { ndSites: true } });
+  if (!me?.ndSites.length) throw new ForbiddenError("Your account has no plant yet. Ask an admin to set it on your user.");
+  return me.ndSites;
 }
+
+/** A Prisma filter on `site` for these plants (nothing when the user sees all). */
+const siteFilter = (own: string[] | null) => (own ? { site: { in: own } } : {});
 
 /** The plant asked for, if this user may use it. */
 async function siteOrThrow(db: AppDb, actor: CurrentUser, site: string): Promise<string> {
-  const own = await ownSite(db, actor);
-  if (own && own !== site) throw new ForbiddenError("You can only use the plant of your account.");
+  const own = await ownSites(db, actor);
+  if (own && !own.includes(site)) throw new ForbiddenError("You can only use the plants of your account.");
   if (!(await ndSource.sites()).some((s) => s.code === site))
     throw new BadRequestError("Choose a plant from the list.", { site: ["Choose a plant from the list."] });
   return site;
@@ -111,7 +137,13 @@ async function attach(db: AppDb, companyId: string, entityType: string, entityId
   }
 }
 
-const toFile = (a: { id: string; fileName: string; contentType: string | null; kind: string; slot: string | null }): NdFile => ({
+const toFile = (a: {
+  id: string;
+  fileName: string;
+  contentType: string | null;
+  kind: string;
+  slot: string | null;
+}): NdFile => ({
   id: a.id,
   fileName: a.fileName,
   contentType: a.contentType,
@@ -177,19 +209,132 @@ async function botSays(db: AppDb, companyId: string, site: string, body: string,
   });
 }
 
+/**
+ * What the bot is busy with in each plant's chat ("Reading the photo", "Testing JZ-8115"), shown there as an animated
+ * "ND Bot is testing…" bubble. Kept in memory (one web server); an entry older than 3 minutes is ignored.
+ */
+const g = globalThis as unknown as { __ndBotBusy?: Map<string, { label: string; until: number; token: symbol }> };
+const botBusy = (g.__ndBotBusy ??= new Map());
+
+/** Marks the bot busy in a plant's chat; call the returned function when done (a later mark replaces this one). */
+function botWorking(companyId: string, site: string, label: string): () => void {
+  const key = `${companyId}:${site}`;
+  const token = Symbol(label);
+  botBusy.set(key, { label, until: Date.now() + 180_000, token });
+  return () => {
+    if (botBusy.get(key)?.token === token) botBusy.delete(key);
+  };
+}
+
 /** The company's ND test settings (the defaults until an admin saves them). */
 async function testConfig(db: AppDb): Promise<NdTestConfig> {
   const row = await db.ndTestConfig.findFirst({ select: { maxTries: true, windowMinutes: true, checks: true } });
   return completeConfig(row);
 }
 
-/** Runs the vehicle test once more on an entry (live on DriveSense, or the dummy) and posts the result in the plant's chat. */
-async function test(db: AppDb, companyId: string, entry: { id: string; site: string; vehicleNo: string; attempts: number }) {
+const settingOf = (config: NdTestConfig, key: NdCheck["key"]) =>
+  config.checks.find((c) => c.key === key) ?? ND_DEFAULT_CONFIG.checks.find((c) => c.key === key)!;
+
+type ScreenRead = Extract<IVehicleRead, { isIVehicle: true }>;
+const SEND_SCREEN = "When it is fixed, send a new screenshot of the iVehicle main screen.";
+
+/** "Vehicle online" from the four ticks on an iVehicle screenshot (`foundAs`: how the vehicle was found on DriveSense). */
+function onlineFromScreen(config: NdTestConfig, read: ScreenRead, foundAs: string): NdCheck {
+  const setting = settingOf(config, "ONLINE");
+  const notGreen = read.ticks.filter((t) => t.ok === false).map((t) => t.label);
+  const unread = read.ticks.filter((t) => t.ok === null).map((t) => t.label);
+  if (!notGreen.length && !unread.length)
+    return {
+      key: "ONLINE",
+      label: setting.label,
+      status: "OK",
+      note: `All four ticks green on the iVehicle screen · ${foundAs}`,
+    };
+  const note = [
+    notGreen.length ? `No green tick on the iVehicle screen: ${notGreen.join(", ")}` : "",
+    unread.length ? `Could not be read on the screenshot: ${unread.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join(". ");
+  const fix = notGreen.length
+    ? setting.fix?.trim() || "Ask the Core9 team."
+    : "Send a clear screenshot of the iVehicle main screen.";
+  return { key: "ONLINE", label: setting.label, status: "FAIL", note, fix };
+}
+
+/**
+ * The test of an entry started by an iVehicle screenshot: "Vehicle online" comes from the screenshot's four ticks;
+ * when they are all green, only the DSM check runs (live on DriveSense, or the dummy).
+ */
+async function screenOutcome(
+  vehicleNo: string,
+  attempt: number,
+  config: NdTestConfig,
+  online: NdCheck,
+): Promise<TestOutcome> {
+  const dsm = { ...settingOf(config, "DSM"), enabled: true };
+  if (online.status !== "OK")
+    return {
+      status: attempt >= config.maxTries ? "ESCALATED" : "NOT_OK",
+      checks: [
+        online,
+        { key: "DSM", label: dsm.label, status: "WAIT", note: "Checked once all four ticks are green." },
+      ],
+      result: `${online.label}: ${online.note}. Fix: ${online.fix}`,
+    };
+  const only: NdTestConfig = { ...config, checks: [dsm] };
+  const o = ndSourceIsLive()
+    ? await runLiveTest(vehicleNo, attempt, only)
+    : runDummyTest(await ndSource.vehicle(vehicleNo), attempt, only);
+  const outcome: TestOutcome = { ...o, checks: [online, ...o.checks] };
+  explainNoAlert(outcome);
+  return outcome;
+}
+
+/**
+ * Runs the vehicle test once more on an entry (live on DriveSense, or the dummy) and posts the result in the plant's
+ * chat. An entry started by an iVehicle screenshot takes "Vehicle online" from `online` (a new screenshot) or from its
+ * last test; while its ticks were not all green, only a new screenshot can test it again.
+ */
+async function test(db: AppDb, companyId: string, entry: EntryRow, online?: NdCheck): Promise<TestOutcome> {
+  const done = botWorking(companyId, entry.site, `Testing ${entry.vehicleNo}`);
+  try {
+    return await runTest(db, companyId, entry, online);
+  } finally {
+    done();
+  }
+}
+
+async function runTest(db: AppDb, companyId: string, entry: EntryRow, online?: NdCheck): Promise<TestOutcome> {
   const attempt = entry.attempts + 1;
   const config = await testConfig(db);
-  const outcome = ndSourceIsLive()
-    ? await runLiveTest(entry.vehicleNo, attempt, config, (await ndSource.vehicle(entry.vehicleNo).catch(() => undefined))?.deviceId)
-    : runDummyTest(await ndSource.vehicle(entry.vehicleNo), attempt, config);
+  const fromScreen = entry.note === ND_IVEHICLE_NOTE;
+  let outcome: TestOutcome;
+  if (fromScreen) {
+    const last =
+      online ??
+      ((Array.isArray(entry.checks) ? entry.checks : []) as unknown as NdCheck[]).find((c) => c.key === "ONLINE");
+    if (!last || (!online && last.status !== "OK")) {
+      await botSays(
+        db,
+        companyId,
+        entry.site,
+        `${entry.vehicleNo}: send a new screenshot of the iVehicle main screen. All four (GPS location, Network status, Recording, Platform Connection) must show a green tick.`,
+        entry.id,
+      );
+      return { status: entry.testStatus as TestOutcome["status"], checks: [], result: entry.result };
+    }
+    outcome = await screenOutcome(entry.vehicleNo, attempt, config, last);
+  } else {
+    outcome = ndSourceIsLive()
+      ? await runLiveTest(
+          entry.vehicleNo,
+          attempt,
+          config,
+          (await ndSource.vehicle(entry.vehicleNo).catch(() => undefined))?.deviceId,
+        )
+      : runDummyTest(await ndSource.vehicle(entry.vehicleNo), attempt, config);
+  }
   await db.ndEntry.update({
     where: { id: entry.id },
     data: {
@@ -200,8 +345,103 @@ async function test(db: AppDb, companyId: string, entry: { id: string; site: str
       testedAt: new Date(),
     },
   });
-  await botSays(db, companyId, entry.site, testReply(entry.vehicleNo, outcome, attempt, config.maxTries), entry.id);
+  const ticksFailed = fromScreen && outcome.checks.some((c) => c.key === "ONLINE" && c.status !== "OK");
+  const noAlert = fromScreen && outcome.checks.some((c) => c.key === "DSM" && c.fix === NO_ALERT_FIX);
+  const again = ticksFailed
+    ? SEND_SCREEN
+    : noAlert
+      ? 'Once the alert is made, send "check again" or "dobara".'
+      : undefined;
+  await botSays(
+    db,
+    companyId,
+    entry.site,
+    testReply(entry.vehicleNo, outcome, attempt, config.maxTries, again),
+    entry.id,
+  );
   return outcome;
+}
+
+type ScreenVehicle = { vehicle: NdVehicle; foundAs: string } | { problem: string[] };
+
+/**
+ * The vehicle on an iVehicle screenshot, among the trips still "Created" (the vehicles waiting for their test): by its
+ * licence plate, then by its code (COR- and the last 4 digits of the device number), then by the device number. Not
+ * there: finds out why, so the bot can say what to fix — the trip has already started, the vehicle is on DriveSense
+ * with no Created trip (DriveSense licence API Vehicle/GetVehicleDetailsWithPosition), its device is on another
+ * vehicle in DriveSense (Vehicle/GetVehicleLatestPositionByDeviceId), or it is not on DriveSense at all.
+ * Throws when DriveSense cannot be reached.
+ */
+async function vehicleOnScreen(read: ScreenRead, names: string[]): Promise<ScreenVehicle> {
+  const byNames = (list: NdVehicle[]) => {
+    for (const n of names) {
+      const v = list.find((x) => vehicleKey(x.vehicleNo) === vehicleKey(n));
+      if (v) return { v, n };
+    }
+    const v = read.deviceId ? list.find((x) => x.deviceId.replace(/\D/g, "") === read.deviceId) : undefined;
+    return v ? { v, n: null } : null;
+  };
+  const how = (n: string | null) =>
+    n === null ? `found by its device ${read.deviceId}` : `found by its ${n === read.plate ? "plate" : "code"} ${n}`;
+  const created = byNames(await ndSource.vehicles());
+  if (created) return { vehicle: created.v, foundAs: how(created.n) };
+
+  const shown = names.join(" / ");
+  const again = "then send the screenshot again.";
+  const running = byNames(await ndSource.runningVehicles());
+  if (running)
+    return {
+      problem: [
+        `${running.v.vehicleNo} is already on a trip in progress${running.v.trip?.id ? ` (trip ${running.v.trip.id})` : ""} at ${siteName(running.v.site)}.`,
+        "The test is done before the trip starts, so it cannot be tested now. Ask the Core9 team if this trip should not have started.",
+      ],
+    };
+  if (!ndSourceIsLive())
+    return { problem: [`${shown} is not on any trip.`, "", `Please add the vehicle first, ${again}`] };
+
+  for (const n of names)
+    if (await driveSenseAlerts.vehicleStatus(n))
+      return {
+        problem: [
+          `${n} is on DriveSense, but it has no trip waiting for its test (Created) for yesterday, today or tomorrow.`,
+          "",
+          `Please create its trip in TMS first (or check the vehicle number on the trip), ${again}`,
+        ],
+      };
+  // undefined: DriveSense did not answer for the device, so nothing is said about it.
+  let plate: string | null | undefined = null;
+  if (read.deviceId) {
+    plate = await driveSenseAlerts.plateOfDevice(read.deviceId);
+    if (plate) {
+      // The device is on another vehicle number in DriveSense: test that vehicle if its trip is waiting.
+      const v = await ndSource.vehicle(plate);
+      if (v) return { vehicle: v, foundAs: `found by its device ${read.deviceId} (on ${plate} in DriveSense)` };
+      return {
+        problem: [
+          `Device ${read.deviceId} is on ${plate} in DriveSense, not on ${shown}, and ${plate} has no trip waiting for its test (Created).`,
+          "",
+          `Please correct the vehicle number (in iVehicle or in DriveSense) and create its trip in TMS, ${again}`,
+        ],
+      };
+    }
+  }
+  return {
+    problem: [
+      `${shown} is not on DriveSense${read.deviceId && plate === null ? `, and device ${read.deviceId} is not linked to any vehicle there` : ""}.`,
+      "",
+      `Please add the vehicle first: add it on DriveSense${read.deviceId ? ` and link device ${read.deviceId}` : ""}, create its trip in TMS, ${again}`,
+    ],
+  };
+}
+
+/** Runs `fn` after the answer has been sent (Next.js `after`), or at once outside a request (tests, scripts). */
+async function later(fn: () => Promise<void>): Promise<void> {
+  const run = () => fn().catch((err) => logger.error({ err }, "nd.bot.failed"));
+  try {
+    after(run);
+  } catch {
+    await run();
+  }
 }
 
 export const ndService = {
@@ -231,11 +471,12 @@ export const ndService = {
    * last 3 days). If DriveSense cannot be read, `error` says so and the page shows what it has.
    */
   async tamperWatch(db: AppDb, actor: CurrentUser, site?: string): Promise<NdTamperWatch> {
-    const own = await ownSite(db, actor);
-    const plant = own ?? site;
+    const own = await ownSites(db, actor);
+    // Gate staff: the plant asked for if it is one of theirs; with several plants and none asked, all of theirs.
+    const plant = own ? (site && own.includes(site) ? site : own.length === 1 ? own[0] : undefined) : site;
     let vehicles;
     try {
-      vehicles = await ndSource.runningVehicles(plant);
+      vehicles = (await ndSource.runningVehicles(plant)).filter((v) => !own || own.includes(v.site));
     } catch (err) {
       return { trips: [], error: err instanceof Error ? err.message : "The trips could not be loaded." };
     }
@@ -290,17 +531,17 @@ export const ndService = {
 
   /** The plants this user may use (gate staff: only their own). */
   async sites(db: AppDb, actor: CurrentUser): Promise<NdSite[]> {
-    const own = await ownSite(db, actor);
+    const own = await ownSites(db, actor);
     const all = await ndSource.sites();
-    return own ? all.filter((s) => s.code === own) : all;
+    return own ? all.filter((s) => own.includes(s.code)) : all;
   },
 
   async listEntries(db: AppDb, actor: CurrentUser, q: NdEntryListQuery): Promise<PagedResult<NdEntryDto>> {
-    const own = await ownSite(db, actor);
+    const own = await ownSites(db, actor);
     const search = q.search?.trim();
     const where: Prisma.NdEntryWhereInput = {
       AND: [
-        own ? { site: own } : q.site ? { site: q.site } : {},
+        q.site ? (own && !own.includes(q.site) ? { site: { in: [] } } : { site: q.site }) : siteFilter(own),
         q.status ? { testStatus: q.status } : {},
         search
           ? {
@@ -318,14 +559,22 @@ export const ndService = {
       db.ndEntry.findMany({ where, orderBy: { createdAt: "desc" }, ...toSkipTake(q) }),
       db.ndEntry.count({ where }),
     ]);
-    const files = await filesOf(db, ND_ENTITY.ENTRY, rows.map((r) => r.id));
-    return paged(rows.map((r) => toEntryDto(r, files.get(r.id) ?? [])), total, q);
+    const files = await filesOf(
+      db,
+      ND_ENTITY.ENTRY,
+      rows.map((r) => r.id),
+    );
+    return paged(
+      rows.map((r) => toEntryDto(r, files.get(r.id) ?? [])),
+      total,
+      q,
+    );
   },
 
   /** Counts per test status (for the cards above the list). */
   async counts(db: AppDb, actor: CurrentUser): Promise<Record<NdTestStatus | "ALL", number>> {
-    const own = await ownSite(db, actor);
-    const groups = await db.ndEntry.groupBy({ by: ["testStatus"], where: own ? { site: own } : {}, _count: true });
+    const own = await ownSites(db, actor);
+    const groups = await db.ndEntry.groupBy({ by: ["testStatus"], where: siteFilter(own), _count: true });
     const out = { ALL: 0, WAITING: 0, OK: 0, NOT_OK: 0, ESCALATED: 0 } as Record<NdTestStatus | "ALL", number>;
     for (const g of groups) {
       out[g.testStatus as NdTestStatus] = g._count;
@@ -335,8 +584,8 @@ export const ndService = {
   },
 
   async getEntry(db: AppDb, actor: CurrentUser, id: string): Promise<NdEntryDto> {
-    const own = await ownSite(db, actor);
-    const r = await db.ndEntry.findFirst({ where: { id, ...(own ? { site: own } : {}) } });
+    const own = await ownSites(db, actor);
+    const r = await db.ndEntry.findFirst({ where: { id, ...siteFilter(own) } });
     if (!r) throw new NotFoundError("Entry", id);
     const files = await filesOf(db, ND_ENTITY.ENTRY, [id]);
     return toEntryDto(r, files.get(id) ?? []);
@@ -391,12 +640,18 @@ export const ndService = {
   /** "Check again" after the site fixed the problem. */
   async retest(db: AppDb, actor: CurrentUser, id: string): Promise<{ id: string; status: NdTestStatus }> {
     const companyId = companyOf(actor);
-    const own = await ownSite(db, actor);
-    const entry = await db.ndEntry.findFirst({ where: { id, ...(own ? { site: own } : {}) } });
+    const own = await ownSites(db, actor);
+    const entry = await db.ndEntry.findFirst({ where: { id, ...siteFilter(own) } });
     if (!entry) throw new NotFoundError("Entry", id);
     if (entry.testStatus === "OK") throw new BadRequestError("This vehicle already passed the test.");
     const outcome = await test(db, companyId, entry);
     return { id, status: outcome.status };
+  },
+
+  /** What the bot is busy with in this plant's chat now, or null ("Testing JZ-8115"). */
+  botStatus(actor: CurrentUser, site: string): { label: string } | null {
+    const b = actor.companyId ? botBusy.get(`${actor.companyId}:${site}`) : undefined;
+    return b && b.until > Date.now() ? { label: b.label } : null;
   },
 
   /**
@@ -407,7 +662,11 @@ export const ndService = {
     await siteOrThrow(db, actor, site);
     const since = after ? new Date(after) : null;
     const rows = await db.ndMessage.findMany({
-      where: { site, deletedAt: undefined, ...(since && !Number.isNaN(since.getTime()) ? { createdAt: { gt: since } } : {}) },
+      where: {
+        site,
+        deletedAt: undefined,
+        ...(since && !Number.isNaN(since.getTime()) ? { createdAt: { gt: since } } : {}),
+      },
       orderBy: { createdAt: "desc" },
       take: 200,
     });
@@ -468,8 +727,16 @@ export const ndService = {
       take: 200,
       select: { id: true, deletedAt: true, deletedByName: true },
     });
-    const reads = await readCounts(db, rows.map((r) => r.id));
-    return rows.map((r) => ({ id: r.id, deleted: !!r.deletedAt, deletedByName: r.deletedByName, readCount: reads.get(r.id) ?? 0 }));
+    const reads = await readCounts(
+      db,
+      rows.map((r) => r.id),
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      deleted: !!r.deletedAt,
+      deletedByName: r.deletedByName,
+      readCount: reads.get(r.id) ?? 0,
+    }));
   },
 
   /** The user has seen these messages on screen (their own are skipped). Reading twice keeps the first time. */
@@ -492,8 +759,8 @@ export const ndService = {
 
   /** Info: who read a message and when. The office sees it on every message, gate staff on their own. */
   async messageInfo(db: AppDb, actor: CurrentUser, id: string): Promise<NdMessageInfo> {
-    const own = await ownSite(db, actor);
-    const msg = await db.ndMessage.findFirst({ where: { id, deletedAt: undefined, ...(own ? { site: own } : {}) } });
+    const own = await ownSites(db, actor);
+    const msg = await db.ndMessage.findFirst({ where: { id, deletedAt: undefined, ...siteFilter(own) } });
     if (!msg) throw new NotFoundError("Message", id);
     if (actor.role === "GATE_STAFF" && !ownMessage(actor, msg))
       throw new ForbiddenError("You can see Info only on your own messages.");
@@ -512,14 +779,16 @@ export const ndService = {
    * The text and file are kept for Admin; everyone else sees "This message was deleted".
    */
   async deleteMessage(db: AppDb, actor: CurrentUser, id: string): Promise<{ id: string }> {
-    const own = await ownSite(db, actor);
-    const msg = await db.ndMessage.findFirst({ where: { id, ...(own ? { site: own } : {}) } });
+    const own = await ownSites(db, actor);
+    const msg = await db.ndMessage.findFirst({ where: { id, ...siteFilter(own) } });
     if (!msg) throw new NotFoundError("Message", id);
     if (msg.authorKind === "BOT") throw new BadRequestError("Bot messages can't be deleted.");
     if (actor.role !== "ADMIN") {
       if (!ownMessage(actor, msg)) throw new ForbiddenError("You can delete only your own messages.");
       if (Date.now() - msg.createdAt.getTime() > ND_DELETE_MINUTES * 60_000)
-        throw new BadRequestError(`You can delete a message only in the first ${ND_DELETE_MINUTES} minutes. Ask an admin.`);
+        throw new BadRequestError(
+          `You can delete a message only in the first ${ND_DELETE_MINUTES} minutes. Ask an admin.`,
+        );
     }
     await db.ndMessage.update({ where: { id }, data: { deletedAt: new Date(), deletedByName: actor.fullName } });
     return { id };
@@ -527,10 +796,10 @@ export const ndService = {
 
   /** The number of messages per plant in the last day (for the plant list of the chat). */
   async recentCounts(db: AppDb, actor: CurrentUser): Promise<Record<string, number>> {
-    const own = await ownSite(db, actor);
+    const own = await ownSites(db, actor);
     const groups = await db.ndMessage.groupBy({
       by: ["site"],
-      where: { createdAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) }, ...(own ? { site: own } : {}) },
+      where: { createdAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) }, ...siteFilter(own) },
       _count: true,
     });
     return Object.fromEntries(groups.map((g) => [g.site, g._count]));
@@ -545,7 +814,10 @@ export const ndService = {
     const site = await siteOrThrow(db, actor, input.site);
     const body = input.body.trim();
     if (!body && !file) throw new BadRequestError("Write a message or add a file.", { body: ["Write a message."] });
-    if (input.replyToId && !(await db.ndMessage.findFirst({ where: { id: input.replyToId, site }, select: { id: true } })))
+    if (
+      input.replyToId &&
+      !(await db.ndMessage.findFirst({ where: { id: input.replyToId, site }, select: { id: true } }))
+    )
       throw new BadRequestError("The message you are replying to was deleted.");
     const msg = await db.ndMessage.create({
       data: {
@@ -558,8 +830,107 @@ export const ndService = {
       },
     });
     const saved = file ? await attach(db, companyId, ND_ENTITY.MESSAGE, msg.id, file) : null;
-    if (actor.role === "GATE_STAFF" && body) await this.botAnswer(db, companyId, site, body, msg.id, saved);
+    const fromGate = actor.role === "GATE_STAFF";
+    if (file && saved?.kind === "PHOTO") {
+      // A photo is read first (a few seconds), after the message is sent: an iVehicle screenshot starts its test.
+      const image = Buffer.from(await file.arrayBuffer());
+      // Marked before the answer goes back, so the sender's next look at the chat already shows the bot working.
+      const done = botWorking(companyId, site, "Reading the photo");
+      await later(async () => {
+        try {
+          await this.photoAnswer(db, companyId, site, image, msg.id, saved, body, fromGate);
+        } finally {
+          done();
+        }
+      });
+    } else if (fromGate && body) await this.botAnswer(db, companyId, site, body, msg.id, saved);
     return { id: msg.id };
+  },
+
+  /**
+   * The bot reads a photo sent in the chat. A screenshot of the iVehicle main screen (from anyone) starts that
+   * vehicle's test: the four ticks must be green, the vehicle is found on DriveSense by its plate or COR code, then
+   * the DSM check runs. Any other photo: a gate message with a vehicle number is a test request with its Bilty photo.
+   */
+  async photoAnswer(
+    db: AppDb,
+    companyId: string,
+    site: string,
+    image: Buffer,
+    messageId: string,
+    file: { id: string; kind: string },
+    body: string,
+    fromGate: boolean,
+  ) {
+    const read = await readIVehicleScreen(image).catch((err): IVehicleRead => {
+      logger.warn({ err }, "nd.ivehicle.read_failed");
+      return { isIVehicle: false };
+    });
+    if (!read.isIVehicle) {
+      if (fromGate && body) await this.botAnswer(db, companyId, site, body, messageId, file);
+      return;
+    }
+    const names = [...new Set([read.plate, read.corCode].filter((n): n is string => !!n))];
+    // The bot is testing this vehicle (until its answer is posted, or it says why it cannot).
+    const doneTesting = names.length ? botWorking(companyId, site, `Testing ${names[0]}`) : () => undefined;
+    try {
+      if (!names.length) {
+        await botSays(
+          db,
+          companyId,
+          site,
+          "iVehicle screenshot · Not read ✖\nThe licence plate and the Equipment No could not be read.\n\nSend a clear screenshot of the iVehicle main screen (the Data tab).",
+        );
+        return;
+      }
+      let found: ScreenVehicle;
+      try {
+        found = await vehicleOnScreen(read, names);
+      } catch (err) {
+        logger.warn({ err }, "nd.ivehicle.drivesense_unreachable");
+        await botSays(
+          db,
+          companyId,
+          site,
+          `${names.join(" / ")}: DriveSense could not be reached, so the vehicle was not tested. Send the screenshot again in a minute.`,
+        );
+        return;
+      }
+      if ("problem" in found) {
+        await botSays(db, companyId, site, [`${names.join(" / ")} · Not found ✖`, ...found.problem].join("\n"));
+        return;
+      }
+      const config = await testConfig(db);
+      const online = onlineFromScreen(config, read, found.foundAs);
+      // A new screenshot of a vehicle whose screenshot test has not passed yet is its next try.
+      const open = await db.ndEntry.findFirst({
+        where: {
+          site,
+          vehicleNo: found.vehicle.vehicleNo,
+          note: ND_IVEHICLE_NOTE,
+          testStatus: { in: ["WAITING", "NOT_OK", "ESCALATED"] },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      const v = found.vehicle;
+      const entry =
+        open ??
+        (await db.ndEntry.create({
+          data: {
+            companyId,
+            site,
+            vehicleNo: v.vehicleNo,
+            transporter: v.transporter,
+            deviceId: v.deviceId !== "—" ? v.deviceId : read.deviceId,
+            note: ND_IVEHICLE_NOTE,
+          },
+        }));
+      await db.ndMessage.update({ where: { id: messageId }, data: { entryId: entry.id } });
+      await copyFile(db, file.id, ND_ENTITY.ENTRY, entry.id, "IVEHICLE");
+      await test(db, companyId, entry, online);
+    } finally {
+      doneTesting();
+    }
   },
 
   /** The bot reads a gate message. */
@@ -582,7 +953,12 @@ export const ndService = {
         orderBy: { createdAt: "desc" },
       });
       if (!entry) {
-        await botSays(db, companyId, site, 'Which vehicle? Send the vehicle number with "check again", for example "GLTE-512 check again".');
+        await botSays(
+          db,
+          companyId,
+          site,
+          'Which vehicle? Send the vehicle number with "check again", for example "GLTE-512 check again".',
+        );
         return;
       }
       await db.ndMessage.update({ where: { id: messageId }, data: { entryId: entry.id } });
@@ -612,7 +988,7 @@ export const ndService = {
 
   /** May this user open an ND file? (gate staff: only files of their own plant). */
   async canOpenFile(db: AppDb, actor: CurrentUser, meta: { entityType: string; entityId: string }): Promise<boolean> {
-    const own = await ownSite(db, actor).catch(() => "__none__");
+    const own = await ownSites(db, actor).catch((): string[] => []);
     const site =
       meta.entityType === ND_ENTITY.ENTRY
         ? (await db.ndEntry.findFirst({ where: { id: meta.entityId }, select: { site: true } }))?.site
@@ -620,7 +996,7 @@ export const ndService = {
             .findFirst({ where: { id: meta.entityId, deletedAt: undefined }, select: { site: true, deletedAt: true } })
             .then((m) => (m?.deletedAt && actor.role !== "ADMIN" ? undefined : m?.site));
     if (!site) return false;
-    return own === null || own === site;
+    return own === null || own.includes(site);
   },
 };
 
