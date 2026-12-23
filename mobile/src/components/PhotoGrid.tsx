@@ -345,7 +345,16 @@ function PickMenu({
           </div>
         </div>
       )}
-      {rec && <VideoRecorder open title={title} maxSeconds={maxSeconds} onClose={() => setRec(false)} onShot={save} />}
+      {rec && (
+        <VideoRecorder
+          open
+          title={title}
+          maxSeconds={maxSeconds}
+          onClose={() => setRec(false)}
+          onShot={save}
+          onPhoneCamera={nativeVideo ? () => void pickNative("camera") : undefined}
+        />
+      )}
 
       {/* The phone's camera app, used only when the camera cannot open inside the page. */}
       <input ref={phoneCamera} type="file" accept={accept} capture="environment" className="hidden" onChange={(e) => void chosen(e.target.files)} />

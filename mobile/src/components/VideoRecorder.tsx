@@ -44,12 +44,15 @@ export function VideoRecorder({
   title,
   onShot,
   maxSeconds = VIDEO_MAX_SECONDS,
+  onPhoneCamera,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   onShot: (file: File) => Promise<boolean>;
   maxSeconds?: number;
+  /** Android app: records with the phone's camera app and shrinks the clip. Used instead of the file input when given. */
+  onPhoneCamera?: () => void;
 }) {
   const toast = useToast();
   const live = useRef<HTMLVideoElement>(null);
@@ -67,6 +70,8 @@ export function VideoRecorder({
   const [seconds, setSeconds] = useState(0);
   const [clip, setClip] = useState<{ blob: Blob; url: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  /** The microphone was refused, so the clip is recorded without sound. */
+  const [silent, setSilent] = useState(false);
 
   const release = () => {
     if (timer.current) clearInterval(timer.current);
@@ -86,16 +91,26 @@ export function VideoRecorder({
         setError("Video cannot be recorded here. Use the phone's camera app instead.");
         return;
       }
+      const video = {
+        facingMode: { ideal: facing },
+        width: { ideal: VIDEO_WIDTH },
+        height: { ideal: VIDEO_HEIGHT },
+        frameRate: { ideal: 24, max: 30 },
+      };
       try {
-        const s = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: facing },
-            width: { ideal: VIDEO_WIDTH, max: VIDEO_WIDTH },
-            height: { ideal: VIDEO_HEIGHT, max: VIDEO_WIDTH },
-            frameRate: { ideal: 24, max: 30 },
-          },
-          audio: true,
-        });
+        let s: MediaStream;
+        try {
+          s = await navigator.mediaDevices.getUserMedia({ video, audio: true });
+          if (!cancelled) setSilent(false);
+        } catch (first) {
+          // The microphone is refused (or busy): record the picture alone rather than not at all.
+          const name = (first as { name?: string })?.name;
+          if (name === "OverconstrainedError") s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: true });
+          else {
+            s = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+            if (!cancelled) setSilent(true);
+          }
+        }
         if (cancelled) return s.getTracks().forEach((t) => t.stop());
         stream.current = s;
         if (live.current) {
@@ -105,8 +120,14 @@ export function VideoRecorder({
         setReady(true);
         const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
         if (!cancelled) setCameras(all.filter((d) => d.kind === "videoinput").length);
-      } catch {
-        if (!cancelled) setError("The camera or microphone is blocked. Allow access for FieldServe in the phone's settings, or use the phone's camera app.");
+      } catch (e) {
+        if (cancelled) return;
+        const name = (e as { name?: string })?.name;
+        setError(
+          name === "NotReadableError" || name === "AbortError"
+            ? "The camera is busy in another app. Close it and try again, or use the phone's camera app."
+            : "The camera is not allowed for FieldServe. Allow Camera (and Microphone) in the phone's settings, or use the phone's camera app.",
+        );
       }
     })();
     return () => {
@@ -198,6 +219,7 @@ export function VideoRecorder({
     <div role="dialog" aria-modal="true" aria-label={`Video: ${title}`} className="fixed inset-0 z-[100] flex flex-col bg-black text-white">
       <div className="flex items-center gap-2 px-4 pb-3" style={{ paddingTop: "calc(env(safe-area-inset-top) + 0.75rem)" }}>
         <p className="min-w-0 flex-1 truncate text-sm font-medium">{title}</p>
+        {silent && !error && !clip && <span className="text-xs text-amber-300">No microphone: no sound</span>}
         {recording && (
           <span className="flex items-center gap-1.5 text-xs tabular-nums">
             <span className="size-2 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
@@ -230,7 +252,16 @@ export function VideoRecorder({
                 if (ok) onClose();
               }}
             />
-            <button type="button" className={`${barButton} bg-white/20`} onClick={() => fallback.current?.click()} disabled={saving}>
+            <button
+              type="button"
+              className={`${barButton} bg-white/20`}
+              onClick={() => {
+                if (!onPhoneCamera) return fallback.current?.click();
+                onClose();
+                onPhoneCamera();
+              }}
+              disabled={saving}
+            >
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />} Open phone camera
             </button>
             <p className="max-w-xs text-xs text-white/60">Keep it under {maxSeconds} seconds.</p>

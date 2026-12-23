@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Check, Loader2, RefreshCw, SwitchCamera, X } from "lucide-react";
 import { useToast } from "../ui/toast";
+import { canvasToJpeg } from "../lib/photo";
 
 /** Photos are taken at no more than this many pixels on the long side (the server shrinks them again). */
-const MAX_EDGE = 1920;
-const QUALITY = 0.9;
+const MAX_EDGE = 1600;
+const QUALITY = 0.85;
 
 /** Whether the camera can open inside the page (the app's https://localhost origin counts as secure). */
 export const canOpenCamera = () =>
@@ -64,7 +65,7 @@ export function CameraCapture({
       }
       try {
         const s = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } },
+          video: { facingMode: { ideal: facing }, width: { ideal: 1600 }, height: { ideal: 1200 } },
           audio: false,
         });
         if (cancelled) return s.getTracks().forEach((t) => t.stop());
@@ -110,13 +111,14 @@ export function CameraCapture({
 
   const take = async () => {
     const v = video.current;
-    if (!v || !v.videoWidth || saving) return;
+    if (!v || saving) return;
+    if (!v.videoWidth) return void toast.error("The camera is still starting. Try again in a second.");
     const scale = Math.min(1, MAX_EDGE / Math.max(v.videoWidth, v.videoHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(v.videoWidth * scale);
     canvas.height = Math.round(v.videoHeight * scale);
     canvas.getContext("2d")?.drawImage(v, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", QUALITY));
+    const blob = canvasToJpeg(canvas, QUALITY);
     if (!blob) return void toast.error("Could not take the photo. Try again.");
     setFlash(true);
     setTimeout(() => setFlash(false), 120);

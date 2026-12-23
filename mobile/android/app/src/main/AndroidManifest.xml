@@ -29,6 +29,17 @@
         </provider>
     </application>
 
+    <!-- Android 11+ hides other apps unless they are listed here. Without these, the camera app cannot be found and
+         "Open phone camera" falls back to the gallery. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.VIDEO_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

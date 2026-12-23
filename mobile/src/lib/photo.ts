@@ -3,6 +3,24 @@ const MAX_EDGE = 1920;
 const QUALITY = 0.8;
 
 /**
+ * Turns a canvas into a JPEG straight away. `canvas.toBlob` waits for the page to be idle, which on some phones
+ * (camera preview running) takes up to a minute; `toDataURL` encodes on the spot.
+ */
+export function canvasToJpeg(canvas: HTMLCanvasElement, quality: number): Blob | null {
+  try {
+    const url = canvas.toDataURL("image/jpeg", quality);
+    const comma = url.indexOf(",");
+    if (!url.startsWith("data:image/jpeg") || comma < 0) return null;
+    const bin = atob(url.slice(comma + 1));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: "image/jpeg" });
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Turns a photo from the camera (often 4-10 MB) into a smaller upright JPEG before upload. If the phone cannot
  * do it, the original is sent (the server compresses it as well).
  */
@@ -19,7 +37,7 @@ export async function shrinkPhoto(file: File): Promise<File> {
     if (!ctx) return file;
     ctx.drawImage(bitmap, 0, 0, width, height);
     bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", QUALITY));
+    const blob = canvasToJpeg(canvas, QUALITY);
     if (!blob || blob.size >= file.size) return file;
     return new File([blob], `${file.name.replace(/\.[^.]+$/, "") || "photo"}.jpg`, { type: "image/jpeg" });
   } catch {
