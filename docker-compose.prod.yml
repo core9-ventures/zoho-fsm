@@ -4,6 +4,10 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    # Reachable only from the server itself (and SSH tunnels), never from the internet: for read-only tools such as
+    # the local AI's ai_reader login.
+    ports:
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: fieldserve
       POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD}
