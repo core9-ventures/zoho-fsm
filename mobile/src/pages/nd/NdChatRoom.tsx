@@ -7,6 +7,7 @@ import {
   Check,
   CheckCheck,
   ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   FileText,
@@ -18,6 +19,7 @@ import {
   Pause,
   Play,
   Reply,
+  Search,
   Send,
   Trash2,
   X,
@@ -84,6 +86,27 @@ export function NdChatRoom() {
   const [viewing, setViewing] = useState<{ kind: "PHOTO" | "VIDEO"; id: string } | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
+  /** Search in the chat: the words, and which match is shown (0 = newest). */
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const [hit, setHit] = useState(0);
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return messages
+      .filter((m) => !m.deleted && (m.body.toLowerCase().includes(q) || (m.file?.fileName ?? "").toLowerCase().includes(q)))
+      .map((m) => m.id)
+      .reverse();
+  }, [messages, query]);
+  const hitId = matches[Math.min(hit, matches.length - 1)] ?? null;
+  useEffect(() => {
+    if (hitId) document.getElementById(`nd-msg-${hitId}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [hitId]);
+  const closeSearch = () => {
+    setSearching(false);
+    setQuery("");
+    setHit(0);
+  };
 
   const last = useRef<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -338,7 +361,60 @@ export function NdChatRoom() {
             Gate staff, Core9 team and ND Bot · Plant {siteCode ?? site}
           </p>
         </div>
+        <button
+          type="button"
+          aria-label="Search in the chat"
+          onClick={() => (searching ? closeSearch() : setSearching(true))}
+          className={`rounded-full p-2 ${searching ? "bg-muted" : "active:bg-muted"}`}
+        >
+          <Search className="size-5" />
+        </button>
       </div>
+      {searching && (
+        <div className="bg-card flex items-center gap-1 border-b px-3 py-1.5">
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setHit(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && matches.length) setHit((h) => (h + 1) % matches.length);
+            }}
+            enterKeyHint="search"
+            placeholder="Search messages"
+            aria-label="Search messages"
+            className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none"
+          />
+          {query.trim() && (
+            <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+              {matches.length ? `${Math.min(hit, matches.length - 1) + 1}/${matches.length}` : "None"}
+            </span>
+          )}
+          <button
+            type="button"
+            aria-label="Older match"
+            disabled={!matches.length}
+            onClick={() => setHit((h) => (h + 1) % matches.length)}
+            className="active:bg-muted rounded-full p-1.5 disabled:opacity-40"
+          >
+            <ChevronUp className="size-5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Newer match"
+            disabled={!matches.length}
+            onClick={() => setHit((h) => (h - 1 + matches.length) % matches.length)}
+            className="active:bg-muted rounded-full p-1.5 disabled:opacity-40"
+          >
+            <ChevronDown className="size-5" />
+          </button>
+          <button type="button" aria-label="Close the search" onClick={closeSearch} className="active:bg-muted rounded-full p-1.5">
+            <X className="size-5" />
+          </button>
+        </div>
+      )}
 
       <div
         ref={list}
@@ -380,7 +456,7 @@ export function NdChatRoom() {
                 <div
                   id={`nd-msg-${m.id}`}
                   className={`flex items-end gap-2 rounded-lg transition-colors ${m.mine ? "justify-end" : "justify-start"} ${grouped ? "mt-1" : "mt-3"} ${
-                    flash === m.id ? "bg-emerald-500/15" : ""
+                    flash === m.id ? "bg-emerald-500/15" : hitId === m.id ? "bg-amber-400/20" : ""
                   }`}
                 >
                   {!m.mine && (
@@ -433,12 +509,17 @@ export function NdChatRoom() {
                       <button
                         type="button"
                         onClick={() => jumpTo(m.replyTo!.id)}
-                        className={`mb-1.5 block w-full rounded-lg border-l-4 px-2 py-1 text-left text-xs ${
+                        className={`mb-1.5 flex w-full items-stretch gap-2 overflow-hidden rounded-lg border-l-4 text-left text-xs ${
                           m.mine ? "border-white/70 bg-black/15" : "border-emerald-500 bg-black/5 dark:bg-white/5"
                         }`}
                       >
-                        <span className="block font-semibold">{m.replyTo.authorName}</span>
-                        <span className="line-clamp-2 opacity-80">{snippet({ ...m.replyTo, deleted: m.replyTo.deleted })}</span>
+                        <span className="min-w-0 flex-1 px-2 py-1">
+                          <span className="block font-semibold">{m.replyTo.authorName}</span>
+                          <span className="line-clamp-2 opacity-80">{snippet({ ...m.replyTo, deleted: m.replyTo.deleted })}</span>
+                        </span>
+                        {m.replyTo.fileKind === "PHOTO" && m.replyTo.fileId && (
+                          <AuthImage id={m.replyTo.fileId} alt="" className="size-12 shrink-0 object-cover" />
+                        )}
                       </button>
                     )}
                     {hidden ? (
@@ -453,7 +534,7 @@ export function NdChatRoom() {
                           </p>
                         )}
                         {m.file && <MessageFile file={m.file} onView={setViewing} />}
-                        {m.body && (bot ? <BotText body={m.body} /> : <p className="leading-relaxed break-words whitespace-pre-wrap">{m.body}</p>)}
+                        {m.body && (bot ? <BotText body={m.body} /> : <p className="leading-relaxed break-words whitespace-pre-wrap">{searching ? <Highlight text={m.body} query={query} /> : m.body}</p>)}
                       </>
                     )}
                     <p className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${m.mine ? "text-white/75" : "text-muted-foreground"}`}>
@@ -481,6 +562,7 @@ export function NdChatRoom() {
               <p className="font-semibold">Replying to {replyTo.mine ? "yourself" : replyTo.authorName}</p>
               <p className="text-muted-foreground truncate">{snippet(replyTo)}</p>
             </div>
+            {replyTo.file?.kind === "PHOTO" && <AuthImage id={replyTo.file.id} alt="" className="size-10 shrink-0 rounded object-cover" />}
             <button type="button" aria-label="Cancel the reply" onClick={() => setReplyTo(null)} className="p-1">
               <X className="size-4" />
             </button>
@@ -785,6 +867,26 @@ function MessageMenu({ at, mine, items, onClose }: { at: DOMRect | null; mine: b
 }
 
 /** "ND Bot · Testing JZ-8115 • • •" with bouncing dots, while the bot reads a photo or runs a test. */
+/** `text` with every match of `query` marked (case ignored). */
+function Highlight({ text, query }: { text: string; query: string }) {
+  const q = query.trim();
+  if (!q) return <>{text}</>;
+  const safe = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return (
+    <>
+      {text.split(new RegExp(`(${safe})`, "gi")).map((part, i) =>
+        i % 2 ? (
+          <mark key={i} className="rounded-sm bg-amber-300 px-0.5 text-black">
+            {part}
+          </mark>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
 function BotWorking({ label }: { label: string }) {
   return (
     <div className="mt-3 flex items-end gap-2" role="status" aria-live="polite">

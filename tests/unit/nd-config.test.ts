@@ -20,14 +20,14 @@ describe("ND bot follows the settings", () => {
   it("runs only the checks that are on, in their order, with their names", () => {
     const config = withChange((c) => {
       c.checks = [...c.checks].reverse();
-      c.checks.find((x) => x.key === "FLEET")!.enabled = false;
+      c.checks.find((x) => x.key === "ANGLE")!.enabled = false;
       c.checks.find((x) => x.key === "ONLINE")!.label = "Device online now";
     });
     const out = runDummyTest(vehicle(), 1, config);
     expect(out.status).toBe("OK");
-    expect(out.checks.map((c) => c.key)).toEqual(["TIME", "ANGLE", "ADAS", "DSM", "ONLINE", "ACCOUNT"]);
+    expect(out.checks.map((c) => c.key)).toEqual(["ADAS", "DSM", "ONLINE", "ACCOUNT"]);
     expect(out.checks.find((c) => c.key === "ONLINE")!.label).toBe("Device online now");
-    expect(testReply("GLTE-512", out, 1, config.maxTries)).toContain("All 6 checks passed");
+    expect(testReply("GLTE-512", out, 1, config.maxTries)).toContain("All 4 checks passed");
   });
 
   it("a failure on a check that is off does not count; the saved fix is used on the others", () => {
@@ -53,11 +53,15 @@ describe("ND bot follows the settings", () => {
 
 describe("ND settings are validated and made whole", () => {
   it("fills in checks and limits that were never saved", () => {
-    const c = completeConfig({ maxTries: 5, checks: [{ key: "TIME", label: "Clock", enabled: false }] });
+    const c = completeConfig({
+      maxTries: 5,
+      // TIME and FLEET were removed: a saved setting for them is dropped.
+      checks: [{ key: "TIME", label: "Clock" }, { key: "ONLINE", label: "Online now", enabled: false }, { key: "FLEET" }],
+    });
     expect(c.maxTries).toBe(5);
     expect(c.windowMinutes).toBe(60);
-    expect(c.checks).toHaveLength(7);
-    expect(c.checks[0]).toMatchObject({ key: "TIME", label: "Clock", enabled: false, params: { toleranceMinutes: 5 } });
+    expect(c.checks.map((x) => x.key)).toEqual(["ONLINE", "ACCOUNT", "DSM", "ADAS", "ANGLE"]);
+    expect(c.checks[0]).toMatchObject({ key: "ONLINE", label: "Online now", enabled: false, params: { maxMinutesOffline: 10 } });
     expect(completeConfig(null)).toEqual(ND_DEFAULT_CONFIG);
   });
 

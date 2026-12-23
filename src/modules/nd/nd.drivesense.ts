@@ -2,7 +2,26 @@ import "server-only";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { hetu, type HetuAlert } from "./nd.hetu";
 import { rememberSites, vehicleKey, type NdSite, type NdVehicle } from "./nd.source";
+
+/**
+ * Hetu first (fresh alerts, no DriveSense sync delay), DriveSense when Hetu is not set up or does not answer. When
+ * Hetu finds no alert, DriveSense is asked too (a plate written differently in Hetu must not fail a test).
+ */
+/** The Hetu client, with the token borrowed from DriveSense unless .env gives Hetu's own app ID and secret. */
+const hetuClient = () => hetu(driveSenseConfigured() ? hetuToken : null);
+
+async function fromHetu<T>(what: string, load: (h: NonNullable<ReturnType<typeof hetu>>) => Promise<T>): Promise<T | undefined> {
+  const h = hetuClient();
+  if (!h) return undefined;
+  try {
+    return await load(h);
+  } catch (err) {
+    logger.warn({ err, what }, "nd.hetu.fallback_to_drivesense");
+    return undefined;
+  }
+}
 
 /**
  * The live ND data from the DriveSense API (the .NET backend, NdDataController):
@@ -102,6 +121,12 @@ async function get<T>(path: string, retried = false, timeoutMs = TIMEOUT_MS): Pr
     throw new DriveSenseError(body?.message ? `DriveSense: ${body.message}` : "DriveSense sent an answer it could not read.");
   }
   return body.result;
+}
+
+/** The Hetu token DriveSense's sync keeps fresh (newest row of its ApiTokens table). */
+async function hetuToken(): Promise<string> {
+  const row = await get<{ token?: string | null; Token?: string | null } | null>("ApiSchedule/GetApiToken");
+  return row?.token ?? row?.Token ?? "";
 }
 
 /** POST a DriveSense endpoint and return its JSON as it is (the alert endpoints do not all wrap it in `result`). */
@@ -234,6 +259,20 @@ export const driveSenseAlerts = {
    */
   async alertCounts(vehicleNo: string, alarmTypes: string[], since: Date): Promise<DsAlertCount[]> {
     if (!alarmTypes.length) return [];
+    const fresh = await fromHetu("alertCounts", (h) => h.alerts([vehicleNo], alarmTypes, pkTime(since), pkTime(new Date(Date.now() + 5 * 60_000))));
+    if (fresh?.length) {
+      const byType = new Map<string, DsAlertCount>();
+      for (const a of fresh) {
+        const had = byType.get(a.alarmType);
+        byType.set(a.alarmType, {
+          alarmType: a.alarmType,
+          name: a.alarmType,
+          count: (had?.count ?? 0) + 1,
+          latest: had?.latest && had.latest > a.at ? had.latest : a.at,
+        });
+      }
+      return [...byType.values()];
+    }
     const payload = {
       licenseNum: [vehicleNo],
       alarmType: alarmTypes,
@@ -278,6 +317,12 @@ export const driveSenseAlerts = {
   /** The newest alert of these types and how many photos/videos it has: ND ledger first, then the main ledger. */
   async latestAlertFiles(vehicleNo: string, alarmTypes: string[], since: Date): Promise<{ alarmNo: string; files: number } | null> {
     const window = { startTime: pkTime(since), endTime: pkTime(new Date(Date.now() + 5 * 60_000)) };
+    const fresh = await fromHetu("latestAlertFiles", async (h) => {
+      const newest: HetuAlert | undefined = (await h.alerts([vehicleNo], alarmTypes, window.startTime, window.endTime))[0];
+      if (!newest) return null;
+      return { alarmNo: newest.alarmNo, files: newest.files ?? (await h.fileCount(newest, window.endTime)) };
+    });
+    if (fresh) return fresh;
     const ledgers = [
       { details: "Alert/GetNDSafetyLedgerDetailsByAlarmTypeAndLicenseNum", files: "Vehicle/GetNDAlertHandlingDetailByAlarmNo" },
       { details: "Alert/GetSafetyLedgerDetailsByAlarmTypeAndLicenseNum", files: "Vehicle/GetAlertHandlingDetailByAlarmNo" },
@@ -323,6 +368,35 @@ export type DsAlert = {
  */
 async function alertList(vehicleNos: string[], alarmTypes: string[], since: string): Promise<DsAlert[]> {
   if (!vehicleNos.length || !alarmTypes.length) return [];
+  if (!hetuClient()) return dsAlertList(vehicleNos, alarmTypes, since);
+  // Hetu for the alerts; DriveSense alongside for the team's "Tampered" marks (and any alert Hetu missed).
+  const [fresh, ds] = await Promise.allSettled([
+    fromHetu("alertList", (h) => h.alerts(vehicleNos, alarmTypes, since, pkTime(new Date(Date.now() + 5 * 60_000)))),
+    dsAlertList(vehicleNos, alarmTypes, since),
+  ]);
+  const hetuRows = fresh.status === "fulfilled" ? fresh.value : undefined;
+  if (!hetuRows) {
+    if (ds.status === "rejected") throw ds.reason;
+    return ds.value;
+  }
+  const marks = new Map((ds.status === "fulfilled" ? ds.value : []).map((a) => [a.alarmNo, a]));
+  const merged = new Map<string, DsAlert>();
+  for (const a of hetuRows)
+    merged.set(a.alarmNo, {
+      alarmNo: a.alarmNo,
+      vehicleNo: a.vehicleNo,
+      alarmType: a.alarmType,
+      name: marks.get(a.alarmNo)?.name ?? null,
+      at: a.at,
+      subType: marks.get(a.alarmNo)?.subType ?? null,
+      location: a.location ?? marks.get(a.alarmNo)?.location ?? null,
+    });
+  for (const [no, a] of marks) if (!merged.has(no)) merged.set(no, a);
+  return [...merged.values()].sort((x, y) => y.at.localeCompare(x.at));
+}
+
+/** The DriveSense alert list (both ledgers). */
+async function dsAlertList(vehicleNos: string[], alarmTypes: string[], since: string): Promise<DsAlert[]> {
   const key = `alerts:${since}:${[...alarmTypes].sort().join(",")}:${[...vehicleNos].sort().join(",")}`;
   return cached(key, 2 * 60_000, async () => {
     type Row = {
@@ -370,7 +444,91 @@ async function alertList(vehicleNos: string[], alarmTypes: string[], since: stri
   });
 }
 
-export const driveSenseTamper = { alertList };
+/**
+ * The newest alert of these types per vehicle since `since` (Pakistan time), from the alert summaries of both ledgers
+ * (POST Alert/GetNDSafetyLedgerSummaryPagination and Alert/GetSafetyLedgerSummaryPagination). They give one row per
+ * vehicle and type with its newest time, so a whole fleet takes one call per 100 vehicles. Keyed by `vehicleKey`; a
+ * vehicle missing from the map has no alert, null means it has alerts but no time came back. Kept for 2 minutes.
+ */
+async function latestAlerts(vehicleNos: string[], alarmTypes: string[], since: string): Promise<Map<string, string | null>> {
+  if (!vehicleNos.length || !alarmTypes.length) return new Map();
+  const fresh = await fromHetu("latestAlerts", (h) => h.alerts(vehicleNos, alarmTypes, since, pkTime(new Date(Date.now() + 5 * 60_000))));
+  if (!fresh) return dsLatestAlerts(vehicleNos, alarmTypes, since);
+  const latest = new Map<string, string | null>();
+  for (const a of fresh) {
+    const k = vehicleKey(a.vehicleNo);
+    const had = latest.get(k);
+    if (!had || a.at > had) latest.set(k, a.at);
+  }
+  // Vehicles Hetu has nothing for: DriveSense double-checks before they are called silent.
+  const none = vehicleNos.filter((v) => !latest.has(vehicleKey(v)));
+  if (none.length) {
+    const ds = await dsLatestAlerts(none, alarmTypes, since).catch(() => new Map<string, string | null>());
+    for (const [k, at] of ds) latest.set(k, at);
+  }
+  return latest;
+}
+
+/** The newest alert per vehicle from the DriveSense alert summaries. */
+async function dsLatestAlerts(vehicleNos: string[], alarmTypes: string[], since: string): Promise<Map<string, string | null>> {
+  const key = `latest:${since}:${[...alarmTypes].sort().join(",")}:${[...vehicleNos].sort().join(",")}`;
+  return cached(key, 2 * 60_000, async () => {
+    type Row = { licenseNum?: string | null; alarmCountPerLicenseNum?: number | null; maxStartTime?: string | null };
+    const end = pkTime(new Date(Date.now() + 5 * 60_000));
+    const calls: Promise<Row[]>[] = [];
+    for (let i = 0; i < vehicleNos.length; i += 100) {
+      const payload = {
+        licenseNum: vehicleNos.slice(i, i + 100),
+        alarmType: alarmTypes,
+        startTime: since,
+        endTime: end,
+        alarmLevel: 0,
+        processStatus: 2, // processed and not processed
+        processType: 0,
+        canMask: "N",
+      };
+      for (const path of ["Alert/GetNDSafetyLedgerSummaryPagination", "Alert/GetSafetyLedgerSummaryPagination"])
+        calls.push(post<{ data?: { list?: Row[] } }>(`${path}?pageNum=1&pageSize=2000`, payload).then((r) => r?.data?.list ?? []));
+    }
+    const answers = await Promise.allSettled(calls);
+    if (answers.every((a) => a.status === "rejected")) throw (answers[0] as PromiseRejectedResult).reason;
+    const latest = new Map<string, string | null>();
+    for (const a of answers) {
+      if (a.status !== "fulfilled") continue;
+      for (const r of a.value) {
+        if (!r.licenseNum?.trim() || !(r.alarmCountPerLicenseNum ?? 0)) continue;
+        const k = vehicleKey(r.licenseNum);
+        const at = pkStamp(r.maxStartTime);
+        const had = latest.get(k);
+        if (had === undefined) latest.set(k, at);
+        else if (at && (!had || at > had)) latest.set(k, at);
+      }
+    }
+    return latest;
+  });
+}
+
+/**
+ * When each vehicle last sent a position (GET Vehicle/GetVehicleDetailsWithPosition, one call per vehicle, 6 at a time,
+ * each kept for 2 minutes). Keyed by `vehicleKey`: null when it never did, missing when DriveSense did not answer.
+ */
+async function lastPositions(vehicleNos: string[]): Promise<Map<string, Date | null>> {
+  const out = new Map<string, Date | null>();
+  const queue = [...new Set(vehicleNos)];
+  const worker = async () => {
+    for (let v = queue.shift(); v !== undefined; v = queue.shift()) {
+      const vehicleNo = v;
+      const status = await cached(`position:${vehicleKey(vehicleNo)}`, 2 * 60_000, () => driveSenseAlerts.vehicleStatus(vehicleNo)).catch(
+        () => undefined,
+      );
+      if (status !== undefined) out.set(vehicleKey(vehicleNo), status?.lastPosition ?? null);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, queue.length) }, worker));
+  return out;
+}
+
+export const driveSenseTamper = { alertList, latestAlerts, lastPositions };
 
 const cache = new Map<string, { until: number; value: Promise<unknown> }>();
 function cached<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {

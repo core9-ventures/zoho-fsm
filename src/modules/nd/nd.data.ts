@@ -20,4 +20,10 @@ export const ndSource = {
   /** Alerts of these types on these vehicles since `since` (Pakistan time "YYYY-MM-DD HH:mm:ss"). */
   alertList: (vehicleNos: string[], alarmTypes: string[], since: string) =>
     driveSenseConfigured() ? driveSenseTamper.alertList(vehicleNos, alarmTypes, since) : dummySource.tamperAlerts(vehicleNos, alarmTypes),
+  /** The newest alert of these types per vehicle since `since` (keyed by vehicleKey; missing = no alert). */
+  latestAlerts: (vehicleNos: string[], alarmTypes: string[], since: string) =>
+    driveSenseConfigured() ? driveSenseTamper.latestAlerts(vehicleNos, alarmTypes, since) : dummySource.latestAlerts(vehicleNos),
+  /** When each vehicle last sent a position (keyed by vehicleKey; missing = unknown). */
+  lastPositions: (vehicleNos: string[]) =>
+    driveSenseConfigured() ? driveSenseTamper.lastPositions(vehicleNos) : dummySource.lastPositions(vehicleNos),
 };

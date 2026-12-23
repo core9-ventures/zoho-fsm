@@ -16,6 +16,7 @@ import {
   saveFile,
 } from "@/lib/storage";
 import { logger } from "@/lib/logger";
+import { env } from "@/lib/env";
 import { nullIfEmpty } from "@/lib/validation";
 import {
   BOT_NAME,
@@ -50,6 +51,12 @@ import {
   type NdRunningTrip,
   type NdTamperWatch,
   ND_IVEHICLE_NOTE,
+  ND_SILENT_DEFAULT_HOURS,
+  ND_SILENT_HOURS,
+  ND_SILENT_ONLINE_MINUTES,
+  ND_SILENT_TYPES,
+  type NdSilentTrip,
+  type NdSilentWatch,
 } from "./nd.schema";
 import { runLiveTest } from "./nd.checks";
 import { driveSenseAlerts } from "./nd.drivesense";
@@ -228,7 +235,16 @@ function botWorking(companyId: string, site: string, label: string): () => void 
 
 /** The company's ND test settings (the defaults until an admin saves them). */
 async function testConfig(db: AppDb): Promise<NdTestConfig> {
-  const row = await db.ndTestConfig.findFirst({ select: { maxTries: true, windowMinutes: true, checks: true } });
+  const row = await db.ndTestConfig.findFirst({
+    select: {
+      maxTries: true,
+      windowMinutes: true,
+      autoRetries: true,
+      autoRetrySeconds: true,
+      autoRetryMessages: true,
+      checks: true,
+    },
+  });
   return completeConfig(row);
 }
 
@@ -305,15 +321,140 @@ async function test(db: AppDb, companyId: string, entry: EntryRow, online?: NdCh
   }
 }
 
+/** The "Vehicle online" result of an entry's last test (an iVehicle screenshot test takes it from the screenshot). */
+const lastOnline = (entry: EntryRow) =>
+  ((Array.isArray(entry.checks) ? entry.checks : []) as unknown as NdCheck[]).find((c) => c.key === "ONLINE");
+
+/** The test of an entry, live on DriveSense or the dummy (`online`: the screenshot's ticks, for a screenshot test). */
+async function outcomeOf(entry: EntryRow, attempt: number, config: NdTestConfig, online?: NdCheck): Promise<TestOutcome> {
+  if (entry.note === ND_IVEHICLE_NOTE && online) return screenOutcome(entry.vehicleNo, attempt, config, online);
+  return ndSourceIsLive()
+    ? runLiveTest(
+        entry.vehicleNo,
+        attempt,
+        config,
+        (await ndSource.vehicle(entry.vehicleNo).catch(() => undefined))?.deviceId,
+      )
+    : runDummyTest(await ndSource.vehicle(entry.vehicleNo), attempt, config);
+}
+
+/**
+ * A failed test that waiting can fix, so the bot checks again by itself: only the alerts, their videos or "Vehicle
+ * online" failed. Not the account, the camera angle or a screenshot's ticks (those need someone to act).
+ */
+function canWait(outcome: TestOutcome, fromScreen: boolean): boolean {
+  if (outcome.status !== "NOT_OK") return false;
+  const failed = outcome.checks.filter((c) => c.status === "FAIL");
+  return !!failed.length && failed.every((c) => c.key === "DSM" || c.key === "ADAS" || (c.key === "ONLINE" && !fromScreen));
+}
+
+/** Automatic re-checks waiting to run, by entry. Kept in memory (one web server); a restart drops them. */
+const ga = globalThis as unknown as { __ndAutoChecks?: Map<string, ReturnType<typeof setTimeout>> };
+const autoChecks = (ga.__ndAutoChecks ??= new Map());
+
+function cancelAutoCheck(entryId: string) {
+  const timer = autoChecks.get(entryId);
+  if (timer) clearTimeout(timer);
+  autoChecks.delete(entryId);
+}
+
+/** Runs automatic check `n` of an entry's failed try `attempt` after the configured wait (not in tests). */
+function scheduleAutoCheck(db: AppDb, companyId: string, entryId: string, attempt: number, n: number, seconds: number) {
+  cancelAutoCheck(entryId);
+  if (env.NODE_ENV === "test") return;
+  const timer = setTimeout(() => {
+    autoCheck(db, companyId, entryId, attempt, n).catch((err) => logger.error({ err, entryId }, "nd.auto_check.failed"));
+  }, seconds * 1000);
+  timer.unref?.();
+  autoChecks.set(entryId, timer);
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/**
+ * Automatic check `n` after a failed try: the test runs again without counting as a try, and each result is posted in
+ * the chat (passed; still failing with the next check's time; or the last check). Skipped when the entry was tested
+ * again by hand (or passed) meanwhile.
+ */
+async function autoCheck(
+  db: AppDb,
+  companyId: string,
+  entryId: string,
+  attempt: number,
+  n: number,
+): Promise<"skipped" | "waiting" | TestOutcome["status"]> {
+  autoChecks.delete(entryId);
+  const entry = await db.ndEntry.findFirst({ where: { id: entryId } });
+  if (!entry || entry.testStatus !== "NOT_OK" || entry.attempts !== attempt) return "skipped";
+  const config = await testConfig(db);
+  const fromScreen = entry.note === ND_IVEHICLE_NOTE;
+  const online = fromScreen ? lastOnline(entry) : undefined;
+  if (fromScreen && online?.status !== "OK") return "skipped";
+  const done = botWorking(companyId, entry.site, `Checking ${entry.vehicleNo} again`);
+  let outcome: TestOutcome;
+  try {
+    outcome = await outcomeOf(entry, attempt, config, online);
+  } finally {
+    done();
+  }
+  // A test by hand started while this one ran: its answer counts.
+  const now = await db.ndEntry.findFirst({ where: { id: entryId }, select: { attempts: true, testStatus: true } });
+  if (!now || now.attempts !== attempt || now.testStatus !== "NOT_OK") return "skipped";
+  await db.ndEntry.update({
+    where: { id: entryId },
+    data: {
+      testStatus: outcome.status,
+      checks: outcome.checks as unknown as Prisma.InputJsonValue,
+      result: outcome.result,
+      testedAt: new Date(),
+    },
+  });
+  if (outcome.status === "OK") {
+    await botSays(
+      db,
+      companyId,
+      entry.site,
+      `${testReply(entry.vehicleNo, outcome, attempt, config.maxTries)}\nPassed on automatic check ${n}.`,
+      entryId,
+    );
+    return "OK";
+  }
+  const more = n < config.autoRetries && canWait(outcome, fromScreen);
+  // With "a message for every try" on, every automatic check posts its result; off, only the last one does.
+  if (config.autoRetryMessages || !more)
+    await botSays(
+      db,
+      companyId,
+      entry.site,
+      testReply(
+        entry.vehicleNo,
+        outcome,
+        attempt,
+        config.maxTries,
+        !config.autoRetryMessages
+          ? `Checked again by myself ${plural(n, "time")}, still not OK. When it is fixed, send "check again" or "dobara".`
+          : more
+            ? `Automatic check ${n} of ${config.autoRetries}. Checking again in ${config.autoRetrySeconds} seconds.`
+            : `Automatic check ${n} of ${Math.max(n, config.autoRetries)}, still not OK. That was the last automatic check. When it is fixed, send "check again" or "dobara".`,
+      ),
+      entryId,
+    );
+  if (more) {
+    scheduleAutoCheck(db, companyId, entryId, attempt, n + 1, config.autoRetrySeconds);
+    return "waiting";
+  }
+  return outcome.status;
+}
+
 async function runTest(db: AppDb, companyId: string, entry: EntryRow, online?: NdCheck): Promise<TestOutcome> {
+  // A test by hand replaces any automatic check still waiting.
+  cancelAutoCheck(entry.id);
   const attempt = entry.attempts + 1;
   const config = await testConfig(db);
   const fromScreen = entry.note === ND_IVEHICLE_NOTE;
   let outcome: TestOutcome;
   if (fromScreen) {
-    const last =
-      online ??
-      ((Array.isArray(entry.checks) ? entry.checks : []) as unknown as NdCheck[]).find((c) => c.key === "ONLINE");
+    const last = online ?? lastOnline(entry);
     if (!last || (!online && last.status !== "OK")) {
       await botSays(
         db,
@@ -324,16 +465,9 @@ async function runTest(db: AppDb, companyId: string, entry: EntryRow, online?: N
       );
       return { status: entry.testStatus as TestOutcome["status"], checks: [], result: entry.result };
     }
-    outcome = await screenOutcome(entry.vehicleNo, attempt, config, last);
+    outcome = await outcomeOf(entry, attempt, config, last);
   } else {
-    outcome = ndSourceIsLive()
-      ? await runLiveTest(
-          entry.vehicleNo,
-          attempt,
-          config,
-          (await ndSource.vehicle(entry.vehicleNo).catch(() => undefined))?.deviceId,
-        )
-      : runDummyTest(await ndSource.vehicle(entry.vehicleNo), attempt, config);
+    outcome = await outcomeOf(entry, attempt, config);
   }
   await db.ndEntry.update({
     where: { id: entry.id },
@@ -347,11 +481,14 @@ async function runTest(db: AppDb, companyId: string, entry: EntryRow, online?: N
   });
   const ticksFailed = fromScreen && outcome.checks.some((c) => c.key === "ONLINE" && c.status !== "OK");
   const noAlert = fromScreen && outcome.checks.some((c) => c.key === "DSM" && c.fix === NO_ALERT_FIX);
+  const auto = !ticksFailed && config.autoRetries > 0 && canWait(outcome, fromScreen);
   const again = ticksFailed
     ? SEND_SCREEN
-    : noAlert
-      ? 'Once the alert is made, send "check again" or "dobara".'
-      : undefined;
+    : auto
+      ? `I will check again by myself every ${config.autoRetrySeconds} seconds, up to ${plural(config.autoRetries, "time")}. You can also send "check again" or "dobara" once ${noAlert ? "the alert is made" : "it is fixed"}.`
+      : noAlert
+        ? 'Once the alert is made, send "check again" or "dobara".'
+        : undefined;
   await botSays(
     db,
     companyId,
@@ -359,6 +496,7 @@ async function runTest(db: AppDb, companyId: string, entry: EntryRow, online?: N
     testReply(entry.vehicleNo, outcome, attempt, config.maxTries, again),
     entry.id,
   );
+  if (auto) scheduleAutoCheck(db, companyId, entry.id, attempt, 1, config.autoRetrySeconds);
   return outcome;
 }
 
@@ -434,6 +572,117 @@ async function vehicleOnScreen(read: ScreenRead, names: string[]): Promise<Scree
   };
 }
 
+/** An iVehicle screenshot being worked on: where it was sent and what was read on it. */
+export type ScreenJob = {
+  db: AppDb;
+  companyId: string;
+  site: string;
+  read: ScreenRead;
+  names: string[];
+  messageId: string;
+  file: { id: string; kind: string };
+};
+
+const lookupKey = (companyId: string, site: string, names: string[]) =>
+  `lookup:${companyId}:${site}:${names.map(vehicleKey).join("/")}`;
+
+/** The vehicle on a screenshot, or null when DriveSense cannot be reached. */
+async function findOnScreen(read: ScreenRead, names: string[]): Promise<ScreenVehicle | null> {
+  try {
+    return await vehicleOnScreen(read, names);
+  } catch (err) {
+    logger.warn({ err }, "nd.ivehicle.drivesense_unreachable");
+    return null;
+  }
+}
+
+/** Starts (or continues) the test of the vehicle found on an iVehicle screenshot. */
+async function startScreenTest(job: ScreenJob, found: { vehicle: NdVehicle; foundAs: string }) {
+  const { db, companyId, site, read, messageId, file } = job;
+  const config = await testConfig(db);
+  const online = onlineFromScreen(config, read, found.foundAs);
+  // A new screenshot of a vehicle whose screenshot test has not passed yet is its next try.
+  const open = await db.ndEntry.findFirst({
+    where: {
+      site,
+      vehicleNo: found.vehicle.vehicleNo,
+      note: ND_IVEHICLE_NOTE,
+      testStatus: { in: ["WAITING", "NOT_OK", "ESCALATED"] },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  const v = found.vehicle;
+  const entry =
+    open ??
+    (await db.ndEntry.create({
+      data: {
+        companyId,
+        site,
+        vehicleNo: v.vehicleNo,
+        transporter: v.transporter,
+        deviceId: v.deviceId !== "—" ? v.deviceId : read.deviceId,
+        note: ND_IVEHICLE_NOTE,
+      },
+    }));
+  await db.ndMessage.update({ where: { id: messageId }, data: { entryId: entry.id } });
+  await copyFile(db, file.id, ND_ENTITY.ENTRY, entry.id, "IVEHICLE");
+  await test(db, companyId, entry, online);
+}
+
+/** Looks for a screenshot's vehicle again after the configured wait (not in tests). */
+function scheduleLookup(job: ScreenJob, n: number, seconds: number) {
+  const key = lookupKey(job.companyId, job.site, job.names);
+  cancelAutoCheck(key);
+  if (env.NODE_ENV === "test") return;
+  const timer = setTimeout(() => {
+    lookAgain(job, n).catch((err) => logger.error({ err, key }, "nd.auto_lookup.failed"));
+  }, seconds * 1000);
+  timer.unref?.();
+  autoChecks.set(key, timer);
+}
+
+/**
+ * Automatic look-up `n` for a screenshot whose vehicle was not found (for example its trip was not created yet in
+ * TMS). Found: its test starts. Still not found: says so, and when to look next (or that it was the last look).
+ */
+async function lookAgain(job: ScreenJob, n: number): Promise<"found" | "waiting" | "not_found"> {
+  autoChecks.delete(lookupKey(job.companyId, job.site, job.names));
+  const config = await testConfig(job.db);
+  const label = job.names.join(" / ");
+  const done = botWorking(job.companyId, job.site, `Looking for ${job.names[0]} again`);
+  let found: ScreenVehicle | null;
+  try {
+    found = await findOnScreen(job.read, job.names);
+  } finally {
+    done();
+  }
+  if (found && !("problem" in found)) {
+    await startScreenTest(job, found);
+    return "found";
+  }
+  const more = n < config.autoRetries;
+  // With "a message for every try" on, every automatic look says what it found; off, only the last one does.
+  if (config.autoRetryMessages || !more)
+    await botSays(
+      job.db,
+      job.companyId,
+      job.site,
+      [
+        `${label} · Still not found ✖`,
+        config.autoRetryMessages ? `Automatic look ${n} of ${Math.max(n, config.autoRetries)}.` : `Looked again by myself ${plural(n, "time")}.`,
+        ...(found ? found.problem : ["DriveSense could not be reached."]),
+        ...(config.autoRetryMessages
+          ? ["", more ? `Looking again in ${config.autoRetrySeconds} seconds.` : "That was the last automatic look."]
+          : []),
+      ].join("\n"),
+    );
+  if (more) {
+    scheduleLookup(job, n + 1, config.autoRetrySeconds);
+    return "waiting";
+  }
+  return "not_found";
+}
+
 /** Runs `fn` after the answer has been sent (Next.js `after`), or at once outside a request (tests, scripts). */
 async function later(fn: () => Promise<void>): Promise<void> {
   const run = () => fn().catch((err) => logger.error({ err }, "nd.bot.failed"));
@@ -448,12 +697,22 @@ export const ndService = {
   /** The ND test settings as they apply now. */
   testConfig: (db: AppDb) => testConfig(db),
 
+  /** Automatic look-up `n` for a screenshot whose vehicle was not found (run by a timer; called directly by the tests). */
+  lookAgain: (job: ScreenJob, n: number) => lookAgain(job, n),
+
+  /** Automatic check `n` of an entry's failed try `attempt` (run by a timer; called directly by the tests). */
+  autoCheck: (db: AppDb, companyId: string, entryId: string, attempt: number, n: number) =>
+    autoCheck(db, companyId, entryId, attempt, n),
+
   /** Admin saves the ND test settings; they apply to the next test. */
   async saveTestConfig(db: AppDb, actor: CurrentUser, input: NdTestConfig): Promise<NdTestConfig> {
     const companyId = companyOf(actor);
     const data = {
       maxTries: input.maxTries,
       windowMinutes: input.windowMinutes,
+      autoRetries: input.autoRetries,
+      autoRetrySeconds: input.autoRetrySeconds,
+      autoRetryMessages: input.autoRetryMessages,
       checks: input.checks as unknown as Prisma.InputJsonValue,
       updatedById: actor.id,
     };
@@ -527,6 +786,92 @@ export const ndService = {
       return a.vehicleNo.localeCompare(b.vehicleNo);
     });
     return { trips, error };
+  },
+
+  /**
+   * Zero alerts (Tamper watch): the vehicles on a trip in progress for at least `hours` with no alert of any kind
+   * since the trip started (at most the last 3 days are read). Online ones are `silent`; offline ones are listed apart
+   * (an Offline watch case). Each shows its newest ND test from the 2 days before the trip.
+   */
+  async silentWatch(db: AppDb, actor: CurrentUser, site?: string, hours: number = ND_SILENT_DEFAULT_HOURS): Promise<NdSilentWatch> {
+    if (!(ND_SILENT_HOURS as readonly number[]).includes(hours)) hours = ND_SILENT_DEFAULT_HOURS;
+    const own = await ownSites(db, actor);
+    const plant = own ? (site && own.includes(site) ? site : own.length === 1 ? own[0] : undefined) : site;
+    const empty = (error: string | null, checked = 0): NdSilentWatch => ({ hours, silent: [], offline: [], checked, error });
+    let vehicles: NdVehicle[];
+    try {
+      vehicles = (await ndSource.runningVehicles(plant)).filter((v) => !own || own.includes(v.site));
+    } catch (err) {
+      return empty(err instanceof Error ? err.message : "The trips could not be loaded.");
+    }
+    const pkMs = (s: string) => new Date(`${s.replace(" ", "T")}+05:00`).getTime();
+    const floor = pkTimeAgo(3 * 24 * 60);
+    const now = Date.now();
+    const long = vehicles.filter((v) => v.trip?.startedAt && now - pkMs(v.trip.startedAt) >= hours * 3_600_000);
+    if (!long.length) return empty(null);
+    const startOf = (v: NdVehicle) => (v.trip!.startedAt! > floor ? v.trip!.startedAt! : floor);
+    const since = long.map(startOf).sort()[0];
+
+    let latest: Map<string, string | null>;
+    try {
+      latest = await ndSource.latestAlerts(
+        long.map((v) => v.vehicleNo),
+        ND_SILENT_TYPES,
+        since,
+      );
+    } catch (err) {
+      return empty(err instanceof Error ? err.message : "The alerts could not be loaded.", long.length);
+    }
+    // No alert in the window, or the newest one is from before this trip.
+    const quiet = long.filter((v) => {
+      const k = vehicleKey(v.vehicleNo);
+      if (!latest.has(k)) return true;
+      const at = latest.get(k);
+      return !!at && at < startOf(v);
+    });
+    if (!quiet.length) return empty(null, long.length);
+
+    const [positions, entries] = await Promise.all([
+      ndSource.lastPositions(quiet.map((v) => v.vehicleNo)).catch(() => new Map<string, Date | null>()),
+      db.ndEntry.findMany({
+        where: { createdAt: { gte: new Date(pkMs(since) - 48 * 3_600_000) } },
+        select: { id: true, vehicleNo: true, testStatus: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+        take: 5000,
+      }),
+    ]);
+    const rows: NdSilentTrip[] = quiet.map((v) => {
+      const k = vehicleKey(v.vehicleNo);
+      const started = pkMs(v.trip!.startedAt!);
+      const pos = positions.get(k);
+      const test = entries.find(
+        (e) =>
+          vehicleKey(e.vehicleNo) === k &&
+          e.createdAt.getTime() <= started + 30 * 60_000 &&
+          e.createdAt.getTime() >= started - 48 * 3_600_000,
+      );
+      return {
+        vehicleNo: v.vehicleNo,
+        site: v.site,
+        transporter: v.transporter,
+        deviceId: v.deviceId,
+        poNo: v.trip?.poNo ?? null,
+        startedAt: v.trip!.startedAt!,
+        hoursRunning: Math.floor((now - started) / 3_600_000),
+        lastAlertAt: latest.get(k) ?? null,
+        lastPositionAt: pos ? pos.toISOString() : null,
+        online: pos === undefined ? null : pos !== null && now - pos.getTime() <= ND_SILENT_ONLINE_MINUTES * 60_000,
+        test: test ? { entryId: test.id, status: test.testStatus as NdTestStatus, at: test.createdAt.toISOString() } : null,
+      };
+    });
+    rows.sort((a, b) => b.hoursRunning - a.hoursRunning || a.vehicleNo.localeCompare(b.vehicleNo));
+    return {
+      hours,
+      silent: rows.filter((r) => r.online !== false),
+      offline: rows.filter((r) => r.online === false),
+      checked: long.length,
+      error: null,
+    };
   },
 
   /** The plants this user may use (gate staff: only their own). */
@@ -708,6 +1053,7 @@ export const ndService = {
                 authorName: rep.authorName,
                 body: repHidden ? "" : rep.body.slice(0, 200),
                 fileKind: repHidden ? null : (replyFiles.get(rep.id)?.[0]?.kind ?? null),
+                fileId: repHidden ? null : (replyFiles.get(rep.id)?.[0]?.id ?? null),
                 deleted: !!rep.deletedAt,
               }
             : null,
@@ -883,51 +1229,29 @@ export const ndService = {
         );
         return;
       }
-      let found: ScreenVehicle;
-      try {
-        found = await vehicleOnScreen(read, names);
-      } catch (err) {
-        logger.warn({ err }, "nd.ivehicle.drivesense_unreachable");
+      // A new screenshot of this vehicle replaces any automatic look-up still waiting.
+      cancelAutoCheck(lookupKey(companyId, site, names));
+      const found = await findOnScreen(read, names);
+      if (!found || "problem" in found) {
+        const config = await testConfig(db);
+        const retry = config.autoRetries > 0;
+        const again = `I will look again by myself every ${config.autoRetrySeconds} seconds, up to ${plural(config.autoRetries, "time")}.`;
         await botSays(
           db,
           companyId,
           site,
-          `${names.join(" / ")}: DriveSense could not be reached, so the vehicle was not tested. Send the screenshot again in a minute.`,
+          (found
+            ? [`${names.join(" / ")} · Not found ✖`, ...found.problem, ...(retry ? ["", again] : [])]
+            : [
+                `${names.join(" / ")}: DriveSense could not be reached, so the vehicle was not tested.`,
+                retry ? again : "Send the screenshot again in a minute.",
+              ]
+          ).join("\n"),
         );
+        if (retry) scheduleLookup({ db, companyId, site, read, names, messageId, file }, 1, config.autoRetrySeconds);
         return;
       }
-      if ("problem" in found) {
-        await botSays(db, companyId, site, [`${names.join(" / ")} · Not found ✖`, ...found.problem].join("\n"));
-        return;
-      }
-      const config = await testConfig(db);
-      const online = onlineFromScreen(config, read, found.foundAs);
-      // A new screenshot of a vehicle whose screenshot test has not passed yet is its next try.
-      const open = await db.ndEntry.findFirst({
-        where: {
-          site,
-          vehicleNo: found.vehicle.vehicleNo,
-          note: ND_IVEHICLE_NOTE,
-          testStatus: { in: ["WAITING", "NOT_OK", "ESCALATED"] },
-        },
-        orderBy: { createdAt: "desc" },
-      });
-      const v = found.vehicle;
-      const entry =
-        open ??
-        (await db.ndEntry.create({
-          data: {
-            companyId,
-            site,
-            vehicleNo: v.vehicleNo,
-            transporter: v.transporter,
-            deviceId: v.deviceId !== "—" ? v.deviceId : read.deviceId,
-            note: ND_IVEHICLE_NOTE,
-          },
-        }));
-      await db.ndMessage.update({ where: { id: messageId }, data: { entryId: entry.id } });
-      await copyFile(db, file.id, ND_ENTITY.ENTRY, entry.id, "IVEHICLE");
-      await test(db, companyId, entry, online);
+      await startScreenTest({ db, companyId, site, read, names, messageId, file }, found);
     } finally {
       doneTesting();
     }

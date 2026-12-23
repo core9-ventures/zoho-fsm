@@ -10,8 +10,6 @@ export const ND_CHECKS: { key: NdCheckKey; label: string }[] = [
   { key: "DSM", label: "DSM alert with 4 of 4 attachments" },
   { key: "ADAS", label: "Forward Collision (ADAS) alert" },
   { key: "ANGLE", label: "Cameras point the right way" },
-  { key: "TIME", label: "Device time correct" },
-  { key: "FLEET", label: "Fleet in Hetu matches the TMS transporter" },
 ];
 
 export const ND_TEST_STATUSES = ["WAITING", "OK", "NOT_OK", "ESCALATED"] as const;
@@ -25,6 +23,11 @@ export const ND_STATUS_LABEL: Record<NdTestStatus, string> = {
 
 /** After this many failed tries a test is escalated to the Core9 team (default; Admin can change it). */
 export const ND_MAX_TRIES = 3;
+/** After a failed test the bot checks again by itself this many times, this many seconds apart (defaults). */
+export const ND_AUTO_RETRIES = 3;
+export const ND_AUTO_RETRY_SECONDS = 60;
+/** Post every automatic check in the chat (default); off: only a pass or the last check. */
+export const ND_AUTO_RETRY_MESSAGES = true;
 
 // ---------------------------------------------------------------------------------------------------------------
 // ND test settings: which checks run, their names, their limits and the fix the bot tells the gate. Admin edits
@@ -51,7 +54,7 @@ const ALARM_KEYS = ND_ALARM_TYPES.map((a) => a.key) as [NdAlarmType, ...NdAlarmT
 /** The alert types the Tamper watch page counts as tampering (fixed: not part of the ND test settings). */
 export const ND_TAMPER_TYPES: NdAlarmType[] = ["probeOcclusionAlarm", "driverAnomaly"];
 
-export const ND_CHECK_KEYS = ["ACCOUNT", "ONLINE", "DSM", "ADAS", "ANGLE", "TIME", "FLEET"] as const satisfies readonly NdCheckKey[];
+export const ND_CHECK_KEYS = ["ACCOUNT", "ONLINE", "DSM", "ADAS", "ANGLE"] as const satisfies readonly NdCheckKey[];
 
 /** The limits a check can have. Every field is optional; each check uses only its own (see ND_CHECK_FIELDS). */
 export const ndCheckParamsSchema = z.object({
@@ -60,14 +63,13 @@ export const ndCheckParamsSchema = z.object({
   alarmTypes: z.array(z.enum(ALARM_KEYS)).max(ALARM_KEYS.length).optional(),
   minAlerts: z.coerce.number().int().min(1).max(50).optional(),
   attachments: z.coerce.number().int().min(0).max(10).optional(),
-  toleranceMinutes: z.coerce.number().int().min(0).max(120).optional(),
 });
 export type NdCheckParams = z.infer<typeof ndCheckParamsSchema>;
 
 /** The editable fields of each check, for the settings page. */
 export type NdCheckField =
   | { name: "account"; label: string; kind: "text"; hint: string }
-  | { name: "maxMinutesOffline" | "minAlerts" | "attachments" | "toleranceMinutes"; label: string; kind: "number"; min: number; max: number; unit: string; hint: string }
+  | { name: "maxMinutesOffline" | "minAlerts" | "attachments"; label: string; kind: "number"; min: number; max: number; unit: string; hint: string }
   | { name: "alarmTypes"; label: string; kind: "alarms"; hint: string };
 
 export const ND_CHECK_FIELDS: Record<NdCheckKey, NdCheckField[]> = {
@@ -85,21 +87,15 @@ export const ND_CHECK_FIELDS: Record<NdCheckKey, NdCheckField[]> = {
     { name: "minAlerts", label: "At least", kind: "number", min: 1, max: 50, unit: "alerts", hint: "" },
   ],
   ANGLE: [],
-  TIME: [
-    { name: "toleranceMinutes", label: "Device clock may differ by", kind: "number", min: 0, max: 120, unit: "minutes", hint: "" },
-  ],
-  FLEET: [],
 };
 
 /** Where each check gets its data once it is connected (shown on the settings page). */
 export const ND_CHECK_SOURCE: Record<NdCheckKey, string> = {
   ACCOUNT: "DriveSense · Vehicle/GetVehicleDetailsWithPosition",
   ONLINE: "DriveSense · Vehicle/GetVehicleDetailsWithPosition",
-  DSM: "DriveSense · Alert/GetNDSafetyLedgerSummaryPagination + alert details",
-  ADAS: "DriveSense · Alert/GetNDSafetyLedgerSummaryPagination",
+  DSM: "Hetu · alarm lists + file list when set up; otherwise DriveSense · Alert/GetNDSafetyLedgerSummaryPagination + alert details",
+  ADAS: "Hetu · alarm lists when set up; otherwise DriveSense · Alert/GetNDSafetyLedgerSummaryPagination",
   ANGLE: "No API yet (camera photo check)",
-  TIME: "DriveSense · Vehicle/GetVehicleDetailsWithPosition",
-  FLEET: "No API yet (Hetu)",
 };
 
 export const ndCheckSettingSchema = z.object({
@@ -116,6 +112,9 @@ export const ndTestConfigSchema = z
   .object({
     maxTries: z.coerce.number().int().min(1, "At least 1 try.").max(10, "At most 10 tries."),
     windowMinutes: z.coerce.number().int().min(5, "At least 5 minutes.").max(1440, "At most 24 hours."),
+    autoRetries: z.coerce.number().int().min(0, "0 turns automatic checks off.").max(10, "At most 10 automatic checks."),
+    autoRetrySeconds: z.coerce.number().int().min(10, "At least 10 seconds.").max(1800, "At most 30 minutes."),
+    autoRetryMessages: z.boolean(),
     checks: z.array(ndCheckSettingSchema).length(ND_CHECK_KEYS.length),
   })
   .superRefine((v, ctx) => {
@@ -132,14 +131,15 @@ export type NdTestConfig = z.infer<typeof ndTestConfigSchema>;
 export const ND_DEFAULT_CONFIG: NdTestConfig = {
   maxTries: ND_MAX_TRIES,
   windowMinutes: 60,
+  autoRetries: ND_AUTO_RETRIES,
+  autoRetrySeconds: ND_AUTO_RETRY_SECONDS,
+  autoRetryMessages: ND_AUTO_RETRY_MESSAGES,
   checks: [
     { key: "ACCOUNT", label: "Device on the Nestlé account and on this vehicle", enabled: true, fix: "Ask the Core9 team to add the device to the account and link it to this vehicle.", params: { account: "Nestlé" } },
     { key: "ONLINE", label: "Vehicle online", enabled: true, fix: "Switch the ignition on, check the device power and SIM, then wait 5 minutes.", params: { maxMinutesOffline: 10 } },
     { key: "DSM", label: "DSM alert with 4 of 4 attachments", enabled: true, fix: "Ask the driver to make a test DSM alert (for example close the eyes for 3 seconds) and wait for the videos.", params: { alarmTypes: ["fatigueDriving", "distractedDriving", "makeCalls", "smoke", "notWearingSeatBeltAlarm", "driverAnomaly"], minAlerts: 1, attachments: 4 } },
     { key: "ADAS", label: "Forward Collision (ADAS) alert", enabled: true, fix: "Drive towards a vehicle or wall slowly to make a Forward Collision alert.", params: { alarmTypes: ["forwardCollision"], minAlerts: 1 } },
     { key: "ANGLE", label: "Cameras point the right way", enabled: true, fix: "Adjust the DSM camera to face the driver and the ADAS camera to face the road.", params: {} },
-    { key: "TIME", label: "Device time correct", enabled: true, fix: "Restart the device so it takes the time from GPS.", params: { toleranceMinutes: 5 } },
-    { key: "FLEET", label: "Fleet in Hetu matches the TMS transporter", enabled: true, fix: "Ask the Core9 team to move the vehicle to the right fleet in Hetu.", params: {} },
   ],
 };
 
@@ -147,7 +147,16 @@ export const ND_DEFAULT_CONFIG: NdTestConfig = {
  * A saved config made whole: every check once (a check added in a later version gets its default, at the end), with
  * the defaults filling in what was never saved.
  */
-export function completeConfig(saved: { maxTries?: number; windowMinutes?: number; checks?: unknown } | null): NdTestConfig {
+export function completeConfig(
+  saved: {
+    maxTries?: number;
+    windowMinutes?: number;
+    autoRetries?: number;
+    autoRetrySeconds?: number;
+    autoRetryMessages?: boolean;
+    checks?: unknown;
+  } | null,
+): NdTestConfig {
   if (!saved) return ND_DEFAULT_CONFIG;
   const list = Array.isArray(saved.checks) ? (saved.checks as Partial<NdCheckSetting>[]) : [];
   const seen = new Set<string>();
@@ -165,7 +174,14 @@ export function completeConfig(saved: { maxTries?: number; windowMinutes?: numbe
     });
   }
   for (const d of ND_DEFAULT_CONFIG.checks) if (!seen.has(d.key)) checks.push(d);
-  return { maxTries: saved.maxTries ?? ND_MAX_TRIES, windowMinutes: saved.windowMinutes ?? 60, checks };
+  return {
+    maxTries: saved.maxTries ?? ND_MAX_TRIES,
+    windowMinutes: saved.windowMinutes ?? 60,
+    autoRetries: saved.autoRetries ?? ND_AUTO_RETRIES,
+    autoRetrySeconds: saved.autoRetrySeconds ?? ND_AUTO_RETRY_SECONDS,
+    autoRetryMessages: saved.autoRetryMessages ?? ND_AUTO_RETRY_MESSAGES,
+    checks,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -199,6 +215,44 @@ export type NdRunningTrip = {
 export type NdTamperWatch = {
   trips: NdRunningTrip[];
   /** Set when DriveSense could not be read: the trips may be missing or show no alerts. */
+  error: string | null;
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Silent trips (Tamper watch, "Silent" tab): a vehicle on a trip in progress for hours with no alert of any kind
+// usually has a broken, covered or unplugged camera (the "Non-Alerting audit" of the ND SOP). Fixed here, not part of
+// the ND test settings.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The choices for "no alert for at least … hours"; the first default is ND_SILENT_DEFAULT_HOURS. */
+export const ND_SILENT_HOURS = [2, 4, 6, 8, 12] as const;
+export const ND_SILENT_DEFAULT_HOURS = 4;
+/** Every DSM and ADAS alert type counts: any alert shows the cameras work. */
+export const ND_SILENT_TYPES: NdAlarmType[] = ND_ALARM_TYPES.map((a) => a.key);
+/** A last position older than this counts as offline (an Offline watch case, not a silent one). */
+export const ND_SILENT_ONLINE_MINUTES = 30;
+
+export type NdSilentTrip = Omit<NdRunningTrip, "alerts"> & {
+  /** Hours since the trip started. */
+  hoursRunning: number;
+  /** The newest alert before this trip (in the last 3 days), Pakistan time; null when none. */
+  lastAlertAt: string | null;
+  /** When the device last sent a position (ISO); null when never or unknown. */
+  lastPositionAt: string | null;
+  /** null when DriveSense did not say. */
+  online: boolean | null;
+  /** The newest ND test of this vehicle from 2 days before the trip until it started; null when there was none. */
+  test: { entryId: string; status: NdTestStatus; at: string } | null;
+};
+
+export type NdSilentWatch = {
+  hours: number;
+  /** Online, on the road at least `hours`, and no alert since the trip started. */
+  silent: NdSilentTrip[];
+  /** Also no alert, but offline: an Offline watch case. */
+  offline: NdSilentTrip[];
+  /** Trips on the road at least `hours` that were checked. */
+  checked: number;
   error: string | null;
 };
 
@@ -287,7 +341,7 @@ export type NdMessageDto = {
   file: NdFile | null;
   mine: boolean;
   /** The message this one answers: who wrote it and a short piece of it. */
-  replyTo: { id: string; authorName: string; body: string; fileKind: string | null; deleted: boolean } | null;
+  replyTo: { id: string; authorName: string; body: string; fileKind: string | null; fileId: string | null; deleted: boolean } | null;
   /** Deleted for everyone. Others then get no text or file; Admin still gets both. */
   deleted: boolean;
   deletedByName: string | null;

@@ -23,6 +23,17 @@ const schema = z.object({
   DRIVESENSE_API_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   DRIVESENSE_USERNAME: z.string().optional(),
   DRIVESENSE_PASSWORD: z.string().optional(),
+  /**
+   * Hetu (the device platform DriveSense copies its alerts from, "vehicle-openapi"). When set, the ND test, Zero alerts
+   * and Tamper watch read the alerts and their photo/video counts straight from Hetu (no DriveSense sync delay); trips,
+   * plants, transporters and the team's tamper marks still come from DriveSense. Only HETU_API_URL is needed: the
+   * token is borrowed from DriveSense (its sync keeps it fresh). HETU_APP_CID/SECRET are optional, for FieldServe's
+   * own sign-in instead. HETU_API_URL ends in /vehicle-openapi/; HETU_LOGIN_PATH defaults to sys/login.
+   */
+  HETU_API_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
+  HETU_LOGIN_PATH: z.string().optional(),
+  HETU_APP_CID: z.string().optional(),
+  HETU_APP_SECRET: z.string().optional(),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
 });
 

@@ -12,14 +12,13 @@ import { ND_ALARM_TYPES, type NdCheck, type NdCheckSetting, type NdTestConfig } 
  *             main Safety Ledger): at least N alerts of the chosen types in the test window. DSM attachments: the newest
  *             alert from Alert/Get(ND)SafetyLedgerDetailsByAlarmTypeAndLicenseNum, then its photos/videos from
  *             Vehicle/Get(ND)AlertHandlingDetailByAlarmNo.
- *  - TIME     the device's last position time is not ahead of the real time by more than N minutes.
- *  - ANGLE, FLEET: DriveSense has no API for them yet, so they are left for the Core9 team to check by hand.
+ *  - ANGLE    DriveSense has no API for it yet, so it is left for the Core9 team to check by hand.
  * Only the checks turned on in the ND test settings run, in their order, with their names, limits and fix texts.
  */
 
 const MANUAL_NOTE = "No DriveSense API yet: the Core9 team checks this by hand.";
 /** Checks DriveSense has no API for: the bot leaves them to the Core9 team and they do not stop a pass. */
-const MANUAL = new Set(["ANGLE", "FLEET"]);
+const MANUAL = new Set(["ANGLE"]);
 const NOT_ON_DS_FIX = "Ask the Core9 team to add this vehicle number to DriveSense and link its device, then check again.";
 const label = (type: string) => ND_ALARM_TYPES.find((a) => a.key === type)?.label ?? type;
 const minutesAgo = (d: Date) => Math.round((Date.now() - d.getTime()) / 60_000);
@@ -116,17 +115,6 @@ export async function runLiveTest(
             }
           }
           ok(c, seen);
-          break;
-        }
-        case "TIME": {
-          const tolerance = p.toleranceMinutes ?? 5;
-          if (!status?.lastPosition) {
-            checks.push({ key: c.key, label: c.label, status: "WAIT", note: "No position yet to read the device time from." });
-            break;
-          }
-          const ahead = Math.round((status.lastPosition.getTime() - Date.now()) / 60_000);
-          if (ahead > tolerance) fail(c, `The device clock is ${ahead} minutes ahead (allowed ${tolerance})`);
-          else ok(c);
           break;
         }
         default:

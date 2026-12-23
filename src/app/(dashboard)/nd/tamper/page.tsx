@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ShieldAlert, ShieldCheck, TriangleAlert, Truck } from "lucide-react";
+import { BellOff, ShieldAlert, ShieldCheck, TriangleAlert, Truck, WifiOff } from "lucide-react";
 import { AutoRefresh } from "./refresh-button";
 import { ClickableRow } from "../../installations/clickable-row";
 import { SearchInput } from "@/components/data-table/search-input";
@@ -11,11 +11,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import {
   alarmLabel,
+  ND_SILENT_DEFAULT_HOURS,
+  ND_SILENT_HOURS,
+  ND_SILENT_ONLINE_MINUTES,
+  ND_STATUS_LABEL,
   ND_TAMPER_TYPES,
   ndService,
   ndSourceIsLive,
   siteName,
   vehicleKey,
+  type NdSilentTrip,
   type NdSite,
 } from "@/modules/nd";
 
@@ -63,11 +68,13 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
   const picked = one("vehicle");
   const onlyAlerts = one("only") === "alerts";
   const search = one("search").toLowerCase();
-  const tab = one("tab") === "trips" ? "trips" : "warnings";
+  const tab = one("tab") === "trips" ? "trips" : one("tab") === "zero" ? "zero" : "warnings";
+  const hours = Number(one("hours")) || ND_SILENT_DEFAULT_HOURS;
 
-  const [sites, watch] = await Promise.all([
+  const [sites, watch, silent] = await Promise.all([
     ndService.sites(db, user).catch((): NdSite[] => []),
     ndService.tamperWatch(db, user, site),
+    ndService.silentWatch(db, user, site, hours),
   ]);
   const live = ndSourceIsLive();
 
@@ -128,7 +135,7 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
           <h1 className="text-2xl font-semibold tracking-tight">Tamper watch</h1>
           <p className="text-muted-foreground text-sm">
             Vehicles on a trip in progress and their tamper alerts since the trip started (at most the last 3 days).
-            Every vehicle with a probe occlusion or driver anomaly alert shows under Warnings.{" "}
+            Every vehicle with a probe occlusion or driver anomaly alert shows under Warnings; vehicles sending no alerts at all show under Zero alerts.{" "}
             {live ? "Trips and alerts come from DriveSense." : "Dummy data until DriveSense is set up."}
           </p>
         </div>
@@ -152,9 +159,13 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
       <nav aria-label="Tamper watch tabs" className="flex gap-1 border-b">
         {[
           { key: "warnings", label: "Warnings", count: withAlerts.length, icon: TriangleAlert },
+          { key: "zero", label: "Zero alerts", count: silent.silent.length, icon: BellOff },
           { key: "trips", label: "Trips and alerts", count: watch.trips.length, icon: Truck },
         ].map((x) => {
           const on = tab === x.key;
+          const hot = x.count > 0 && (x.key === "warnings" || x.key === "zero");
+          const hotBg = x.key === "zero" ? "bg-amber-500 text-white" : "bg-red-600 text-white";
+          const hotText = x.key === "zero" ? "text-amber-600" : "text-red-600";
           return (
             <Link
               key={x.key}
@@ -164,13 +175,9 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
                 on ? "border-primary text-foreground" : "text-muted-foreground hover:text-foreground border-transparent"
               }`}
             >
-              <x.icon className={`size-4 ${x.key === "warnings" && x.count ? "text-red-600" : ""}`} />
+              <x.icon className={`size-4 ${hot ? hotText : ""}`} />
               {x.label}
-              <span
-                className={`rounded-full px-1.5 text-xs tabular-nums ${
-                  x.key === "warnings" && x.count ? "bg-red-600 text-white" : "bg-muted text-muted-foreground"
-                }`}
-              >
+              <span className={`rounded-full px-1.5 text-xs tabular-nums ${hot ? hotBg : "bg-muted text-muted-foreground"}`}>
                 {x.count}
               </span>
             </Link>
@@ -191,53 +198,134 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
               No warnings. No vehicle on a trip has a probe occlusion or driver anomaly alert.
             </div>
           ) : (
-            <ul className="grid gap-2 md:grid-cols-2">
-              {withAlerts.map((t) => {
-                const latest = t.alerts[0];
-                const fresh = Date.now() - pkDate(latest.at).getTime() < NEW_MINUTES * 60_000;
-                const byType = ND_TAMPER_TYPES.map((type) => ({
-                  type,
-                  n: t.alerts.filter((a) => a.alarmType === type).length,
-                })).filter((x) => x.n);
-                const confirmed = t.alerts.some((a) => a.markedTampered);
-                return (
-                  <li key={t.vehicleNo}>
-                    <Link
-                      href={`${linkWith({ tab: "trips", vehicle: t.vehicleNo })}#alerts`}
-                      className={`flex gap-3 rounded-lg border p-3 transition-colors hover:bg-red-500/10 ${
-                        fresh ? "border-red-500 bg-red-500/10 ring-1 ring-red-500/40" : "border-red-500/40 bg-red-500/5"
-                      }`}
-                    >
-                      <ShieldAlert className={`mt-0.5 size-5 shrink-0 text-red-600 ${fresh ? "animate-pulse" : ""}`} />
-                      <div className="min-w-0 flex-1 space-y-1 text-sm">
-                        <p className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold">{t.vehicleNo}</span>
-                          <span className="text-red-700 dark:text-red-300">{latest.name}</span>
-                          {fresh && <Badge className="bg-red-600 text-white hover:bg-red-600">New</Badge>}
-                          {confirmed && (
-                            <Badge
-                              variant="outline"
-                              className="border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-300"
-                            >
-                              Marked tampered
-                            </Badge>
-                          )}
-                        </p>
-                        <p className="text-muted-foreground">
-                          Latest {short(latest.at)} ({ago(latest.at)}) ·{" "}
-                          {byType.map((x) => `${alarmLabel(x.type)} × ${x.n}`).join(", ")} on this trip
-                        </p>
-                        <p className="text-muted-foreground truncate">
-                          {siteName(t.site)} · {t.transporter}
-                          {latest.location ? ` · ${latest.location}` : ""}
-                        </p>
-                      </div>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            <Card className="overflow-hidden p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Vehicle</TableHead>
+                    <TableHead>Latest alert</TableHead>
+                    <TableHead className="hidden sm:table-cell">When</TableHead>
+                    <TableHead className="hidden md:table-cell">On this trip</TableHead>
+                    <TableHead className="hidden lg:table-cell">Plant · transporter</TableHead>
+                    <TableHead className="hidden xl:table-cell">Location</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {withAlerts.map((t) => {
+                    const latest = t.alerts[0];
+                    const fresh = Date.now() - pkDate(latest.at).getTime() < NEW_MINUTES * 60_000;
+                    const byType = ND_TAMPER_TYPES.map((type) => ({
+                      type,
+                      n: t.alerts.filter((a) => a.alarmType === type).length,
+                    })).filter((x) => x.n);
+                    const confirmed = t.alerts.some((a) => a.markedTampered);
+                    return (
+                      <ClickableRow key={t.vehicleNo} href={`${linkWith({ tab: "trips", vehicle: t.vehicleNo })}#alerts`}>
+                        <TableCell className={fresh ? "bg-red-500/10" : ""}>
+                          <p className="flex flex-wrap items-center gap-1.5 font-medium">
+                            <ShieldAlert className={`size-4 text-red-600 ${fresh ? "animate-pulse" : ""}`} />
+                            {t.vehicleNo}
+                            {fresh && <Badge className="bg-red-600 text-white hover:bg-red-600">New</Badge>}
+                            {confirmed && (
+                              <Badge
+                                variant="outline"
+                                className="border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-300"
+                              >
+                                Marked tampered
+                              </Badge>
+                            )}
+                          </p>
+                          <p className="text-muted-foreground text-xs">
+                            {t.poNo ? `PO ${t.poNo} · ` : ""}Device {t.deviceId}
+                          </p>
+                        </TableCell>
+                        <TableCell className={`text-red-700 dark:text-red-300 ${fresh ? "bg-red-500/10" : ""}`}>{latest.name}</TableCell>
+                        <TableCell className={`hidden whitespace-nowrap sm:table-cell ${fresh ? "bg-red-500/10" : ""}`}>
+                          <p>{short(latest.at)}</p>
+                          <p className="text-muted-foreground text-xs">{ago(latest.at)}</p>
+                        </TableCell>
+                        <TableCell className={`hidden md:table-cell ${fresh ? "bg-red-500/10" : ""}`}>
+                          <div className="flex flex-wrap gap-1">
+                            {byType.map((x) => (
+                              <Badge key={x.type} variant="outline" className="border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300">
+                                {alarmLabel(x.type)} × {x.n}
+                              </Badge>
+                            ))}
+                          </div>
+                        </TableCell>
+                        <TableCell className={`hidden lg:table-cell ${fresh ? "bg-red-500/10" : ""}`}>
+                          <p>{siteName(t.site)}</p>
+                          <p className="text-muted-foreground text-xs">{t.transporter}</p>
+                        </TableCell>
+                        <TableCell
+                          className={`text-muted-foreground hidden max-w-xs truncate xl:table-cell ${fresh ? "bg-red-500/10" : ""}`}
+                          title={latest.location ?? undefined}
+                        >
+                          {latest.location ?? "—"}
+                        </TableCell>
+                      </ClickableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </Card>
           )}
+        </section>
+      )}
+
+      {tab === "zero" && (
+        <section aria-label="Zero alerts" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-muted-foreground max-w-3xl text-sm">
+              Vehicles on a trip for at least {silent.hours} hours with <span className="text-foreground font-medium">no alert of any kind</span>{" "}
+              (DSM or ADAS) since the trip started. A working camera on a long drive nearly always makes some alert, so
+              this usually means a broken, covered or unplugged camera.
+            </p>
+            <div className="flex items-center gap-1 text-sm" role="group" aria-label="No alert for at least">
+              <span className="text-muted-foreground mr-1">No alert for</span>
+              {ND_SILENT_HOURS.map((h) => (
+                <Link
+                  key={h}
+                  href={linkWith({ hours: h === ND_SILENT_DEFAULT_HOURS ? null : String(h) })}
+                  aria-current={silent.hours === h ? "true" : undefined}
+                  className={`rounded-md border px-2 py-0.5 tabular-nums transition-colors ${
+                    silent.hours === h ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"
+                  }`}
+                >
+                  {h} h
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          {silent.error ? (
+            <p role="alert" className="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm">
+              {silent.error} Zero alerts could not be checked. The page tries again by itself.
+            </p>
+          ) : silent.silent.length === 0 ? (
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200">
+              <ShieldCheck className="size-4 shrink-0" />
+              {silent.checked === 0
+                ? `No vehicle has been on a trip for ${silent.hours} hours yet.`
+                : `All ${silent.checked} vehicles on a trip for ${silent.hours}+ hours are sending alerts.`}
+            </div>
+          ) : (
+            <SilentTable trips={silent.silent} />
+          )}
+
+          {silent.offline.length > 0 && (
+            <div className="space-y-2">
+              <h2 className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
+                <WifiOff className="size-4" /> Also no alerts, but offline ({silent.offline.length}): an Offline watch case, not
+                counted above
+              </h2>
+              <SilentTable trips={silent.offline} muted />
+            </div>
+          )}
+          <p className="text-muted-foreground text-xs">
+            Online means a position in the last {ND_SILENT_ONLINE_MINUTES} minutes. PQF trips are not marked in the DriveSense
+            trip data yet, so they are not left out.
+          </p>
         </section>
       )}
 
@@ -421,5 +509,99 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
         </>
       )}
     </div>
+  );
+}
+
+/** "45 min ago" from an ISO time. */
+function agoIso(iso: string) {
+  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+/** The vehicles with zero alerts on their trip (muted: the offline ones). */
+function SilentTable({ trips, muted }: { trips: NdSilentTrip[]; muted?: boolean }) {
+  return (
+    <Card className={`overflow-hidden p-0 ${muted ? "opacity-80" : ""}`}>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Vehicle</TableHead>
+            <TableHead>Alerts on this trip</TableHead>
+            <TableHead className="hidden md:table-cell">Trip started</TableHead>
+            <TableHead className="hidden lg:table-cell">Plant · transporter</TableHead>
+            <TableHead className="hidden sm:table-cell">Online</TableHead>
+            <TableHead className="hidden md:table-cell">Test before the trip</TableHead>
+            <TableHead className="hidden xl:table-cell">Last alert before the trip</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {trips.map((t) => (
+            <TableRow key={t.vehicleNo} className={muted ? "" : "bg-amber-500/5"}>
+              <TableCell>
+                <p className="flex items-center gap-1.5 font-medium">
+                  {muted ? (
+                    <WifiOff className="text-muted-foreground size-4" />
+                  ) : (
+                    <BellOff className="size-4 text-amber-600" />
+                  )}
+                  {t.vehicleNo}
+                </p>
+                <p className="text-muted-foreground text-xs">
+                  {t.poNo ? `PO ${t.poNo} · ` : ""}Device {t.deviceId}
+                </p>
+              </TableCell>
+              <TableCell>
+                <p className={`font-medium ${muted ? "" : "text-amber-700 dark:text-amber-300"}`}>0 in {t.hoursRunning} h</p>
+                {!muted && <p className="text-muted-foreground text-xs">Ask for a test alert; none = check camera, open a ticket</p>}
+              </TableCell>
+              <TableCell className="hidden whitespace-nowrap md:table-cell">{short(t.startedAt)}</TableCell>
+              <TableCell className="hidden lg:table-cell">
+                <p>{siteName(t.site)}</p>
+                <p className="text-muted-foreground text-xs">{t.transporter}</p>
+              </TableCell>
+              <TableCell className="hidden whitespace-nowrap sm:table-cell">
+                {t.online === null ? (
+                  <span className="text-muted-foreground">Not known</span>
+                ) : t.online ? (
+                  <span className="text-emerald-700 dark:text-emerald-300">
+                    Online{t.lastPositionAt ? <span className="text-muted-foreground block text-xs">{agoIso(t.lastPositionAt)}</span> : null}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">
+                    Offline
+                    <span className="block text-xs">{t.lastPositionAt ? `last seen ${agoIso(t.lastPositionAt)}` : "never seen"}</span>
+                  </span>
+                )}
+              </TableCell>
+              <TableCell className="hidden md:table-cell">
+                {!t.test ? (
+                  <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                    No test
+                  </Badge>
+                ) : (
+                  <Link href={`/nd/entries/${t.test.entryId}`} className="hover:underline">
+                    <Badge
+                      variant="outline"
+                      className={
+                        t.test.status === "OK"
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                          : "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
+                      }
+                    >
+                      {ND_STATUS_LABEL[t.test.status]}
+                    </Badge>
+                  </Link>
+                )}
+              </TableCell>
+              <TableCell className="text-muted-foreground hidden whitespace-nowrap xl:table-cell">
+                {t.lastAlertAt ? short(t.lastAlertAt) : "None in 3 days"}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Card>
   );
 }

@@ -163,8 +163,37 @@ describe("ND chat: iVehicle screenshot", () => {
     const { db, user } = users.kbf;
     await ndService.sendMessage(db, user, { site: "KBF", body: "" }, photo());
     expect(await lastBot("KBF")).toBe(
-      ["ABC-123 / COR-9999 · Not found ✖", "ABC-123 / COR-9999 is not on any trip.", "", "Please add the vehicle first, then send the screenshot again."].join("\n"),
+      [
+        "ABC-123 / COR-9999 · Not found ✖",
+        "ABC-123 / COR-9999 is not on any trip.",
+        "",
+        "Please add the vehicle first, then send the screenshot again.",
+        "",
+        "I will look again by myself every 60 seconds, up to 3 times.",
+      ].join("\n"),
     );
+    expect(await screenEntry("ABC-123")).toBeNull();
+  });
+
+  it("looks again by itself for a vehicle not found, posting each look; the last one says so", async () => {
+    const read = iVehicle("ABC-123", "9671526079999");
+    screen.next = read;
+    const { db, user } = users.kbf;
+    await ndService.sendMessage(db, user, { site: "KBF", body: "" }, photo());
+    const sent = (await ndService.messages(db, user, "KBF")).filter((m) => m.authorKind !== "BOT" && m.file).at(-1)!;
+    const job = {
+      db,
+      companyId: user.companyId!,
+      site: "KBF",
+      read: read as Extract<IVehicleRead, { isIVehicle: true }>,
+      names: ["ABC-123", "COR-9999"],
+      messageId: sent.id,
+      file: { id: sent.file!.id, kind: sent.file!.kind },
+    };
+    expect(await ndService.lookAgain(job, 1)).toBe("waiting");
+    expect(await lastBot("KBF")).toMatch(/^ABC-123 \/ COR-9999 · Still not found ✖\nAutomatic look 1 of 3\.[\s\S]*Looking again in 60 seconds\.$/);
+    expect(await ndService.lookAgain(job, 3)).toBe("not_found");
+    expect(await lastBot("KBF")).toMatch(/^ABC-123 \/ COR-9999 · Still not found ✖\nAutomatic look 3 of 3\.[\s\S]*That was the last automatic look\.$/);
     expect(await screenEntry("ABC-123")).toBeNull();
   });
 

@@ -1191,15 +1191,21 @@ model NdMessage {
 /// Non Dedicated: how the vehicle test runs, one row per company (ND test settings page, Admin only). Without a row
 /// the defaults in nd.schema.ts apply.
 model NdTestConfig {
-  id            String   @id @default(cuid())
-  companyId     String   @unique
-  company       Company  @relation(fields: [companyId], references: [id])
+  id                String   @id @default(cuid())
+  companyId         String   @unique
+  company           Company  @relation(fields: [companyId], references: [id])
   /// Failed tries before a test is escalated to the Core9 team.
-  maxTries      Int      @default(3)
+  maxTries          Int      @default(3)
   /// How far back (minutes before the test) alerts and positions are looked for.
-  windowMinutes Int      @default(60)
+  windowMinutes     Int      @default(60)
+  /// After a failed test the bot checks again by itself this many times (0: never) …
+  autoRetries       Int      @default(3)
+  /// … waiting this many seconds before each automatic check.
+  autoRetrySeconds  Int      @default(60)
+  /// Post every automatic check in the chat (off: only a pass or the last check).
+  autoRetryMessages Boolean  @default(true)
   /// The checks in the order they run: [{ key, label, enabled, fix, params }].
-  checks        Json     @default("[]")
-  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
-  updatedById   String?
+  checks            Json     @default("[]")
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+  updatedById       String?
 }

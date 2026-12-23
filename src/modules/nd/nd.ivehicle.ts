@@ -39,8 +39,15 @@ export const IVEHICLE_TICKS: { key: IVehicleTickKey; label: string; match: RegEx
   { key: "PLATFORM", label: "Platform Connection", match: /^platform/i },
 ];
 
-/** An OCR line with its box, in the enlarged image's pixels. */
-export type OcrLine = { text: string; x0: number; y0: number; x1: number; y1: number };
+/** An OCR line with its box, in the enlarged image's pixels (and its words with their boxes, when known). */
+export type OcrLine = {
+  text: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  words?: { text: string; x0: number; y0: number; x1: number; y1: number }[];
+};
 
 /** Enlarge small screenshots to about this width before reading. */
 const READ_WIDTH = 1400;
@@ -121,8 +128,14 @@ export function headerValues(lines: OcrLine[], width: number, headerBottom: numb
  * from the OCR so it can be tested with made-up lines.
  */
 export function readLines(lines: OcrLine[], rgb: Buffer, width: number, imgHeight: number, headerBottom = imgHeight * 0.35): IVehicleRead {
-  const words = lines.map((l) => ({ ...l, plain: l.text.trim().replace(/^[^A-Za-z]+/, "") }));
-  const labels = IVEHICLE_TICKS.map((t) => ({ tick: t, line: words.find((l) => t.match.test(l.plain)) }));
+  const plainOf = (text: string) => text.trim().replace(/^[^A-Za-z]+/, "");
+  const words = lines.map((l) => ({ ...l, plain: plainOf(l.text) }));
+  // A card's name starts a line; or, when OCR joined two cards of a row into one line ("GPS location © Network
+  // status"), it is one of the line's words, and its box starts at that word.
+  const labelOf = (t: (typeof IVEHICLE_TICKS)[number]) =>
+    words.find((l) => t.match.test(l.plain)) ??
+    lines.flatMap((l) => l.words ?? []).find((w) => t.match.test(plainOf(w.text)));
+  const labels = IVEHICLE_TICKS.map((t) => ({ tick: t, line: labelOf(t) }));
   const found = labels.filter((l) => l.line).length;
   const header = words.some((l) => /licen[cs]e|plate|equipment/i.test(l.text));
   if (found < 3 && !(found >= 2 && header)) return { isIVehicle: false };
@@ -235,7 +248,15 @@ export async function readIVehicleScreen(image: Buffer): Promise<IVehicleRead> {
   const ocr = async (png: Buffer, dy = 0): Promise<OcrLine[]> => {
     const { data } = await timed(worker.recognize(png, {}, { blocks: true }), "read");
     return (data.blocks ?? [])
-      .flatMap((b) => b.paragraphs.flatMap((p) => p.lines.map((l) => ({ text: l.text.trim(), ...l.bbox }))))
+      .flatMap((b) =>
+        b.paragraphs.flatMap((p) =>
+          p.lines.map((l) => ({
+            text: l.text.trim(),
+            ...l.bbox,
+            words: l.words.map((w) => ({ text: w.text, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0 + dy, y1: w.bbox.y1 + dy })),
+          })),
+        ),
+      )
       .filter((l) => l.text)
       .map((l) => ({ ...l, y0: l.y0 + dy, y1: l.y1 + dy }));
   };

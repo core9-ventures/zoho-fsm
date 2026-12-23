@@ -80,7 +80,7 @@ export function NdSettingsForm({ initial, live }: { initial: NdTestConfig; live:
         <Info className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-400" />
         <p>
           {live
-            ? "The test runs live on the DriveSense alert APIs with these settings: which checks run, their order and names, the limits, the number of tries and the fix messages. Camera angle and Hetu fleet have no API yet, so the bot leaves them for the Core9 team to check by hand."
+            ? "The test runs live on the DriveSense alert APIs with these settings: which checks run, their order and names, the limits, the number of tries and the fix messages. Camera angle has no API yet, so the bot leaves it for the Core9 team to check by hand."
             : "DriveSense is not set up here, so the test results are simulated. The limits (minutes, alert types, attachments) apply once DriveSense is set up."}
         </p>
       </div>
@@ -110,6 +110,41 @@ export function NdSettingsForm({ initial, live }: { initial: NdTestConfig; live:
             unit="minutes"
             onChange={(v) => setConfig((c) => ({ ...c, windowMinutes: v }))}
           />
+          <NumberField
+            id="nd-auto"
+            label="Automatic re-checks"
+            hint="After a failed test, or a screenshot whose vehicle was not found (for example the trip is not in TMS yet), the bot checks again by itself this many times. 0 turns it off. They do not count as tries."
+            value={config.autoRetries}
+            min={0}
+            max={10}
+            unit="checks"
+            onChange={(v) => setConfig((c) => ({ ...c, autoRetries: v }))}
+          />
+          <NumberField
+            id="nd-auto-wait"
+            label="Time between automatic re-checks"
+            hint="How long the bot waits before each automatic check."
+            value={config.autoRetrySeconds}
+            min={10}
+            max={1800}
+            unit="seconds"
+            onChange={(v) => setConfig((c) => ({ ...c, autoRetrySeconds: v }))}
+          />
+          <div className="flex items-start justify-between gap-4 rounded-lg border px-3 py-2.5 sm:col-span-2">
+            <div className="space-y-0.5">
+              <Label htmlFor="nd-auto-messages">A message for every automatic re-check</Label>
+              <p className="text-muted-foreground text-xs">
+                On: the bot posts the result of each re-check and when the next one runs. Off: it posts only when the vehicle passes, or after
+                the last re-check.
+              </p>
+            </div>
+            <Switch
+              id="nd-auto-messages"
+              checked={config.autoRetryMessages}
+              disabled={config.autoRetries === 0}
+              onCheckedChange={(v) => setConfig((c) => ({ ...c, autoRetryMessages: v }))}
+            />
+          </div>
         </CardContent>
       </Card>
 
@@ -147,8 +182,10 @@ export function NdSettingsForm({ initial, live }: { initial: NdTestConfig; live:
             GLTE-512: Testing OK ✔ All {on} check{on === 1 ? "" : "s"} passed. The vehicle can start its trip.
           </p>
           <p className="rounded-lg border border-sky-500/30 bg-sky-50 px-3 py-2 text-sky-950 dark:bg-sky-950/60 dark:text-sky-50">
-            GLTE-512: Not OK ✖ (try 1 of {config.maxTries}). {firstOn(config)?.label ?? "A check"}: … Fix: {firstOn(config)?.fix || "…"} Then send
-            &quot;check again&quot; or &quot;dobara&quot;.
+            GLTE-512: Not OK ✖ (try 1 of {config.maxTries}). {firstOn(config)?.label ?? "A check"}: … Fix: {firstOn(config)?.fix || "…"}{" "}
+            {config.autoRetries > 0
+              ? `I will check again by myself every ${config.autoRetrySeconds} seconds, up to ${config.autoRetries} time${config.autoRetries === 1 ? "" : "s"}. You can also send "check again" or "dobara" once it is fixed.`
+              : 'When it is fixed, send "check again" or "dobara".'}
           </p>
         </CardContent>
       </Card>

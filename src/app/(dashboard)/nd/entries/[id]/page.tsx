@@ -77,7 +77,7 @@ export default async function NdEntryPage({ params }: { params: Promise<{ id: st
           )}
           <p className="text-muted-foreground text-xs">
             {ndSourceIsLive()
-              ? "Live test on DriveSense. Camera angle and Hetu fleet have no API yet, so the Core9 team checks them by hand."
+              ? "Live test on DriveSense. Camera angle has no API yet, so the Core9 team checks it by hand."
               : "Dummy test: DriveSense is not set up, so results come from the dummy vehicle list."}
           </p>
         </CardContent>

@@ -109,7 +109,7 @@ describe("ND entries", () => {
     const { id } = await create("kbf", "KBF", "TLC-145");
     const e = await ndService.getEntry(users.kbf.db, users.kbf.user, id);
     expect(e).toMatchObject({ testStatus: "OK", attempts: 1, transporter: "Bismillah Transport" });
-    expect(e.checks).toHaveLength(7);
+    expect(e.checks).toHaveLength(5);
     expect(e.checks.every((c) => c.status === "OK")).toBe(true);
     expect(e.files.map((f) => f.slot)).toEqual(["BILTY"]);
     const chat = await ndService.messages(users.kbf.db, users.kbf.user, "KBF");
@@ -137,6 +137,52 @@ describe("ND entries", () => {
     const e = await ndService.getEntry(users.skp.db, users.skp.user, id);
     expect(e.attempts).toBe(3);
     expect(e.checks.find((c) => c.key === "ANGLE")?.status).toBe("FAIL");
+  });
+
+  it("checks again by itself when only alerts are missing, posting each check, without counting tries; a test by hand replaces it", async () => {
+    const { db, user } = users.kbf;
+    // KHI-4410: the ADAS alert is missing, which waiting can fix.
+    const { id } = await create("kbf", "KBF", "KHI-4410");
+    const botOf = async () =>
+      (await ndService.messages(db, user, "KBF")).filter((m) => m.entryId === id && m.authorKind === "BOT").map((m) => m.body);
+    expect((await botOf()).at(-1)).toContain("I will check again by myself every 60 seconds, up to 3 times");
+    // Each automatic check posts its result and when the next one runs; the try count stays 1.
+    expect(await ndService.autoCheck(db, companyId, id, 1, 1)).toBe("waiting");
+    expect((await botOf()).at(-1)).toContain("Automatic check 1 of 3. Checking again in 60 seconds.");
+    expect(await ndService.autoCheck(db, companyId, id, 1, 2)).toBe("waiting");
+    expect(await botOf()).toHaveLength(3);
+    // The last one says so.
+    expect(await ndService.autoCheck(db, companyId, id, 1, 3)).toBe("NOT_OK");
+    expect((await botOf()).at(-1)).toContain("Automatic check 3 of 3, still not OK. That was the last automatic check.");
+    expect((await ndService.getEntry(db, user, id)).attempts).toBe(1);
+    // After a test by hand, a waiting automatic check of the old try does nothing.
+    await ndService.retest(db, user, id);
+    expect(await ndService.autoCheck(db, companyId, id, 1, 1)).toBe("skipped");
+  });
+
+  it("with a message for every re-check turned off, only the last automatic check is posted", async () => {
+    const { db, user } = users.kbf;
+    const admin = users.admin;
+    await ndService.saveTestConfig(admin.db, admin.user, { ...(await ndService.testConfig(admin.db)), autoRetryMessages: false });
+    try {
+      const { id } = await create("kbf", "KBF", "KHI-4410");
+      const botOf = async () =>
+        (await ndService.messages(db, user, "KBF")).filter((m) => m.entryId === id && m.authorKind === "BOT").map((m) => m.body);
+      expect(await ndService.autoCheck(db, companyId, id, 1, 1)).toBe("waiting");
+      expect(await ndService.autoCheck(db, companyId, id, 1, 2)).toBe("waiting");
+      expect(await botOf()).toHaveLength(1);
+      expect(await ndService.autoCheck(db, companyId, id, 1, 3)).toBe("NOT_OK");
+      expect(await botOf()).toHaveLength(2);
+      expect((await botOf()).at(-1)).toContain("Checked again by myself 3 times, still not OK");
+    } finally {
+      await ndService.resetTestConfig(admin.db, admin.user);
+    }
+  });
+
+  it("does not check again by itself when someone has to act (camera angle)", async () => {
+    const { id } = await create("skp", "SKP", "JW-3541");
+    const chat = await ndService.messages(users.skp.db, users.skp.user, "SKP");
+    expect(chat.filter((m) => m.entryId === id && m.authorKind === "BOT").at(-1)?.body).not.toContain("by myself");
   });
 
   it("an unknown vehicle fails the account check", async () => {
@@ -203,17 +249,17 @@ describe("ND test settings", () => {
     try {
       const custom = structuredClone(ND_DEFAULT_CONFIG);
       custom.maxTries = 5;
-      custom.checks.find((c) => c.key === "FLEET")!.enabled = false;
+      custom.checks.find((c) => c.key === "ANGLE")!.enabled = false;
       await ndService.saveTestConfig(db, user, custom);
       const read = await ndService.testConfig(db);
       expect(read.maxTries).toBe(5);
-      expect(read.checks.filter((c) => c.enabled)).toHaveLength(6);
+      expect(read.checks.filter((c) => c.enabled)).toHaveLength(4);
 
       const { id } = await create("office", "SKP", "LES-7788");
       const entry = await ndService.getEntry(db, user, id);
       expect(entry.testStatus).toBe("OK");
-      expect(entry.checks.map((c) => c.key)).not.toContain("FLEET");
-      expect(entry.checks).toHaveLength(6);
+      expect(entry.checks.map((c) => c.key)).not.toContain("ANGLE");
+      expect(entry.checks).toHaveLength(4);
 
       expect(await ndService.resetTestConfig(db, user)).toEqual(ND_DEFAULT_CONFIG);
     } finally {
@@ -221,6 +267,38 @@ describe("ND test settings", () => {
       if (before) await owner.ndTestConfig.update({ where: { companyId }, data: { maxTries: before.maxTries, windowMinutes: before.windowMinutes, checks: before.checks ?? [] } });
       else await owner.ndTestConfig.deleteMany({ where: { companyId } });
     }
+  });
+});
+
+describe("ND zero alerts", () => {
+  it("lists trips on the road with no alert since they started, offline ones apart, with the test before the trip", async () => {
+    const { db, user } = users.office;
+    const w = await ndService.silentWatch(db, user, undefined, 2);
+    expect(w.error).toBeNull();
+    expect(w.hours).toBe(2);
+    // JW-3541 and MNA-902 have alerts on their trip; the rest have none. PSH-1207 is offline.
+    const all = [...w.silent, ...w.offline].map((t) => t.vehicleNo).sort();
+    expect(all).toEqual(["GLTE-512", "KHI-4410", "PSH-1207", "TLC-145"]);
+    expect(w.offline.map((t) => t.vehicleNo)).toEqual(["PSH-1207"]);
+    expect(w.silent.every((t) => t.online === true && t.hoursRunning >= 2)).toBe(true);
+    // Longest on the road first.
+    expect(w.silent.map((t) => t.hoursRunning)).toEqual([...w.silent.map((t) => t.hoursRunning)].sort((x, y) => y - x));
+
+    // A passed test before the trip shows on the row.
+    const glte = w.silent.find((t) => t.vehicleNo === "GLTE-512")!;
+    const started = new Date(`${glte.startedAt!.replace(" ", "T")}+05:00`).getTime();
+    const entry = await owner.ndEntry.create({
+      data: { companyId, site: glte.site, vehicleNo: "GLTE-512", testStatus: "OK", createdAt: new Date(started - 3_600_000), createdById: user.id },
+    });
+    const again = await ndService.silentWatch(db, user, undefined, 2);
+    expect(again.silent.find((t) => t.vehicleNo === "GLTE-512")!.test).toMatchObject({ entryId: entry.id, status: "OK" });
+
+    // Nothing has been on the road for 12 hours; an unknown choice falls back to 4.
+    expect((await ndService.silentWatch(db, user, undefined, 12)).checked).toBe(0);
+    expect((await ndService.silentWatch(db, user, undefined, 5)).hours).toBe(4);
+    // Gate staff only see their own plant.
+    const gate = await ndService.silentWatch(users.skp.db, users.skp.user, "KBF", 2);
+    expect([...gate.silent, ...gate.offline].every((t) => t.site === "SKP")).toBe(true);
   });
 });
 

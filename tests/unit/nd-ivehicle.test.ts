@@ -65,6 +65,17 @@ describe("iVehicle screenshot reader", () => {
     expect(read.isIVehicle && read.ticks.map((t) => t.ok)).toEqual([false, true, false, false]);
   });
 
+  it("two cards OCR joined into one line: each name is found by its word, with its own tick", () => {
+    const word = (text: string, x0: number, y0: number) => ({ text, x0, y0, x1: x0 + text.length * 16, y1: y0 + 30 });
+    const row = {
+      ...line("© GPS location © cB Network status", 180, 990, 1000),
+      words: [word("©", 180, 990), word("GPS", 220, 990), word("location", 290, 990), word("©", 680, 990), word("cB", 700, 990), word("Network", 726, 990), word("status", 860, 990)],
+    };
+    const spots = [{ ...tickSpots[0], colour: GREEN }, { ...tickSpots[1], colour: GREEN }];
+    const read = readLines([...header, row, cards[2], cards[3]], image(spots), W, H, 700);
+    expect(read.isIVehicle && read.ticks.map((t) => t.ok)).toEqual([true, true, false, false]);
+  });
+
   it("any other picture is not an iVehicle screenshot", () => {
     expect(readLines([line("Bilty", 100, 100), line("GPS location", 200, 400)], image([]), W, H)).toEqual({ isIVehicle: false });
   });

@@ -32,7 +32,7 @@ export type NdVehicle = {
   };
 };
 
-export type NdCheckKey = "ACCOUNT" | "ONLINE" | "DSM" | "ADAS" | "ANGLE" | "TIME" | "FLEET";
+export type NdCheckKey = "ACCOUNT" | "ONLINE" | "DSM" | "ADAS" | "ANGLE";
 
 /** The plants (also used by the Users form to give gate staff their plant). */
 export const ND_SITES: NdSite[] = [
@@ -86,9 +86,9 @@ const VEHICLES: NdVehicle[] = [
     transporter: "Shah Carriers",
     deviceId: "MDVR-20113",
     dummy: {
-      fails: "FLEET",
-      reason: "In Hetu the vehicle is in the fleet of Bismillah Transport, but the TMS trip says Shah Carriers",
-      fix: "The Core9 team will move the vehicle to the right fleet in Hetu.",
+      fails: "ADAS",
+      reason: "No Forward Collision alert in the test window",
+      fix: "Drive slowly towards a vehicle or wall to make a Forward Collision alert.",
       fixedOnTry: 3,
     },
   },
@@ -99,9 +99,9 @@ const VEHICLES: NdVehicle[] = [
     transporter: "Khyber Freight",
     deviceId: "MDVR-30202",
     dummy: {
-      fails: "TIME",
-      reason: "The device clock is 47 minutes behind",
-      fix: "Restart the device so it takes the time from GPS.",
+      fails: "DSM",
+      reason: "The newest DSM alert has 2 of 4 videos",
+      fix: "Wait a few minutes for the videos to upload, then check again.",
       fixedOnTry: 2,
     },
   },
@@ -152,6 +152,20 @@ export const dummySource = {
         subType: p.marked ? "Tampered" : null,
         location: "Lahore–Islamabad Motorway (M-2)",
       }));
+  },
+  /** Dummy newest alert per vehicle (any type): only the two vehicles with dummy tamper alerts have any. */
+  async latestAlerts(vehicleNos: string[]): Promise<Map<string, string | null>> {
+    const asked = new Set(vehicleNos.map(vehicleKey));
+    const out = new Map<string, string | null>();
+    for (const [v, minutesAgo] of [["JW-3541", 25], ["MNA-902", 40]] as const)
+      if (asked.has(vehicleKey(v))) out.set(vehicleKey(v), pkAgo(minutesAgo));
+    return out;
+  },
+  /** Dummy last positions: every vehicle reported 3 minutes ago, except PSH-1207 (3 hours ago, offline). */
+  async lastPositions(vehicleNos: string[]): Promise<Map<string, Date | null>> {
+    return new Map(
+      vehicleNos.map((v) => [vehicleKey(v), new Date(Date.now() - (vehicleKey(v) === "PSH1207" ? 180 : 3) * 60_000)]),
+    );
   },
 };
 
