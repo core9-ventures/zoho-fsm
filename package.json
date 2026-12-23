@@ -21,6 +21,7 @@
     "photos:compress": "tsx scripts/compress-existing-photos.ts",
     "assets:backfill": "tsx scripts/backfill-installation-assets.ts",
     "devices:backfill": "tsx scripts/backfill-device-links.ts",
+    "nd:seed": "tsx scripts/seed-nd.ts",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio"
   },
@@ -30,6 +31,7 @@
   "dependencies": {
     "@hookform/resolvers": "3.10.0",
     "@prisma/client": "6.16.2",
+    "@tesseract.js-data/eng": "1.0.0",
     "bcryptjs": "2.4.3",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
@@ -54,6 +56,7 @@
     "sharp": "0.34.5",
     "sonner": "1.7.4",
     "tailwind-merge": "2.6.0",
+    "tesseract.js": "7.0.0",
     "zod": "3.25.76"
   },
   "devDependencies": {

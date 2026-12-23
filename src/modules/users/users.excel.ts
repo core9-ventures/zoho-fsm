@@ -59,7 +59,13 @@ const lower = (s: string) => s.trim().toLowerCase();
 const squash = (s: string) => lower(s).replace(/[^a-z]/g, "");
 
 const ROLE_OF: Record<string, StaffRole> = { admin: "ADMIN", dispatcher: "DISPATCHER", technician: "TECHNICIAN" };
-const ROLE_LABEL: Record<StaffRole, string> = { ADMIN: "Admin", DISPATCHER: "Dispatcher", TECHNICIAN: "Technician" };
+// Gate staff need a plant, so they are added on the Users screen, not by Excel.
+const ROLE_LABEL: Record<StaffRole, string> = {
+  ADMIN: "Admin",
+  DISPATCHER: "Dispatcher",
+  TECHNICIAN: "Technician",
+  GATE_STAFF: "Gate staff",
+};
 const DAY_OF: Record<string, WeekDay> = Object.fromEntries(
   WEEK_DAYS.flatMap((d) => {
     const full = { MON: "monday", TUE: "tuesday", WED: "wednesday", THU: "thursday", FRI: "friday", SAT: "saturday", SUN: "sunday" }[d];

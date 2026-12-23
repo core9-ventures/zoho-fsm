@@ -25,6 +25,8 @@ enum Role {
   DISPATCHER
   TECHNICIAN
   CUSTOMER
+  /// Non Dedicated (ND) gate staff of one plant: uses only the ND entries and chat of that plant.
+  GATE_STAFF
 }
 
 enum CustomerType {
@@ -173,6 +175,10 @@ model Company {
   installations           Installation[]
   devices                 Device[]
   deviceOptions           DeviceOption[]
+  ndEntries               NdEntry[]
+  ndTestConfig            NdTestConfig?
+  ndMessages              NdMessage[]
+  ndMessageReads          NdMessageRead[]
   technicianLocations     TechnicianLocation[]
   notifications           Notification[]
   numberSequences         NumberSequence[]
@@ -209,6 +215,8 @@ model User {
   role         Role
   customRoleId String?
   customRole   CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
+  /// Gate staff only: the Non Dedicated plants (site codes, e.g. SKP) whose entries and chat they use.
+  ndSites      String[]    @default([])
   isActive     Boolean     @default(true)
   lastLoginAt  DateTime?   @db.Timestamptz(3)
   createdAt    DateTime    @default(now()) @db.Timestamptz(3)
@@ -1002,54 +1010,54 @@ model WorkOrderStatusChange {
 /// A device installed on a new vehicle (the "New installation" form of the technician app).
 /// Its photos and videos are Attachments with entityType INSTALLATION.
 model Installation {
-  id            String    @id @default(cuid())
-  companyId     String
-  company       Company   @relation(fields: [companyId], references: [id])
-  customerId    String?
-  customer      Customer? @relation(fields: [customerId], references: [id])
-  vehicleNo     String
-  deviceId      String
-  simNo         String?
+  id               String    @id @default(cuid())
+  companyId        String
+  company          Company   @relation(fields: [companyId], references: [id])
+  customerId       String?
+  customer         Customer? @relation(fields: [customerId], references: [id])
+  vehicleNo        String
+  deviceId         String
+  simNo            String?
   /// The device's IMEI (15 digits). Required for a new installation, optional for an uninstallation or tampering.
-  imei          String?
+  imei             String?
   /// Name of the client's person (POC) who approved the work on site. Required when a technician completes a record.
   clientApprovedBy String?
   /// The city of the job, from the office-edited City list (DeviceOption group CITY).
   city             String?
-  installDate   DateTime  @db.Date
-  location      String
-  latitude      Decimal?  @db.Decimal(9, 6)
-  longitude     Decimal?  @db.Decimal(9, 6)
+  installDate      DateTime  @db.Date
+  location         String
+  latitude         Decimal?  @db.Decimal(9, 6)
+  longitude        Decimal?  @db.Decimal(9, 6)
   /// The device model (shown as "Device model" on the forms), one of the company's DeviceOption MODEL list.
-  deviceType    String
+  deviceType       String
   /// The device type (shown as "Device type"): Core9 by default, or any entry of the company's DeviceOption TYPE list.
-  deviceBrand   String    @default("Core9")
+  deviceBrand      String    @default("Core9")
   /// What the technician did: INSTALLATION (default), UNINSTALLATION, REMOVAL or TAMPERING. Same form and photos for all.
-  kind          String    @default("INSTALLATION")
+  kind             String    @default("INSTALLATION")
   /// The temperature probe and sensor photo labels are expected.
-  hasTempSensor Boolean   @default(false)
+  hasTempSensor    Boolean   @default(false)
   /// The service checklist items that were ticked.
-  checklist     String[]  @default([])
-  notes         String?
+  checklist        String[]  @default([])
+  notes            String?
   /// COMPLETED, or ON_HOLD while a technician has not finished it (several fields may still be empty).
-  status        String    @default("COMPLETED")
+  status           String    @default("COMPLETED")
   /// Why the technician put it on hold (cleared when it is completed).
-  holdReason    String?
+  holdReason       String?
   /// Set when the office put a completed installation back on hold: who did it and when (null when the technician held it).
-  holdBy        String?
-  holdAt        DateTime? @db.Timestamptz(3)
+  holdBy           String?
+  holdAt           DateTime? @db.Timestamptz(3)
   /// Where the technician's phone was when the form was saved (to verify they were on site), and how accurate it was in metres.
-  fillLatitude  Decimal?  @db.Decimal(9, 6)
-  fillLongitude Decimal?  @db.Decimal(9, 6)
-  fillAccuracy  Int?
-  fillAt        DateTime? @db.Timestamptz(3)
+  fillLatitude     Decimal?  @db.Decimal(9, 6)
+  fillLongitude    Decimal?  @db.Decimal(9, 6)
+  fillAccuracy     Int?
+  fillAt           DateTime? @db.Timestamptz(3)
   /// Earlier positions (oldest first) kept when the technician saves the form again after an office hold: [{lat,lng,accuracy,at}].
-  fillHistory   Json      @default("[]")
-  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
-  createdById   String?
-  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
-  updatedById   String?
-  deletedAt     DateTime? @db.Timestamptz(3)
+  fillHistory      Json      @default("[]")
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  createdById      String?
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById      String?
+  deletedAt        DateTime? @db.Timestamptz(3)
 
   @@index([companyId, installDate])
   @@index([companyId, vehicleNo])
@@ -1109,4 +1117,95 @@ model DeviceOption {
 
   @@unique([companyId, group, name])
   @@index([companyId, group, sortOrder])
+}
+
+/// Non Dedicated (ND): a gate asks for a vehicle to be tested before its trip (vehicle number, plant, Bilty photo and
+/// a second file, stored as attachments ND_ENTRY with slot BILTY / OTHER). The vehicle test result is kept here.
+model NdEntry {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  /// Plant (site) code, e.g. SKP.
+  site        String
+  vehicleNo   String
+  transporter String?
+  deviceId    String?
+  note        String?
+  /// WAITING | OK | NOT_OK | ESCALATED
+  testStatus  String    @default("WAITING")
+  /// One row per check of the testing SOP: [{ key, label, status: OK | FAIL | WAIT, note }].
+  checks      Json      @default("[]")
+  /// The reason and the fix of the last failed test.
+  result      String?
+  attempts    Int       @default(0)
+  testedAt    DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@index([companyId, site, createdAt])
+}
+
+/// Non Dedicated: who read a chat message, and when (Info and the blue ticks). One row per reader.
+model NdMessageRead {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  messageId String
+  userId    String
+  userName  String
+  readAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([messageId, userId])
+  @@index([companyId, messageId])
+}
+
+/// Non Dedicated chat of one plant: gate staff, the Core9 team and the bot. A message holds text and/or one file
+/// (photo, voice note or document), stored as an attachment ND_MESSAGE exactly as sent.
+model NdMessage {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  site          String
+  /// GATE (gate staff) | TEAM (Core9 team) | BOT
+  authorKind    String
+  authorName    String
+  body          String    @default("")
+  /// The entry (vehicle test) the message is about, if any.
+  entryId       String?
+  /// The message this one answers (Reply), if any.
+  replyToId     String?
+  /// Who deleted it ("This message was deleted"); the text and file stay for Admin.
+  deletedByName String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  createdById   String?
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById   String?
+  deletedAt     DateTime? @db.Timestamptz(3)
+
+  @@index([companyId, site, createdAt])
+}
+
+/// Non Dedicated: how the vehicle test runs, one row per company (ND test settings page, Admin only). Without a row
+/// the defaults in nd.schema.ts apply.
+model NdTestConfig {
+  id                String   @id @default(cuid())
+  companyId         String   @unique
+  company           Company  @relation(fields: [companyId], references: [id])
+  /// Failed tries before a test is escalated to the Core9 team.
+  maxTries          Int      @default(3)
+  /// How far back (minutes before the test) alerts and positions are looked for.
+  windowMinutes     Int      @default(60)
+  /// After a failed test the bot checks again by itself this many times (0: never) …
+  autoRetries       Int      @default(3)
+  /// … waiting this many seconds before each automatic check.
+  autoRetrySeconds  Int      @default(60)
+  /// Post every automatic check in the chat (off: only a pass or the last check).
+  autoRetryMessages Boolean  @default(true)
+  /// The checks in the order they run: [{ key, label, enabled, fix, params }].
+  checks            Json     @default("[]")
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+  updatedById       String?
 }

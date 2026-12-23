@@ -13,6 +13,7 @@ import { ROLE_LABEL } from "@/lib/roles";
 import { companiesService } from "@/modules/companies";
 import { STAFF_ROLES, userListQuerySchema, usersService } from "@/modules/users";
 import { rolesService } from "@/modules/roles";
+import { ndSource } from "@/modules/nd";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 
 export const metadata: Metadata = { title: "Users & technicians" };
@@ -27,10 +28,12 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
   const db = dbFor(user);
 
   const q = userListQuerySchema.parse(sp);
-  const [result, company, customRoles] = await Promise.all([
+  const [result, company, customRoles, ndSites] = await Promise.all([
     usersService.list(db, q),
     companiesService.getSettings(db, user),
     rolesService.list(db),
+    // The gate staff plant list; empty (and the Users page still works) when DriveSense cannot be reached.
+    ndSource.sites().catch(() => []),
   ]);
   const availableRoles = customRoles.map(({ id, name, baseRole }) => ({ id, name, baseRole }));
 
@@ -49,7 +52,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
             columns="Full Name, Email, Phone, Role, Custom Role, Password, Skills, Hourly Rate, Work Start, Work End, Working Days, Color"
           />
           <ExportButton exportUrl="/api/v1/users/export" />
-          <AddUserButton currency={company.currency} customRoles={availableRoles} />
+          <AddUserButton currency={company.currency} customRoles={availableRoles} ndSites={ndSites} />
         </div>
       </div>
 
@@ -136,6 +139,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
                     user={u}
                     currency={company.currency}
                     customRoles={availableRoles}
+                    ndSites={ndSites}
                     isSelf={u.id === user.id}
                   />
                 </TableCell>

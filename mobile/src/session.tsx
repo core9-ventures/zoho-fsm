@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, authApi, onSessionLost, type SessionUser } from "./api";
 import { outboxStatus } from "./local/outbox";
+import { forgetNdOptions } from "./pages/nd/ndShared";
 import { syncStatus } from "./local/sync";
 
 /** Which set of screens the signed-in user gets. */
-export type Role = "TECHNICIAN" | "OFFICE";
+export type Role = "TECHNICIAN" | "OFFICE" | "ND";
 
 type Session = {
   user: SessionUser | null;
@@ -15,9 +16,10 @@ type Session = {
   signOut: () => Promise<void>;
 };
 
-/** Admin and Dispatcher use the office screens. Other account types have no mobile screens yet. */
+/** Admin and Dispatcher use the office screens (ND included); gate staff only the ND screens. */
 function roleOf(user: SessionUser): Role | null {
   if (user.role === "TECHNICIAN") return "TECHNICIAN";
+  if (user.role === "GATE_STAFF") return "ND";
   if (user.role === "ADMIN" || user.role === "DISPATCHER") return "OFFICE";
   return null;
 }
@@ -65,6 +67,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => onSessionLost(() => setUser(null)), []);
 
   const signIn = useCallback(async (email: string, password: string) => {
+    // The ND plant list belongs to the previous user.
+    forgetNdOptions();
     let me: SessionUser;
     try {
       me = await authApi.login(email.trim(), password);

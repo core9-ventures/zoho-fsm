@@ -54,6 +54,10 @@ export const authConfig = {
       ) {
         return Response.redirect(home);
       }
+      // Gate staff only use the Non Dedicated entries and chat of their plant.
+      if (role === "GATE_STAFF" && !pathname.startsWith("/nd/") && !pathname.startsWith("/account")) {
+        return Response.redirect(home);
+      }
       return true;
     },
 

@@ -9,6 +9,7 @@ import { TechnicianProfileFields } from "./technician-profile-fields";
 import { handleResult } from "@/components/forms/apply-server-errors";
 import { Field } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -26,6 +27,7 @@ import {
   type TechnicianProfileInput,
   type UserDto,
 } from "@/modules/users/users.schema";
+import type { NdSite } from "@/modules/nd/nd.source";
 
 type CustomRoleOption = { id: string; name: string; baseRole: StaffRole };
 
@@ -35,6 +37,7 @@ type FormValues = {
   phone: string;
   role: StaffRole;
   customRoleId: string | null;
+  ndSites: string[];
   password: string;
   technicianProfile: TechnicianProfileInput;
 };
@@ -48,6 +51,7 @@ const defaults = (user?: UserDto): FormValues => ({
   phone: user?.phone ?? "",
   role: user?.role ?? "TECHNICIAN",
   customRoleId: user?.customRoleId ?? null,
+  ndSites: user?.ndSites ?? [],
   password: "",
   technicianProfile: user?.technicianProfile ?? DEFAULT_TECHNICIAN_PROFILE,
 });
@@ -59,6 +63,7 @@ export function UserSheet({
   user,
   currency,
   customRoles,
+  ndSites,
   isSelf,
 }: {
   open: boolean;
@@ -66,6 +71,8 @@ export function UserSheet({
   user?: UserDto;
   currency: string;
   customRoles: CustomRoleOption[];
+  /** The Non Dedicated plants (from DriveSense, or the dummy list), for gate staff. */
+  ndSites: NdSite[];
   isSelf?: boolean;
 }) {
   const editing = !!user;
@@ -95,6 +102,7 @@ export function UserSheet({
         phone: v.phone,
         role: v.role,
         customRoleId: v.customRoleId,
+        ndSites: v.role === "GATE_STAFF" ? v.ndSites : [],
         password: v.password,
         technicianProfile: v.role === "TECHNICIAN" ? profile : undefined,
       });
@@ -109,6 +117,7 @@ export function UserSheet({
       phone: v.phone,
       role: v.role,
       customRoleId: v.customRoleId,
+      ndSites: v.role === "GATE_STAFF" ? v.ndSites : [],
     });
     if (!handleResult(res, setError)) return;
     if (v.role === "TECHNICIAN") {
@@ -186,6 +195,20 @@ export function UserSheet({
             />
           </Field>
 
+          {role === "GATE_STAFF" && (
+            <Field
+              label="Plants"
+              error={e.ndSites?.message ?? e.ndSites?.root?.message}
+              hint="Gate staff see only the Non Dedicated entries and chats of the plants ticked here."
+            >
+              <Controller
+                control={control}
+                name="ndSites"
+                render={({ field }) => <PlantPicker sites={ndSites} value={field.value ?? []} onChange={field.onChange} />}
+              />
+            </Field>
+          )}
+
           {!editing && (
             <Field
               label="Initial password"
@@ -234,5 +257,44 @@ export function UserSheet({
         </SheetFooter>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** Tick one or more plants; a search box helps when the list is long. A plant no longer on the list stays shown. */
+function PlantPicker({ sites, value, onChange }: { sites: NdSite[]; value: string[]; onChange: (v: string[]) => void }) {
+  const [query, setQuery] = useState("");
+  const all = [...sites, ...value.filter((c) => !sites.some((s) => s.code === c)).map((code) => ({ code, name: code }))];
+  const q = query.trim().toLowerCase();
+  const shown = q ? all.filter((s) => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)) : all;
+  const toggle = (code: string, on: boolean) => onChange(on ? [...value, code] : value.filter((c) => c !== code));
+  return (
+    <div className="space-y-2 rounded-md border p-2">
+      {all.length > 8 && (
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search plants" aria-label="Search plants" className="h-8" />
+      )}
+      <div className="max-h-56 space-y-0.5 overflow-y-auto">
+        {shown.length === 0 ? (
+          <p className="text-muted-foreground px-1 py-2 text-sm">{all.length ? "No plant matches." : "The plant list could not be loaded."}</p>
+        ) : (
+          shown.map((s) => {
+            const id = `nd-plant-${s.code}`;
+            return (
+              <label key={s.code} htmlFor={id} className="hover:bg-muted/60 flex cursor-pointer items-center gap-2 rounded px-1.5 py-1.5 text-sm">
+                <Checkbox id={id} checked={value.includes(s.code)} onCheckedChange={(c) => toggle(s.code, c === true)} />
+                <span className="min-w-0 flex-1 truncate">{s.name}</span>
+              </label>
+            );
+          })
+        )}
+      </div>
+      <p className="text-muted-foreground px-1 text-xs">
+        {value.length === 0 ? "No plant chosen yet." : `${value.length} plant${value.length === 1 ? "" : "s"} chosen.`}
+        {value.length > 0 && (
+          <button type="button" className="ml-2 underline" onClick={() => onChange([])}>
+            Clear
+          </button>
+        )}
+      </p>
+    </div>
   );
 }

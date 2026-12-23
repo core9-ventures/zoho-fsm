@@ -20,6 +20,22 @@ import { paged, type PagedResult } from "@/lib/pagination";
 import { parsePermissions } from "@/lib/permissions";
 import { nullIfEmpty } from "@/lib/validation";
 import { dateRangeWhere } from "@/lib/date-range";
+import { ndSource } from "@/modules/nd/nd.data";
+
+/** Gate staff must have at least one plant, all from the ND list; other roles have none. */
+async function gateSites(input: { role: string; ndSites?: string[] }): Promise<string[]> {
+  if (input.role !== "GATE_STAFF") return [];
+  const sites = [...new Set((input.ndSites ?? []).map((s) => s.trim()).filter(Boolean))];
+  if (!sites.length) {
+    throw new BadRequestError("Choose at least one plant for this gate staff member.", { ndSites: ["Choose at least one plant."] });
+  }
+  const known = new Set((await ndSource.sites()).map((s) => s.code));
+  const unknown = sites.filter((s) => !known.has(s));
+  if (unknown.length) {
+    throw new BadRequestError(`Not on the plant list: ${unknown.join(", ")}.`, { ndSites: ["Choose plants from the list."] });
+  }
+  return sites;
+}
 
 export function toUserDto(u: UserRow): UserDto {
   const p = u.technicianProfile && !u.technicianProfile.deletedAt ? u.technicianProfile : null;
@@ -31,6 +47,7 @@ export function toUserDto(u: UserRow): UserDto {
     role: u.role as StaffRole,
     customRoleId: u.customRoleId,
     customRoleName: u.customRole?.name ?? null,
+    ndSites: u.ndSites,
     isActive: u.isActive,
     lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
     createdAt: u.createdAt.toISOString(),
@@ -173,6 +190,7 @@ export const usersService = {
           phone: nullIfEmpty(input.phone),
           role: input.role,
           customRoleId: input.customRoleId ?? null,
+          ndSites: await gateSites(input),
           passwordHash,
         });
         if (input.role !== "TECHNICIAN") return toUserDto(user);
@@ -222,6 +240,7 @@ export const usersService = {
           email: input.email,
           phone: nullIfEmpty(input.phone),
           role: input.role,
+          ndSites: await gateSites(input),
           customRole: customRoleId ? { connect: { id: customRoleId } } : { disconnect: true },
         });
         // Becoming a technician: make sure there is a profile to schedule against.

@@ -40,6 +40,10 @@ export const TENANT_MODELS = new Set<string>([
   "Notification",
   "NumberSequence",
   "WorkOrderStatusChange",
+  "NdEntry",
+  "NdMessage",
+  "NdMessageRead",
+  "NdTestConfig",
   // nullable companyId, but always scoped for tenant callers:
   "User",
   "AuditLog",
@@ -77,15 +81,19 @@ export const SOFT_DELETE_MODELS = new Set<string>([
   "Payment",
   "MaintenancePlan",
   "Notification",
+  "NdEntry",
+  "NdMessage",
 ]);
 
 /** Models with createdById/updatedById columns. */
 const STAMPED_MODELS = SOFT_DELETE_MODELS;
 
 /** Writes to these are recorded in AuditLog. */
-export const AUDITED_MODELS = new Set<string>(
-  [...SOFT_DELETE_MODELS].filter((m) => !["TechnicianLocation", "Notification", "Device"].includes(m)),
-);
+export const AUDITED_MODELS = new Set<string>([
+  ...[...SOFT_DELETE_MODELS].filter((m) => !["TechnicianLocation", "Notification", "Device", "NdMessage"].includes(m)),
+  // Who changed the ND test rules, and when.
+  "NdTestConfig",
+]);
 
 const READ_OPS = new Set([
   "findUnique",

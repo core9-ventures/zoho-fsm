@@ -1,0 +1,29 @@
+import "server-only";
+import { driveSenseConfigured, driveSenseSource, driveSenseTamper } from "./nd.drivesense";
+import { dummySource } from "./nd.source";
+
+/**
+ * Where the ND dropdowns come from: DriveSense when DRIVESENSE_API_URL, DRIVESENSE_USERNAME and DRIVESENSE_PASSWORD
+ * are set, otherwise the dummy data. The tests always use the dummy data.
+ */
+export const ndSourceIsLive = () => driveSenseConfigured();
+
+export const ndSource = {
+  sites: () => (driveSenseConfigured() ? driveSenseSource.sites() : dummySource.sites()),
+  vehicles: (site?: string) => (driveSenseConfigured() ? driveSenseSource.vehicles(site) : dummySource.vehicles(site)),
+  vehicle: (vehicleNo: string) =>
+    driveSenseConfigured() ? driveSenseSource.vehicle(vehicleNo) : dummySource.vehicle(vehicleNo),
+  transporters: () => (driveSenseConfigured() ? driveSenseSource.transporters() : dummySource.transporters()),
+  /** Vehicles on a trip in progress (Tamper watch). */
+  runningVehicles: (site?: string) =>
+    driveSenseConfigured() ? driveSenseSource.runningVehicles(site) : dummySource.runningVehicles(site),
+  /** Alerts of these types on these vehicles since `since` (Pakistan time "YYYY-MM-DD HH:mm:ss"). */
+  alertList: (vehicleNos: string[], alarmTypes: string[], since: string) =>
+    driveSenseConfigured() ? driveSenseTamper.alertList(vehicleNos, alarmTypes, since) : dummySource.tamperAlerts(vehicleNos, alarmTypes),
+  /** The newest alert of these types per vehicle since `since` (keyed by vehicleKey; missing = no alert). */
+  latestAlerts: (vehicleNos: string[], alarmTypes: string[], since: string) =>
+    driveSenseConfigured() ? driveSenseTamper.latestAlerts(vehicleNos, alarmTypes, since) : dummySource.latestAlerts(vehicleNos),
+  /** When each vehicle last sent a position (keyed by vehicleKey; missing = unknown). */
+  lastPositions: (vehicleNos: string[]) =>
+    driveSenseConfigured() ? driveSenseTamper.lastPositions(vehicleNos) : dummySource.lastPositions(vehicleNos),
+};

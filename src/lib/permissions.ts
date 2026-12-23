@@ -11,6 +11,7 @@ export const PERMISSION_RESOURCES = [
   { key: "devices", label: "Device stock" },
   { key: "dispatch", label: "Dispatch board" },
   { key: "liveMap", label: "Live map" },
+  { key: "nd", label: "Non Dedicated (ND)" },
   { key: "customers", label: "Customers" },
   { key: "assets", label: "Assets" },
   { key: "estimates", label: "Estimates" },
@@ -77,6 +78,7 @@ const API_RESOURCES: Record<string, PermissionResource> = {
   dashboard: "dashboard",
   roles: "users",
   field: "field",
+  nd: "nd",
 };
 
 export function permissionForApi(pathname: string, method: string): PermissionRule | null {
@@ -95,9 +97,13 @@ export function permissionForApi(pathname: string, method: string): PermissionRu
     API_RESOURCES[Object.keys(API_RESOURCES).find((key) => path === key || path.startsWith(`${key}/`)) ?? ""];
   if (!resource) return null;
 
+  // ND chat: marking messages read is part of viewing; deleting your own message is part of sending (the service
+  // allows only your own, within the time limit, and Admin any).
+  if (path === "nd/messages/read" && method === "POST") return "nd:view";
+  if (/^nd\/messages\/[^/]+$/.test(path) && method === "DELETE") return "nd:create";
   // Files of a job are shown to the office (work orders) and to the technician it is assigned to (field).
   if (resource === "workOrders" && /^attachments\//.test(path) && method === "GET")
-    return ["workOrders:view", "installations:view", "field:view"];
+    return ["workOrders:view", "installations:view", "field:view", "nd:view"];
   const segments = path.split("/").filter(Boolean);
   const hasRecordId = segments.length > 1 && segments[1] !== "summary" && segments[1] !== "board";
   const action: PermissionAction =
@@ -123,6 +129,7 @@ export function permissionForPage(pathname: string): AppPermission | null {
     "/my-installations": "field",
     "/dispatch": "dispatch",
     "/live-map": "liveMap",
+    "/nd": "nd",
     "/customers": "customers",
     "/assets": "assets",
     "/estimates": "estimates",
@@ -187,6 +194,7 @@ export function homeForPermissions(role: AppRole, permissions: readonly AppPermi
       "/invoices",
     ],
     TECHNICIAN: ["/my-jobs"],
+    GATE_STAFF: ["/nd/chat"],
   };
   return (
     allowedPaths[role]?.find((path) => {

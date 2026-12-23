@@ -3,6 +3,7 @@ import { INLINE_TYPES } from "@/lib/storage";
 import { NotFoundError } from "@/lib/errors";
 import { assertMine } from "@/modules/field";
 import { installationsService } from "@/modules/installations";
+import { ndService } from "@/modules/nd";
 import { workOrdersService } from "@/modules/work-orders";
 
 /** "bytes=START-END" → the slice to send, or null when it is not a usable single range. */
@@ -27,14 +28,18 @@ function parseRange(header: string | null, size: number): { start: number; end: 
  * Only images, videos and PDFs are ever shown inline; everything else downloads. Byte ranges are
  * supported because Safari and iOS will not play a video without them.
  */
-export const GET = route({ roles: ["ADMIN", "DISPATCHER", "TECHNICIAN"] }, async ({ db, user, params, req }) => {
+export const GET = route({ roles: ["ADMIN", "DISPATCHER", "TECHNICIAN", "GATE_STAFF"] }, async ({ db, user, params, req }) => {
   const { meta, data, isThumb } = await workOrdersService.readAttachment(
     db,
     params.id,
     req.nextUrl.searchParams.get("thumb") === "1",
   );
   // Technicians only see files of jobs assigned to them.
-  if (meta.entityType === "INSTALLATION") {
+  if (meta.entityType.startsWith("ND_")) {
+    if (!(await ndService.canOpenFile(db, user, meta))) throw new NotFoundError("Attachment", params.id);
+  } else if (user.role === "GATE_STAFF") {
+    throw new NotFoundError("Attachment", params.id);
+  } else if (meta.entityType === "INSTALLATION") {
     if (!(await installationsService.canOpen(db, user, meta.entityId)))
       throw new NotFoundError("Attachment", params.id);
   } else if (user.role === "TECHNICIAN") await assertMine(db, user, meta.entityId);
