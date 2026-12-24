@@ -11,7 +11,16 @@ export type NavItem = {
   roles: AppRole[];
   /** Phase that delivers the screen (shown on screens not built yet). */
   phase: number;
-  group: "Operations" | "Non Dedicated" | "Customers" | "Billing" | "Insights" | "Admin" | "Platform" | "Field";
+  group:
+    | "Operations"
+    | "Non Dedicated"
+    | "DriveSense"
+    | "Customers"
+    | "Billing"
+    | "Insights"
+    | "Admin"
+    | "Platform"
+    | "Field";
 };
 
 export type NavIcon =
@@ -37,11 +46,14 @@ export type NavIcon =
   | "ndEntries"
   | "ndChat"
   | "ndTamper"
-  | "ndSettings";
+  | "ndSettings"
+  | "driveSense";
 
 const OPS: AppRole[] = ["ADMIN", "DISPATCHER"];
 const ADMIN: AppRole[] = ["ADMIN"];
 const ND: AppRole[] = ["ADMIN", "DISPATCHER", "GATE_STAFF"];
+/** The DriveSense service pages (ds-job merge, /ds); keep in step with DS_ROLE_OF in lib/ds/roles.ts. */
+const DS: AppRole[] = ["SUPER_ADMIN", "ADMIN", "DISPATCHER", "MASTER_ADMIN", "STANDARD_USER", "VIEWER"];
 
 export const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard", roles: OPS, phase: 8, group: "Operations" },
@@ -55,6 +67,7 @@ export const NAV: NavItem[] = [
   { href: "/nd/chat", label: "ND chat", icon: "ndChat", roles: ND, phase: 10, group: "Non Dedicated" },
   { href: "/nd/tamper", label: "Tamper watch", icon: "ndTamper", roles: OPS, phase: 10, group: "Non Dedicated" },
   { href: "/nd/settings", label: "ND test settings", icon: "ndSettings", roles: ADMIN, phase: 10, group: "Non Dedicated" },
+  { href: "/ds", label: "DriveSense service", icon: "driveSense", roles: DS, phase: 11, group: "DriveSense" },
   { href: "/customers", label: "Customers", icon: "customers", roles: OPS, phase: 2, group: "Customers" },
   { href: "/assets", label: "Assets", icon: "assets", roles: OPS, phase: 2, group: "Customers" },
   { href: "/estimates", label: "Estimates", icon: "estimates", roles: OPS, phase: 6, group: "Billing" },

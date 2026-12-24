@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { KeyRound, LogOut } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
+import { CircleHelp, KeyRound, LogOut, Palette } from "lucide-react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,9 +12,16 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { DESIGNS, type Design } from "@/lib/ds/design";
+import { setMyDesignAction } from "@/lib/ds/design.actions";
 import { ROLE_LABEL, type AppRole } from "@/lib/roles";
 import type { AppPermission } from "@/lib/permissions";
 
@@ -33,7 +43,16 @@ const initials = (name: string) =>
     .map((p) => p[0]?.toUpperCase())
     .join("") || "?";
 
-export function UserMenu({ user }: { user: MenuUser }) {
+/** Account menu: Help (DriveSense), Design (Classic / Modern, light or dark with the theme button), password, sign out. */
+export function UserMenu({ user, design, help = false }: { user: MenuUser; design: Design; help?: boolean }) {
+  const router = useRouter();
+  const [, start] = useTransition();
+  const pick = (d: string) =>
+    start(async () => {
+      const res = await setMyDesignAction(d);
+      if (!res.ok) toast.error(res.error);
+      else router.refresh();
+    });
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -41,7 +60,7 @@ export function UserMenu({ user }: { user: MenuUser }) {
           <Avatar className="size-7">
             <AvatarFallback className="text-xs">{initials(user.name)}</AvatarFallback>
           </Avatar>
-          <span className="hidden text-sm font-medium sm:inline">{user.name}</span>
+          <span className="hidden text-sm font-medium xl:inline">{user.name}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
@@ -54,6 +73,32 @@ export function UserMenu({ user }: { user: MenuUser }) {
           </p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {help && (
+          <DropdownMenuItem asChild>
+            <Link href="/ds/help">
+              <CircleHelp /> Help
+            </Link>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Palette className="text-muted-foreground mr-2 size-4" /> Design
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup value={design} onValueChange={pick}>
+              {DESIGNS.map(([k, l]) => (
+                <DropdownMenuRadioItem key={k} value={k}>
+                  {l}
+                  <span className="text-muted-foreground ml-auto pl-3 text-xs">
+                    {k === "classic" ? "old portal" : "FieldServe"}
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => pick("default")}>Use the default for everyone</DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <DropdownMenuItem asChild>
           <Link href="/account">
             <KeyRound /> Change password

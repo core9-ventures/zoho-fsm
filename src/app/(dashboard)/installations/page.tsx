@@ -24,6 +24,8 @@ import { DeleteRecordButton } from "@/components/delete-record-button";
 import { deleteInstallationAction } from "@/modules/installations/installations.actions";
 import { CompleteHeldButton } from "./complete-held-button";
 import { deviceOptionsService } from "@/modules/device-options";
+import { SourceTabs } from "./source-tabs";
+import { getCurrentUser as getDsUser } from "@/lib/ds/auth";
 
 export const metadata: Metadata = { title: "Installations" };
 
@@ -38,11 +40,13 @@ export default async function InstallationsPage({ searchParams }: { searchParams
   // One tab per record type: new installations (the default), uninstallations, tamperings and removals.
   const kind = kindOf(Array.isArray(sp.kind) ? sp.kind[0] : sp.kind);
   const q = installationListQuerySchema.parse({ ...sp, kind });
-  const [result, customers, counts, options] = await Promise.all([
+  const [result, customers, counts, options, ds] = await Promise.all([
     installationsService.list(db, user, q),
     installationsService.customerOptions(db),
     installationsService.summary(db, user, q),
     deviceOptionsService.listAll(db, user),
+    // The "DriveSense clients" tab shows only for people with DriveSense access.
+    getDsUser().catch(() => null),
   ]);
   // The office's City list (cities turned off too, since older records may use them), A to Z.
   const cities = [...new Set(options.cities.map((c) => c.name))].sort((a, b) => a.localeCompare(b));
@@ -95,6 +99,8 @@ export default async function InstallationsPage({ searchParams }: { searchParams
         </div>
         <ExportButton exportUrl="/api/v1/installations/export" extra={{ kind }} />
       </div>
+
+      {ds && <SourceTabs current="fsm" />}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Counts">
         {cards.map((c) => (

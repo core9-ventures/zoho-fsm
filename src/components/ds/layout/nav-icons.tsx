@@ -1,0 +1,35 @@
+import {
+  Activity,
+  BarChart3,
+  Boxes,
+  Cpu,
+  ClipboardList,
+  ExternalLink,
+  LayoutDashboard,
+  PlusCircle,
+  Receipt,
+  Settings,
+  Truck,
+  UserCog,
+  Wrench,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import type { NavIcon } from "@/lib/ds/nav";
+
+export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  mywork: ClipboardList,
+  visit: PlusCircle,
+  fleet: Truck,
+  devices: Cpu,
+  inventory: Boxes,
+  installation: Zap,
+  service: Wrench,
+  invoicing: Receipt,
+  reports: BarChart3,
+  activity: Activity,
+  users: UserCog,
+  admin: Settings,
+  embed: ExternalLink,
+};

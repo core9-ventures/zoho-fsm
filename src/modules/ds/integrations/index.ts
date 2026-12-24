@@ -1,0 +1,22 @@
+/** Public API of the integrations module: Job Tracker import and Zoho Desk tampering reports. */
+export { importJobTracker, buildRecords, readExport, COMPANIES, type JobTrackerSummary } from "./jobtracker";
+export {
+  syncZoho,
+  zohoEnabled,
+  reportsFrom,
+  repId,
+  plateOf,
+  partsOf,
+  categoryOf,
+  ZOHO_DCS,
+  type TicketCategory,
+  type ZohoSummary,
+} from "./zoho";
+export { connectZoho, chooseZohoOrg, disconnectZoho, zohoConnection, zohoCreds } from "./zoho-connect";
+export {
+  integrationStatus,
+  startIntegrationJobs,
+  pullJobTracker,
+  runZohoSync,
+  jobsClient,
+} from "./integrations.service";

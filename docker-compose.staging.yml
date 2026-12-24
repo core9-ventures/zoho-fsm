@@ -1,0 +1,53 @@
+# Staging stack: same app as production, on the same VPS, fully separate (own containers, database and uploads).
+# Ports differ from production (db 5432 -> 5433, web 3000 -> 3001) so both run side by side.
+# Secrets live in .env.staging next to this file (see .env.staging.example). Run it from its own folder:
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+name: fieldserve-staging
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # Server only (and SSH tunnels), never the internet. Inside the stack the app still uses db:5432.
+    ports:
+      - "127.0.0.1:${STAGING_DB_PORT:-5433}:5432"
+    environment:
+      POSTGRES_USER: fieldserve
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD}
+      POSTGRES_DB: fieldserve
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init-prod.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fieldserve -d fieldserve"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env.staging
+    ports:
+      - "127.0.0.1:${STAGING_WEB_PORT:-3001}:3000"
+    volumes:
+      - uploads:/data/uploads
+
+  worker:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env.staging
+    command: pnpm worker
+    volumes:
+      - uploads:/data/uploads
+
+volumes:
+  pgdata:
+  uploads:

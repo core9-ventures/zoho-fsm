@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Wrench } from "lucide-react";
 import { LoginForm } from "./login-form";
 import { APP_VERSION } from "@/lib/version";
@@ -30,6 +31,12 @@ export default async function LoginPage({
           </Alert>
         )}
         <LoginForm callbackUrl={callbackUrl} />
+        <p className="text-muted-foreground text-center text-sm">
+          No login yet?{" "}
+          <Link href="/request-access" className="text-primary hover:underline">
+            Request access
+          </Link>
+        </p>
         <p className="text-muted-foreground text-center text-sm font-medium">Version {APP_VERSION}</p>
       </div>
     </main>

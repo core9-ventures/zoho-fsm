@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   FileText,
+  Gauge,
   Inbox,
   LayoutDashboard,
   Map,
@@ -50,4 +51,5 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   ndChat: MessagesSquare,
   ndTamper: ShieldAlert,
   ndSettings: SlidersHorizontal,
+  driveSense: Gauge,
 };

@@ -1,12 +1,12 @@
 import type { NextAuthConfig } from "next-auth";
 import { navItemFor } from "@/lib/nav";
-import { homeFor, type AppRole } from "@/lib/roles";
+import { DS_ONLY, homeFor, type AppRole } from "@/lib/roles";
 
 /**
  * Edge-safe part of the Auth.js config (used by middleware): no database, no bcrypt.
  * The Credentials provider is added in src/auth.ts, which runs on Node.
  */
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/request-access"];
 
 /** What the jwt callback stores in the session token. */
 type TokenClaims = {
@@ -56,6 +56,14 @@ export const authConfig = {
       }
       // Gate staff only use the Non Dedicated entries and chat of their plant.
       if (role === "GATE_STAFF" && !pathname.startsWith("/nd/") && !pathname.startsWith("/account")) {
+        return Response.redirect(home);
+      }
+      // DriveSense service (ds-job) roles only use the /ds pages.
+      if (
+        DS_ONLY.includes(role) &&
+        !pathname.startsWith("/ds") &&
+        !pathname.startsWith("/account")
+      ) {
         return Response.redirect(home);
       }
       return true;

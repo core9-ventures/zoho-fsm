@@ -34,6 +34,7 @@ yarn-error.log*
 .env*
 !.env.example
 !.env.production.example
+!.env.staging.example
 
 # uploaded files (local storage provider)
 /uploads

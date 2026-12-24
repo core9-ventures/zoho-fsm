@@ -1,5 +1,5 @@
 /** Role helpers shared by middleware (edge), server and client code. No server imports here. */
-export const ROLES = ["SUPER_ADMIN", "ADMIN", "DISPATCHER", "TECHNICIAN", "CUSTOMER", "GATE_STAFF"] as const;
+export const ROLES = ["SUPER_ADMIN", "ADMIN", "DISPATCHER", "TECHNICIAN", "CUSTOMER", "GATE_STAFF", "MASTER_ADMIN", "STANDARD_USER", "VIEWER"] as const;
 export type AppRole = (typeof ROLES)[number];
 
 export const STAFF: AppRole[] = ["ADMIN", "DISPATCHER"];
@@ -11,7 +11,13 @@ export const ROLE_LABEL: Record<AppRole, string> = {
   TECHNICIAN: "Technician",
   CUSTOMER: "Customer",
   GATE_STAFF: "Gate staff (ND)",
+  MASTER_ADMIN: "Master Admin (DriveSense)",
+  STANDARD_USER: "Standard User (DriveSense)",
+  VIEWER: "Viewer (DriveSense)",
 };
+
+/** The DriveSense service (ds-job) roles: they use only the /ds pages. */
+export const DS_ONLY: AppRole[] = ["MASTER_ADMIN", "STANDARD_USER", "VIEWER"];
 
 /** Where each role lands after sign-in. */
 export function homeFor(role: AppRole): string {
@@ -24,6 +30,10 @@ export function homeFor(role: AppRole): string {
       return "/portal";
     case "GATE_STAFF":
       return "/nd/chat";
+    case "MASTER_ADMIN":
+    case "STANDARD_USER":
+    case "VIEWER":
+      return "/ds";
     default:
       return "/dashboard";
   }

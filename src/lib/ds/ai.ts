@@ -1,0 +1,122 @@
+import "server-only";
+import { logger } from "./logger";
+
+/**
+ * AI model chain (legacy server/lib/ai/index.js + providers/openai.js): any OpenAI-compatible /chat/completions
+ * endpoint — Core9's own model on vLLM / Ollama / TGI / LiteLLM, or a hosted API — tried in order: main, then backups.
+ * Keys and endpoints stay on the server.
+ *
+ *   LLM_BASE_URL  LLM_MODEL  LLM_MODEL_QUICK  LLM_API_KEY  LLM_AZURE=1
+ *   LLM_FALLBACKS=[{"base":"…","model":"…","key":"…"}]   LLM_TOOLS=0 (no tool calling)   LLM_TIMEOUT_MS
+ *   LLM_SYSTEM_PREFIX (house rules)   LLM_EXTRA_BODY (JSON merged into every request)
+ */
+type Model = { base: string; model: string; quick: string; key: string; azure: boolean };
+/** A photo travels as a data URL in an OpenAI-style "image_url" part. */
+export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+export type ChatMessage = {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string | null | ContentPart[];
+  tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
+  tool_call_id?: string;
+};
+export type ToolSpec = { type: "function"; function: { name: string; description: string; parameters: object } };
+
+function chain(): { models: Model[]; tools: boolean; timeoutMs: number; prefix: string; extra: object } {
+  const E = process.env;
+  const main: Model = {
+    base: (E.LLM_BASE_URL ?? "").replace(/\/$/, ""),
+    model: E.LLM_MODEL ?? "",
+    quick: E.LLM_MODEL_QUICK || E.LLM_MODEL || "",
+    key: E.LLM_API_KEY ?? "",
+    azure: E.LLM_AZURE === "1",
+  };
+  let backups: Model[] = [];
+  try {
+    backups = (JSON.parse(E.LLM_FALLBACKS || "[]") as Record<string, unknown>[])
+      .filter((x) => x?.model)
+      .map((x) => ({
+        base: String(x.base ?? "").replace(/\/$/, ""),
+        model: String(x.model),
+        quick: String(x.quick ?? x.model),
+        key: String(x.key ?? ""),
+        azure: !!x.azure,
+      }));
+  } catch {
+    logger.warn("LLM_FALLBACKS is not valid JSON; backup models are off.");
+  }
+  let extra = {};
+  try {
+    extra = E.LLM_EXTRA_BODY ? JSON.parse(E.LLM_EXTRA_BODY) : {};
+  } catch {
+    logger.warn("LLM_EXTRA_BODY is not valid JSON; ignored.");
+  }
+  return {
+    models: [main, ...backups].filter((m) => m.base && m.model),
+    tools: E.LLM_TOOLS !== "0",
+    timeoutMs: Number(E.LLM_TIMEOUT_MS || 90_000),
+    prefix: E.LLM_SYSTEM_PREFIX ?? "",
+    extra,
+  };
+}
+
+export const aiLimits = () => {
+  const c = chain();
+  return {
+    configured: c.models.length > 0,
+    tools: c.tools && c.models.length > 0,
+    /** Photo reading (LLM_VISION=0 turns it off for a model that cannot see images). */
+    images: c.models.length > 0 && process.env.LLM_VISION !== "0",
+    backups: Math.max(0, c.models.length - 1),
+  };
+};
+
+export class AiNotConfigured extends Error {}
+
+/** One chat completion, trying each model in turn. Returns the assistant message (with tool_calls if any). */
+export async function chat(
+  messages: ChatMessage[],
+  tools?: ToolSpec[],
+  tier: "main" | "quick" = "main",
+): Promise<ChatMessage> {
+  const c = chain();
+  if (!c.models.length)
+    throw new AiNotConfigured("No AI model is configured on this server (LLM_BASE_URL, LLM_MODEL).");
+  const msgs = [...(c.prefix ? [{ role: "system" as const, content: c.prefix }] : []), ...messages.slice(-40)];
+  let last: unknown;
+  for (const m of c.models) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), c.timeoutMs);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (m.key) {
+        if (m.azure) headers["api-key"] = m.key;
+        else headers.Authorization = `Bearer ${m.key}`;
+      }
+      const body = {
+        model: tier === "quick" ? m.quick : m.model,
+        messages: msgs,
+        temperature: 0.2,
+        ...(c.tools && tools?.length ? { tools } : {}),
+        ...c.extra,
+      };
+      const r = await fetch(`${m.base}/chat/completions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal: ctl.signal,
+      });
+      const j = (await r.json().catch(() => ({}))) as {
+        choices?: { message?: ChatMessage }[];
+        error?: { message?: string };
+      };
+      if (!r.ok) throw new Error(j.error?.message ?? `AI service error ${r.status}`);
+      return j.choices?.[0]?.message ?? { role: "assistant", content: "" };
+    } catch (err) {
+      last = err;
+      logger.warn({ model: m.model, err: String(err) }, "ai.model_failed");
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  throw last instanceof Error ? last : new Error("The AI service failed.");
+}

@@ -27,6 +27,10 @@ enum Role {
   CUSTOMER
   /// Non Dedicated (ND) gate staff of one plant: uses only the ND entries and chat of that plant.
   GATE_STAFF
+  /// DriveSense service (ds-job) roles: these people open only the /ds pages.
+  MASTER_ADMIN
+  STANDARD_USER
+  VIEWER
 }
 
 enum CustomerType {
@@ -186,6 +190,20 @@ model Company {
   workOrderIssues         WorkOrderIssue[]
   workOrderServiceForms   WorkOrderServiceForm[]
   projects                Project[]
+  // DriveSense service portal (ds-job) merge
+  customerSettings        CustomerSetting[]
+  transporters            Transporter[]
+  vehicles                Vehicle[]
+  deviceMoves             DeviceMove[]
+  lifecycleEvents         LifecycleEvent[]
+  serviceRecords          ServiceRecord[]
+  tickets                 Ticket[]
+  dataChecks              DataCheck[]
+  corrections             Correction[]
+  deliveryNotes           DeliveryNote[]
+  boards                  Board[]
+  datasets                Dataset[]
+  staffNames              StaffName[]
 }
 
 model CustomRole {
@@ -205,25 +223,43 @@ model CustomRole {
 }
 
 model User {
-  id           String      @id @default(cuid())
-  companyId    String? // null only for SUPER_ADMIN
-  company      Company?    @relation(fields: [companyId], references: [id])
-  fullName     String
-  email        String
-  phone        String?
-  passwordHash String
-  role         Role
-  customRoleId String?
-  customRole   CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
+  id                 String      @id @default(cuid())
+  companyId          String? // null only for SUPER_ADMIN
+  company            Company?    @relation(fields: [companyId], references: [id])
+  fullName           String
+  email              String
+  phone              String?
+  passwordHash       String
+  role               Role
+  customRoleId       String?
+  customRole         CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
   /// Gate staff only: the Non Dedicated plants (site codes, e.g. SKP) whose entries and chat they use.
-  ndSites      String[]    @default([])
-  isActive     Boolean     @default(true)
-  lastLoginAt  DateTime?   @db.Timestamptz(3)
-  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
-  createdById  String?
-  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
-  updatedById  String?
-  deletedAt    DateTime?   @db.Timestamptz(3)
+  ndSites            String[]    @default([])
+  isActive           Boolean     @default(true)
+  lastLoginAt        DateTime?   @db.Timestamptz(3)
+  /// ds-job merge: sign-in name, data limits (empty = all), hidden pages/widgets/fields and lockout.
+  username           String?
+  roleTitle          String?
+  perms              String[]    @default([])
+  permsCustom        Boolean     @default(false)
+  clients            String[]    @default([])
+  transporters       String[]    @default([])
+  fleets             String[]    @default([])
+  hiddenPages        String[]    @default([])
+  hiddenWidgets      String[]    @default([])
+  hiddenFields       String[]    @default([])
+  note               String?
+  mustChangePassword Boolean     @default(false)
+  failedLogins       Int         @default(0)
+  lockedUntil        DateTime?   @db.Timestamptz(3)
+  passwordChangedAt  DateTime?   @db.Timestamptz(3)
+  /// The ds-job user id this account came from.
+  legacyId           String?
+  createdAt          DateTime    @default(now()) @db.Timestamptz(3)
+  createdById        String?
+  updatedAt          DateTime    @updatedAt @db.Timestamptz(3)
+  updatedById        String?
+  deletedAt          DateTime?   @db.Timestamptz(3)
 
   technicianProfile   TechnicianProfile?
   refreshTokens       RefreshToken[]
@@ -237,6 +273,7 @@ model User {
   workOrderStatusChanges WorkOrderStatusChange[]
 
   @@unique([companyId, email])
+  @@unique([companyId, legacyId])
   @@index([email])
 }
 
@@ -304,6 +341,11 @@ model Customer {
   email       String?
   phone       String?
   notes       String?
+  /// Short name shown on badges (ds-job client short name, e.g. "UL").
+  shortName   String?
+  isActive    Boolean      @default(true)
+  /// The ds-job client id this customer came from (ul, al, haq, kkc, mg, ne).
+  legacyId    String?
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
   createdById String?
   updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
@@ -319,7 +361,21 @@ model Customer {
   invoices         Invoice[]
   maintenancePlans MaintenancePlan[]
   installations    Installation[]
+  // ds-job merge
+  customerSettings CustomerSetting[]
+  transporters     Transporter[]
+  vehicles         Vehicle[]
+  deviceMoves      DeviceMove[]
+  lifecycleEvents  LifecycleEvent[]
+  serviceRecords   ServiceRecord[]
+  tickets          Ticket[]
+  dataChecks       DataCheck[]
+  corrections      Correction[]
+  deliveryNotes    DeliveryNote[]
+  boards           Board[]
+  datasets         Dataset[]
 
+  @@unique([companyId, legacyId])
   @@index([companyId, name])
 }
 
@@ -745,6 +801,11 @@ model Attachment {
   /// Set when the proof belongs to an extra issue found on site.
   issueId     String?
   issue       WorkOrderIssue? @relation(fields: [issueId], references: [id])
+  /// ds-job merge: owning client, category and where it was taken.
+  customerId  String?
+  category    String?
+  latitude    Float?
+  longitude   Float?
   createdAt   DateTime        @default(now()) @db.Timestamptz(3)
   createdById String?
   updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
@@ -836,28 +897,37 @@ model TechnicianLocation {
 // ============================================================
 
 model Invoice {
-  id          String        @id @default(cuid())
-  companyId   String
-  company     Company       @relation(fields: [companyId], references: [id])
-  number      String
-  workOrderId String?
-  workOrder   WorkOrder?    @relation(fields: [workOrderId], references: [id])
-  customerId  String
-  customer    Customer      @relation(fields: [customerId], references: [id])
-  status      InvoiceStatus @default(DRAFT)
-  subTotal    Decimal       @default(0) @db.Decimal(18, 2)
-  tax         Decimal       @default(0) @db.Decimal(18, 2)
-  discount    Decimal       @default(0) @db.Decimal(18, 2)
-  total       Decimal       @default(0) @db.Decimal(18, 2)
-  amountPaid  Decimal       @default(0) @db.Decimal(18, 2)
-  issueDate   DateTime      @default(now()) @db.Date
-  dueDate     DateTime?     @db.Date
-  notes       String?
-  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
-  createdById String?
-  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
-  updatedById String?
-  deletedAt   DateTime?     @db.Timestamptz(3)
+  id              String        @id @default(cuid())
+  companyId       String
+  company         Company       @relation(fields: [companyId], references: [id])
+  number          String
+  workOrderId     String?
+  workOrder       WorkOrder?    @relation(fields: [workOrderId], references: [id])
+  customerId      String
+  customer        Customer      @relation(fields: [customerId], references: [id])
+  status          InvoiceStatus @default(DRAFT)
+  subTotal        Decimal       @default(0) @db.Decimal(18, 2)
+  tax             Decimal       @default(0) @db.Decimal(18, 2)
+  discount        Decimal       @default(0) @db.Decimal(18, 2)
+  total           Decimal       @default(0) @db.Decimal(18, 2)
+  amountPaid      Decimal       @default(0) @db.Decimal(18, 2)
+  issueDate       DateTime      @default(now()) @db.Date
+  dueDate         DateTime?     @db.Date
+  notes           String?
+  /// ds-job merge: billing pack fields.
+  kind            String?
+  period          String?
+  scope           String?
+  currency        String?
+  historical      Boolean       @default(false)
+  sent            String?
+  pdfAttachmentId String?
+  extra           Json          @default("{}")
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  createdById     String?
+  updatedAt       DateTime      @updatedAt @db.Timestamptz(3)
+  updatedById     String?
+  deletedAt       DateTime?     @db.Timestamptz(3)
 
   lines    InvoiceLine[]
   payments Payment[]
@@ -881,6 +951,13 @@ model InvoiceLine {
   taxPercent    Decimal      @default(0) @db.Decimal(5, 2)
   lineTotal     Decimal      @default(0) @db.Decimal(18, 2)
   sortOrder     Int          @default(0)
+  /// ds-job merge: the visit billed and its vehicle.
+  recordCode    String?
+  date          DateTime?    @db.Date
+  plate         String?
+  transporter   String?
+  fleet         String?
+  type          String?
   createdAt     DateTime     @default(now()) @db.Timestamptz(3)
   createdById   String?
   updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
@@ -976,9 +1053,17 @@ model AuditLog {
   before     Json?
   after      Json?
   userId     String?
+  /// ds-job merge: owning client, label, reason, changed fields, who and from which device.
+  customerId String?
+  label      String?
+  reason     String?
+  changes    Json?
+  byName     String?
+  device     String?
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([companyId, entityType, entityId])
+  @@index([companyId, customerId, createdAt])
 }
 
 model NumberSequence {
@@ -1084,17 +1169,42 @@ model Device {
   installationId String?
   /// The vehicle (Asset) it is installed on (null while not installed). Several devices can share one vehicle.
   assetId        String?
+  /// ds-job merge: owning client, 8-stage stock, hardware, store and vendor.
+  customerId     String?
+  model          String?
+  ownership      String?
+  supplier       String?
+  stage          String?
+  vid            String?
+  location       String?
+  notes          String?
+  deviceStatus   String?
+  hw             Json      @default("{}")
+  installedOn    String?
+  purchaseDate   DateTime? @db.Date
+  warrantyUntil  DateTime? @db.Date
+  repairVendor   String?
+  store          String?
+  fromStore      String?
+  unconfirmed    Boolean   @default(false)
+  archived       Boolean   @default(false)
+  source         String?
+  extra          Json      @default("{}")
+  /// The ds-job device id this row came from.
+  legacyId       String?
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   createdById    String?
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
   updatedById    String?
   deletedAt      DateTime? @db.Timestamptz(3)
 
+  @@unique([companyId, legacyId])
   @@index([companyId, deviceId])
   @@index([companyId, simNo])
   @@index([companyId, imei])
   @@index([companyId, status])
   @@index([companyId, assetId])
+  @@index([companyId, customerId, vid])
 }
 
 /// One entry of a dropdown the office edits on the Device stock page: the device models (group MODEL, "Device model")
@@ -1208,4 +1318,406 @@ model NdTestConfig {
   checks            Json     @default("[]")
   updatedAt         DateTime @updatedAt @db.Timestamptz(3)
   updatedById       String?
+}
+
+// ============================================================================
+// DriveSense service portal (ds-job) merge. Copied from ds-job's schema with
+// clientId replaced by companyId (Core9) + customerId (the client). Rows keep
+// their ds-job ids, so the import can run again without making copies. Links
+// between these tables stay by text (vehicle code, plate, serial, record code).
+// ============================================================================
+
+/// Per-client settings (service cycle, Zoho, Job Tracker and others). ds-job: ClientSetting.
+model CustomerSetting {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  key         String
+  value       Json
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@unique([customerId, key])
+  @@index([companyId])
+}
+
+/// Transporters of a client.
+model Transporter {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  name        String
+  region      String?
+  contact     String?
+  phone       String?
+  email       String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@unique([customerId, name])
+  @@index([companyId])
+}
+
+/// The vehicle register of a client.
+model Vehicle {
+  id             String    @id @default(cuid())
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id])
+  customerId     String
+  customer       Customer  @relation(fields: [customerId], references: [id])
+  code           String
+  plate          String
+  fleet          String?
+  transporter    String?
+  region         String?
+  city           String?
+  vehicleType    String?
+  make           String?
+  model          String?
+  year           String?
+  sim            String?
+  device         String?
+  deviceModel    String?
+  remarks        String?
+  status         String?
+  hw             Json      @default("{}")
+  hwSet          Json      @default("{}")
+  backRedo       String?
+  installDate    DateTime? @db.Date
+  inRegister     Boolean   @default(false)
+  created        Boolean   @default(false)
+  archived       Boolean   @default(false)
+  archivedReason String?
+  /// LEGACY (old portal) or PORTAL.
+  source         String    @default("PORTAL")
+  extra          Json      @default("{}")
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  createdById    String?
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById    String?
+  deletedAt      DateTime? @db.Timestamptz(3)
+
+  @@unique([customerId, code])
+  @@index([companyId, plate])
+  @@index([customerId, transporter])
+}
+
+/// Every move of a device between stages, stores and vendors.
+model DeviceMove {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  code        String
+  at          DateTime  @db.Timestamptz(3)
+  byName      String?
+  serial      String
+  from        String?
+  to          String?
+  vid         String?
+  reason      String?
+  vendor      String?
+  location    String?
+  recordCode  String?
+  batch       String?
+  event       String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@unique([customerId, code])
+  @@index([customerId, serial])
+}
+
+/// Installed, reinstalled and removed dates of a device.
+model LifecycleEvent {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  serial      String
+  date        DateTime  @db.Date
+  /// Installed | Reinstalled | Removed
+  event       String
+  vid         String?
+  src         String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@unique([customerId, serial, date, event])
+}
+
+/// A visit: New Installation, Reinstallation, Device Replacement, Redo, Tampering or Service. ds-job: Record.
+model ServiceRecord {
+  id              String    @id @default(cuid())
+  companyId       String
+  company         Company   @relation(fields: [companyId], references: [id])
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id])
+  /// The FSM work order this visit belongs to, when there is one.
+  workOrderId     String?
+  code            String
+  /// Installation | Service
+  module          String
+  type            String
+  vid             String?
+  plate           String?
+  date            DateTime? @db.Date
+  time            String?
+  status          String    @default("Draft")
+  techName        String?
+  po              String?
+  device          String?
+  deviceModel     String?
+  newDevice       String?
+  removeTo        String?
+  leaving         Boolean   @default(false)
+  imei            String?
+  mount           String?
+  location        String?
+  tampering       String[]
+  checks          Json      @default("{}")
+  hwCheck         Json      @default("{}")
+  links           Json      @default("{}")
+  gps             Json?
+  sig             Json?
+  media           Json?
+  validation      Json?
+  notes           String?
+  src             String?
+  source          String    @default("PORTAL")
+  locked          Boolean   @default(false)
+  archived        Boolean   @default(false)
+  archivedReason  String?
+  voided          Boolean   @default(false)
+  dupOf           String?
+  needsVerify     Boolean   @default(false)
+  draftBy         String?
+  pastedFrom      String?
+  chatText        String?
+  invoiceId       String?
+  billing         Json?
+  correction      Json?
+  corrections     Json      @default("[]")
+  submittedAt     DateTime? @db.Timestamptz(3)
+  submittedBy     String?
+  sdfAttachmentId String?
+  extra           Json      @default("{}")
+  createdBy       String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  createdById     String?
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById     String?
+  deletedAt       DateTime? @db.Timestamptz(3)
+
+  @@unique([customerId, code])
+  @@index([customerId, vid])
+  @@index([customerId, date])
+  @@index([customerId, invoiceId])
+  @@index([companyId, workOrderId])
+}
+
+/// Tampering cases and their follow-ups.
+model Ticket {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  code        String
+  date        DateTime  @db.Date
+  closed      DateTime? @db.Date
+  status      String
+  plate       String?
+  vid         String?
+  tampering   String[]
+  /// Incident | Follow-up
+  kind        String
+  category    String    @default("Tampering")
+  parent      String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@unique([customerId, code])
+}
+
+/// Data problems found by the checks.
+model DataCheck {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  category    String
+  plate       String?
+  vid         String?
+  detail      String?
+  /// High | Medium | Low
+  severity    String
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@index([customerId, category])
+}
+
+/// Correction requests on locked visits.
+model Correction {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  code        String
+  recordCode  String
+  plate       String?
+  type        String?
+  reason      String
+  byName      String?
+  at          DateTime  @db.Timestamptz(3)
+  /// Open | Approved | Rejected | Closed
+  status      String    @default("Open")
+  decidedBy   String?
+  decidedAt   DateTime? @db.Timestamptz(3)
+  decision    String?
+  closedAt    DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@unique([customerId, code])
+}
+
+/// Challans and delivery notes matched to visits.
+model DeliveryNote {
+  id           String    @id @default(cuid())
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id])
+  customerId   String
+  customer     Customer  @relation(fields: [customerId], references: [id])
+  code         String
+  attachmentId String
+  recordCodes  String[]
+  vids         String[]
+  files        String[]
+  width        Int?
+  height       Int?
+  kind         String    @default("Delivery note")
+  byName       String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  createdById  String?
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById  String?
+  deletedAt    DateTime? @db.Timestamptz(3)
+
+  @@unique([customerId, code])
+}
+
+/// A custom dashboard screen.
+model Board {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  code        String
+  name        String
+  ownerId     String?
+  widgets     Json      @default("[]")
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@unique([customerId, code])
+}
+
+/// An uploaded sheet used by custom screens.
+model Dataset {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  name        String
+  file        String?
+  cols        Json
+  rows        Json
+  rowCount    Int
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById String?
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@index([customerId])
+}
+
+/// Sign-in history (ds-job). companyId is null when the sign-in name matched no account.
+model LoginLog {
+  id        String   @id @default(cuid())
+  companyId String?
+  at        DateTime @default(now()) @db.Timestamptz(3)
+  username  String
+  ip        String?
+  ok        Boolean
+  note      String?
+
+  @@index([companyId, at])
+}
+
+/// Requests for an account (ds-job).
+model AccessRequest {
+  id        String    @id @default(cuid())
+  companyId String?
+  email     String
+  name      String?
+  note      String?
+  /// Pending | Approved | Declined
+  status    String    @default("Pending")
+  decidedAt DateTime? @db.Timestamptz(3)
+  decidedBy String?
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([companyId, email])
+}
+
+/// Technician names and phones shown on visits (ds-job).
+model StaffName {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  key       String
+  name      String
+  phone     String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  updatedBy String?
+
+  @@unique([companyId, key])
 }

@@ -1,0 +1,363 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { sp, type SP } from "@/components/ds/domain/list-tools";
+import { Gallery } from "@/components/ds/domain/gallery";
+import { KV, RoleBadge, TamperTags, TypeBadge } from "@/components/ds/domain/record-bits";
+import { LinkTabs, Panel, RagBadge, StatusBadge } from "@/components/ds/domain/widgets";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { formatDay } from "@/lib/ds/format";
+import { requireUser } from "@/lib/ds/auth";
+import { canWrite, canWriteRecords, fieldHidden, isPortalAdmin } from "@/lib/ds/permissions";
+import { RestoreButton } from "@/components/ds/domain/restore-button";
+import { Button } from "@/components/ui/button";
+import { CoilingSelect, HardwareTicks } from "@/components/ds/domain/vehicle-controls";
+import { CAMS, hwLabel } from "@/modules/ds/fleet/derive";
+import { evidenceFor, vehicleLife } from "@/modules/ds/fleet";
+import { loadFleet, otherClientWith, type DerivedRecord } from "@/modules/ds/fleet";
+import { FleetFilterNotice, OtherClientNotice } from "@/components/ds/domain/other-client-notice";
+
+const COMMON_HW = ["GPS", "SIM", "SD Card", "Harness"];
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  return { title: decodeURIComponent((await params).id) };
+}
+
+/** One vehicle (legacy views.js:245-262 vehicleDrawer): overview, service cycle, life, pictures. */
+export default async function VehiclePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<SP>;
+}) {
+  const id = decodeURIComponent((await params).id);
+  const qp = await searchParams;
+  const user = await requireUser();
+  const fleet = await loadFleet(user);
+  const v = fleet.vmap[id];
+  if (!v) {
+    const other = await otherClientWith(user, "vehicle", id);
+    if (other) return <OtherClientNotice what="vehicle" label={id} client={other} />;
+    if (user.viewFleets.length)
+      return <FleetFilterNotice what="vehicle" label={id} fleet={user.viewFleets.join(", ")} />;
+    notFound();
+  }
+  // Outside the person's transporter scope = not found (old portal never listed it).
+  if (fleet.scope.length && !fleet.scope.includes(v.transporter || "(none)")) notFound();
+
+  const tab = sp(qp, "tab") || "overview";
+  const rs = (v.archived ? fleet.rByVAll[v.id] : fleet.rByV[v.id]) ?? [];
+  const hidePics = fieldHidden(user, "pics");
+  const hideTech = fieldHidden(user, "tech");
+  const base = `/ds/fleet/${encodeURIComponent(v.id)}`;
+  const recordIds = rs.map((r) => fleet.recordExtra.get(r.id)?.id).filter((x): x is string => !!x);
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <p className="text-muted-foreground text-xs">
+          <Link href="/ds/fleet" className="hover:underline">
+            Fleet
+          </Link>{" "}
+          · {v.fleet || "Vehicle"} · {v.transporter || "No transporter"}
+        </p>
+        <h1 className="font-mono text-2xl font-semibold">{v.plate}</h1>
+        <div className="flex flex-wrap gap-1.5">
+          <StatusBadge status={v.fleetStatus} />
+          <RagBadge rag={v.rag} />
+          {v.region && <Badge variant="outline">{v.region}</Badge>}
+          {v.open > 0 && <Badge variant="secondary">{v.open} open</Badge>}
+        </div>
+        {canWriteRecords(user) && !v.archived && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {v.inFleet && (
+              <Button size="sm" asChild>
+                <Link href={`/ds/records/new?vid=${encodeURIComponent(v.id)}&type=Service`}>Log service</Link>
+              </Button>
+            )}
+            <Button size="sm" variant="outline" asChild>
+              <Link
+                href={`/ds/records/new?vid=${encodeURIComponent(v.id)}&type=${encodeURIComponent(v.devices.length ? "Device Replacement" : "New Installation")}`}
+              >
+                {v.devices.length ? "Installation activity" : "Install device"}
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link href={`/ds/fleet/${encodeURIComponent(v.id)}/edit`}>Edit</Link>
+            </Button>
+          </div>
+        )}
+      </div>
+      {v.archived && (
+        <Card className="border-amber-500/40 py-3">
+          <CardContent className="px-4 text-sm">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex-1">
+                <b>Removed vehicle.</b> Kept as history only; not included in any counter, widget, list or report.
+              </span>
+              {isPortalAdmin(user) && <RestoreButton kind="vehicle" code={v.id} />}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <LinkTabs
+        tabs={[
+          { key: "overview", label: "Overview" },
+          { key: "cycle", label: "Service cycle" },
+          { key: "history", label: "Overall life" },
+          { key: "pictures", label: "Pictures" },
+        ]}
+        current={tab}
+        hrefFor={(k) => (k === "overview" ? base : `${base}?tab=${k}`)}
+      />
+
+      {tab === "overview" && (
+        <div className="space-y-4">
+          <Panel title="Fleet">
+            <KV
+              items={[
+                ["Fleet name", v.fleet || "—"],
+                ["Transporter", v.transporter || "—"],
+                ["Region", v.region || "—"],
+                ["City", v.city || "—"],
+                ["Vehicle type", (v.vehicleType as string) || "—"],
+                ["Make / model", [v.make, v.model, v.year].filter(Boolean).join(" ") || "—"],
+              ]}
+            />
+          </Panel>
+          <Panel title="Installed devices">
+            {v.devices.length ? (
+              <ul className="space-y-2">
+                {v.devices.map((d) => (
+                  <li key={d.serial}>
+                    <Link
+                      href={`/ds/devices/${encodeURIComponent(d.serial)}`}
+                      className="hover:bg-accent/50 flex items-center gap-2 rounded p-1"
+                    >
+                      <span className="text-sm font-medium">{d.type}</span>
+                      <span className="font-mono text-sm">{fieldHidden(user, "device") ? "•••" : d.serial}</span>
+                      <StatusBadge status={d.stage} />
+                      <span className="text-muted-foreground text-xs">
+                        {(d.model as string) || "Model not recorded"}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground text-sm">
+                No device installed.{" "}
+                {v.fleetStatus === "Pending Installation" &&
+                  "This vehicle stays out of the active fleet until a device is installed."}
+              </p>
+            )}
+          </Panel>
+          <Panel title="Hardware fitted">
+            <HardwareTicks
+              code={v.id}
+              editable={canWrite(user) && !v.archived}
+              items={[...CAMS, ...COMMON_HW].map((h) => ({ key: h, label: hwLabel(h), on: !!v.hw?.[h] }))}
+            />
+            {v.hw?.["Third Camera"] && (
+              <div className="mt-3 flex items-center gap-2 text-sm">
+                Back camera coiling SOP:{" "}
+                {canWrite(user) && !v.archived ? (
+                  <CoilingSelect code={v.id} done={v.backRedo === "Yes"} />
+                ) : v.backRedo === "Yes" ? (
+                  <Badge className="border-0 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300">Completed</Badge>
+                ) : (
+                  <Badge className="border-0 bg-amber-500/15 text-amber-700 dark:text-amber-300">Pending</Badge>
+                )}
+              </div>
+            )}
+          </Panel>
+          {v.remarks ? (
+            <Panel title="Remarks">
+              <p className="text-sm">{v.remarks as string}</p>
+            </Panel>
+          ) : null}
+        </div>
+      )}
+
+      {tab === "cycle" && (
+        <div className="space-y-4">
+          <Panel title="Service cycle">
+            <KV
+              items={[
+                ["Installation date", formatDay(v.installDate || null)],
+                ["Last service", formatDay(v.lastService || null)],
+                ["Service due by", v.svcNote ? "—" : formatDay(v.nextDue || null)],
+                [
+                  "Status",
+                  v.svcNote ? <span className="text-muted-foreground">{v.svcNote}</span> : <RagBadge rag={v.rag} />,
+                ],
+                ["Serviced this quarter", v.servicedQ ? "Yes" : "No"],
+                ["Tampering cases", v.tamperCount],
+              ]}
+            />
+          </Panel>
+          <Panel title="Service history">
+            <RecordList
+              rs={rs.filter((r) => r.module === "Service")}
+              hideTech={hideTech}
+              empty="No services recorded"
+            />
+          </Panel>
+        </div>
+      )}
+
+      {tab === "history" && (
+        <Life fleet={fleet} vid={v.id} user={user} showPics={!hidePics} hideLife={fieldHidden(user, "life")} />
+      )}
+
+      {tab === "pictures" &&
+        (hidePics ? (
+          <p className="text-muted-foreground text-sm">Pictures are not shown for your account.</p>
+        ) : (
+          <Pictures rs={rs} recordIds={recordIds} fleet={fleet} user={user} />
+        ))}
+    </div>
+  );
+}
+
+function RecordList({ rs: list, hideTech, empty }: { rs: DerivedRecord[]; hideTech: boolean; empty: string }) {
+  if (!list.length) return <p className="text-muted-foreground text-sm">{empty}</p>;
+  return (
+    <ul className="divide-y">
+      {list.map((r) => (
+        <li key={r.id}>
+          <Link
+            href={`/ds/records/${encodeURIComponent(r.id)}`}
+            className="hover:bg-accent/50 flex flex-wrap items-center gap-2 px-1 py-2 text-sm"
+          >
+            <span className="text-muted-foreground w-24 shrink-0">{formatDay(r.date ?? null)}</span>
+            <TypeBadge type={r.type} role={r.svcRole} />
+            <RoleBadge role={r.svcRole} />
+            <TamperTags items={r.tampering} />
+            {!hideTech && r.techName && <span className="text-muted-foreground text-xs">{r.techName}</span>}
+            <span className="text-muted-foreground ml-auto text-xs">{r.status}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+async function Life({
+  fleet,
+  vid,
+  user,
+  showPics,
+  hideLife,
+}: {
+  fleet: Awaited<ReturnType<typeof loadFleet>>;
+  vid: string;
+  user: Awaited<ReturnType<typeof requireUser>>;
+  showPics: boolean;
+  hideLife: boolean;
+}) {
+  if (hideLife) return <p className="text-muted-foreground text-sm">The vehicle life is not shown for your account.</p>;
+  const sub = (fleet.rByVAll[vid] ?? []).filter((r) => r.status === "Submitted");
+  const n = (f: (r: (typeof sub)[number]) => boolean) => sub.filter(f).length;
+  const summary: [string, number][] = [
+    ["Installations", n((r) => r.type === "New Installation" || r.type === "Reinstallation")],
+    ["Services", n((r) => r.svcRole === "Service")],
+    ["Redo visits", n((r) => r.svcRole === "Redo")],
+    ["Replacements / removals", n((r) => r.type === "Device Replacement" || r.type === "Device Removal")],
+    ["Tampering cases", (fleet.cByV[vid] ?? []).length],
+  ];
+  const life = await vehicleLife(user, fleet, vid, showPics);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-1.5">
+        {summary.map(([l, c]) => (
+          <span key={l} className="rounded-full border px-3 py-1 text-xs">
+            {l} <span className="ml-1 tabular-nums opacity-70">{c}</span>
+          </span>
+        ))}
+      </div>
+      <Card className="py-0">
+        <CardContent className="px-0">
+          {life.length ? (
+            <ul className="divide-y">
+              {life.map((e, i) => {
+                const row = (
+                  <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
+                    <span className="text-muted-foreground w-24 shrink-0">{formatDay(e.date || null)}</span>
+                    {e.kind === "record" ? (
+                      <TypeBadge type={e.title} />
+                    ) : (
+                      <Badge variant={e.kind === "case" ? "destructive" : "outline"}>{e.title}</Badge>
+                    )}
+                    <TamperTags items={e.tags} />
+                    <span className="text-muted-foreground ml-auto text-xs">{e.note}</span>
+                  </div>
+                );
+                return (
+                  <li key={i}>
+                    {e.href ? (
+                      <Link href={e.href} className="hover:bg-accent/50 block">
+                        {row}
+                      </Link>
+                    ) : (
+                      row
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground p-4 text-sm">No history recorded for this vehicle</p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+async function Pictures({
+  rs,
+  recordIds,
+  fleet,
+  user,
+}: {
+  rs: Awaited<ReturnType<typeof loadFleet>>["live"];
+  recordIds: string[];
+  fleet: Awaited<ReturnType<typeof loadFleet>>;
+  user: Awaited<ReturnType<typeof requireUser>>;
+}) {
+  const files = await evidenceFor(user, recordIds);
+  const withPics = rs
+    .map((r) => ({
+      r,
+      files: files.get(fleet.recordExtra.get(r.id)?.id ?? "") ?? [],
+      links: Object.entries(r.links ?? {}),
+    }))
+    .filter((x) => x.files.length || x.links.length);
+  if (!withPics.length)
+    return <p className="text-muted-foreground text-sm">No pictures recorded for this vehicle yet.</p>;
+  return (
+    <div className="space-y-3">
+      {withPics.map(({ r, files: fs, links }) => (
+        <Panel
+          key={r.id}
+          title={
+            <Link
+              href={`/ds/records/${encodeURIComponent(r.id)}`}
+              className="flex flex-wrap items-center gap-2 hover:underline"
+            >
+              <TypeBadge type={r.type} role={r.svcRole} />
+              <RoleBadge role={r.svcRole} />
+              <span className="text-muted-foreground text-sm font-normal">{formatDay(r.date ?? null)}</span>
+            </Link>
+          }
+        >
+          <Gallery files={fs} links={links} />
+        </Panel>
+      ))}
+    </div>
+  );
+}

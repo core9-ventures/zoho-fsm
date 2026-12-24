@@ -1,0 +1,193 @@
+/* =====================================================================================================================
+   The two looks of FieldServe (Design in the user menu), merged from ds-job:
+   - Classic = the old DriveSense portal (violet, Space Grotesk headings, Inter text, JetBrains Mono plates);
+   - Modern  = FieldServe's own look (no overrides).
+   The (dashboard) layout root is <div class="ds" data-design="classic|modern">, so the server render is already right;
+   <html data-ds-design="…"> is set too (components/ds/layout/ds-design.tsx), so dialogs and menus that Radix renders
+   outside the root get the same look. Light and dark both work (the theme button).
+   ===================================================================================================================== */
+
+.ds {
+  min-height: 100svh;
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.ds[data-design="classic"],
+html[data-ds-design="classic"] {
+  /* Inter for text, Space Grotesk for headings/figures, JetBrains Mono for plates and ids (bundled @fontsource) */
+  --font-inter: "Inter Variable", system-ui, sans-serif;
+  --font-grotesk: "Space Grotesk Variable";
+  --font-jetbrains: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-geist-sans: var(--font-inter);
+  --font-geist-mono: var(--font-jetbrains);
+  --radius: 0.875rem; /* 14px cards, as in the old portal */
+}
+.ds[data-design="classic"] {
+  font-family: var(--font-inter);
+  isolation: isolate;
+  position: relative;
+}
+
+.dark .ds[data-design="classic"],
+html.dark[data-ds-design="classic"] {
+  --background: #08050e;
+  --foreground: #f3f0fa;
+  --card: rgba(255, 255, 255, 0.035);
+  --card-foreground: #f3f0fa;
+  --popover: #140f22;
+  --popover-foreground: #f3f0fa;
+  --primary: #8b5cf6;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary-foreground: #f3f0fa;
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: #9a93ae;
+  --accent: rgba(139, 92, 246, 0.14);
+  --accent-foreground: #f3f0fa;
+  --destructive: #f87171;
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #8b5cf6;
+  --chart-1: #8b5cf6;
+  --chart-2: #22d3ee;
+  --chart-3: #34d399;
+  --chart-4: #fbbf24;
+  --chart-5: #f87171;
+  --sidebar: rgba(8, 5, 14, 0.75);
+  --sidebar-foreground: #b9b2cc;
+  --sidebar-primary: #8b5cf6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(139, 92, 246, 0.16);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: #8b5cf6;
+}
+
+html:not(.dark) .ds[data-design="classic"],
+html:not(.dark)[data-ds-design="classic"] {
+  --background: #f6f5fb;
+  --foreground: #1b1530;
+  --card: #ffffff;
+  --card-foreground: #1b1530;
+  --popover: #ffffff;
+  --popover-foreground: #1b1530;
+  --primary: #7c3aed;
+  --primary-foreground: #ffffff;
+  --secondary: #f0edf8;
+  --secondary-foreground: #1b1530;
+  --muted: #f0edf8;
+  --muted-foreground: #6b6483;
+  --accent: #f0edf8;
+  --accent-foreground: #1b1530;
+  --destructive: #dc2626;
+  --border: rgba(30, 20, 60, 0.1);
+  --input: rgba(30, 20, 60, 0.18);
+  --ring: #7c3aed;
+  --chart-1: #7c3aed;
+  --chart-2: #0891b2;
+  --chart-3: #059669;
+  --chart-4: #b45309;
+  --chart-5: #dc2626;
+  --sidebar: rgba(255, 255, 255, 0.88);
+  --sidebar-foreground: #4a4362;
+  --sidebar-primary: #7c3aed;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(124, 58, 237, 0.1);
+  --sidebar-accent-foreground: #1b1530;
+  --sidebar-border: rgba(30, 20, 60, 0.1);
+  --sidebar-ring: #7c3aed;
+}
+
+/* Background: violet glow and a faint 40px grid behind everything */
+.ds[data-design="classic"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(900px 500px at 85% -10%, rgba(139, 92, 246, 0.2), transparent 60%),
+    radial-gradient(700px 400px at -10% 110%, rgba(34, 211, 238, 0.08), transparent 60%),
+    linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px) 0 0 / 40px 40px;
+}
+html:not(.dark) .ds[data-design="classic"]::before {
+  background:
+    radial-gradient(900px 500px at 85% -10%, rgba(124, 58, 237, 0.1), transparent 60%),
+    linear-gradient(rgba(30, 20, 60, 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgba(30, 20, 60, 0.035) 1px, transparent 1px) 0 0 / 40px 40px;
+}
+/* Let the grid show through the page frame (it paints solid backgrounds in Modern) */
+.ds[data-design="classic"] main,
+.ds[data-design="classic"] header.bg-background {
+  background: transparent;
+}
+.ds[data-design="classic"] header.bg-background,
+.ds[data-design="classic"] aside {
+  backdrop-filter: blur(14px);
+}
+
+/* Headings, card titles and figures in Space Grotesk */
+:is(.ds[data-design="classic"], html[data-ds-design="classic"]) :is(h1, h2, h3, h4, [data-slot="card-title"], .ds-num) {
+  font-family: var(--font-grotesk), var(--font-inter), sans-serif;
+  letter-spacing: -0.01em;
+}
+
+/* Active menu item: violet fade with a bar on the left */
+.ds[data-design="classic"] aside a[aria-current="page"] {
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.22), rgba(139, 92, 246, 0.04));
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+/* Cards: hover lifts with a violet edge; figure tiles carry the old portal's corner glow */
+:is(.ds[data-design="classic"], html[data-ds-design="classic"]) [data-slot="card"] {
+  position: relative;
+  overflow: hidden;
+  box-shadow: none;
+}
+html:not(.dark) :is(.ds[data-design="classic"], [data-ds-design="classic"]) [data-slot="card"] {
+  box-shadow: 0 1px 2px rgba(30, 20, 60, 0.06);
+}
+.ds[data-design="classic"] a > [data-slot="card"] {
+  transition:
+    transform 0.15s,
+    border-color 0.15s;
+}
+.ds[data-design="classic"] a:hover > [data-slot="card"] {
+  border-color: #a78bfa;
+  transform: translateY(-1px);
+}
+.ds[data-design="classic"] .ds-kpi::after {
+  content: "";
+  position: absolute;
+  right: -30px;
+  top: -30px;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: radial-gradient(rgba(139, 92, 246, 0.22), transparent 70%);
+  pointer-events: none;
+}
+
+/* Primary buttons: the old violet gradient */
+:is(.ds[data-design="classic"], html[data-ds-design="classic"]) [data-slot="button"].bg-primary {
+  background: linear-gradient(135deg, #8b5cf6, #6d3fe0);
+  box-shadow: 0 6px 20px -8px rgba(139, 92, 246, 0.8);
+}
+:is(.ds[data-design="classic"], html[data-ds-design="classic"]) [data-slot="button"].bg-primary:hover {
+  filter: brightness(1.1);
+}
+
+/* Table headers: small uppercase, as in the old lists */
+.ds[data-design="classic"] [data-slot="table-head"] {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Pieces shown in only one design (e.g. the logo) */
+.ds[data-design="classic"] .ds-modern-only,
+.ds:not([data-design="classic"]) .ds-classic-only {
+  display: none;
+}

@@ -23,6 +23,7 @@ export const PERMISSION_RESOURCES = [
   { key: "checklists", label: "Checklist templates" },
   { key: "settings", label: "Company settings" },
   { key: "field", label: "Field app" },
+  { key: "ds", label: "DriveSense service" },
 ] as const;
 
 export type PermissionResource = (typeof PERMISSION_RESOURCES)[number]["key"];
@@ -79,6 +80,7 @@ const API_RESOURCES: Record<string, PermissionResource> = {
   roles: "users",
   field: "field",
   nd: "nd",
+  ds: "ds",
 };
 
 export function permissionForApi(pathname: string, method: string): PermissionRule | null {
@@ -142,6 +144,7 @@ export function permissionForPage(pathname: string): AppPermission | null {
     "/settings": "settings",
     "/roles": "users",
     "/my-jobs": "field",
+    "/ds": "ds",
   };
   const route = Object.keys(routes).find((key) => path === key || path.startsWith(`${key}/`));
   return route ? `${routes[route]}:view` : null;
@@ -195,6 +198,9 @@ export function homeForPermissions(role: AppRole, permissions: readonly AppPermi
     ],
     TECHNICIAN: ["/my-jobs"],
     GATE_STAFF: ["/nd/chat"],
+    MASTER_ADMIN: ["/ds"],
+    STANDARD_USER: ["/ds"],
+    VIEWER: ["/ds"],
   };
   return (
     allowedPaths[role]?.find((path) => {
