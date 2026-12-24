@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     # Server only (and SSH tunnels), never the internet. Inside the stack the app still uses db:5432.
     ports:
-      - "127.0.0.1:${STAGING_DB_PORT:-5433}:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: fieldserve
       POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD}
@@ -33,7 +33,7 @@ services:
         condition: service_healthy
     env_file: .env.staging
     ports:
-      - "127.0.0.1:${STAGING_WEB_PORT:-3001}:3000"
+      - "127.0.0.1:3110:3110"
     volumes:
       - uploads:/data/uploads
 
