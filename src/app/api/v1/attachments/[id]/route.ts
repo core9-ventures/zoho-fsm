@@ -3,6 +3,7 @@ import { INLINE_TYPES } from "@/lib/storage";
 import { NotFoundError } from "@/lib/errors";
 import { DS_ONLY } from "@/lib/roles";
 import { getCurrentUser as getDsUser } from "@/lib/ds/auth";
+import { photoFileName } from "@/lib/ds/photo-label";
 import { assertMine } from "@/modules/field";
 import { installationsService } from "@/modules/installations";
 import { ndService } from "@/modules/nd";
@@ -51,11 +52,20 @@ export const GET = route({ roles: ROLES }, async ({ db, user, params, req }) => 
     if (!(await installationsService.canOpen(db, user, meta.entityId)))
       throw new NotFoundError("Attachment", params.id);
   } else if (user.role === "TECHNICIAN") await assertMine(db, user, meta.entityId);
+  // A visit's picture is saved under what it shows: plate, day, work and label.
+  const visit =
+    meta.entityType === "RECORD" && meta.kind === "PHOTO" && !isThumb
+      ? await db.serviceRecord.findFirst({
+          where: { id: meta.entityId, companyId: meta.companyId },
+          select: { plate: true, type: true, date: true },
+        })
+      : null;
+  const fileName = visit ? photoFileName(visit, meta.category, meta.fileName) : meta.fileName;
   const type = isThumb ? "image/jpeg" : (meta.contentType ?? "application/octet-stream");
   const inline = req.nextUrl.searchParams.get("inline") === "1" && INLINE_TYPES.has(type);
   const headers: Record<string, string> = {
     "Content-Type": inline ? type : "application/octet-stream",
-    "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(meta.fileName)}`,
+    "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(fileName)}`,
     "Cache-Control": "private, max-age=300",
     "Accept-Ranges": "bytes",
     // Audio/video cannot run script, and a sandboxed document has an opaque origin that makes the

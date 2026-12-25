@@ -86,11 +86,11 @@ export function UserMenu({ user, design, help = false }: { user: MenuUser; desig
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuRadioGroup value={design} onValueChange={pick}>
-              {DESIGNS.map(([k, l]) => (
+              {DESIGNS.map(([k, l, hint]) => (
                 <DropdownMenuRadioItem key={k} value={k}>
                   {l}
                   <span className="text-muted-foreground ml-auto pl-3 text-xs">
-                    {k === "classic" ? "old portal" : "FieldServe"}
+                    {hint}
                   </span>
                 </DropdownMenuRadioItem>
               ))}

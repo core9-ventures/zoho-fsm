@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { env } from "./env";
-import { BadRequestError } from "./errors";
+import { BadRequestError, NotFoundError } from "./errors";
 import { compressPhoto } from "./photo";
 import { logger } from "./logger";
 
@@ -141,8 +141,14 @@ export async function saveFile(companyId: string, file: File, opts: { compress?:
   return { key, thumbKey, contentType, size: bytes.length };
 }
 
+/** A file that is not on the disk is "not found", not a crash. */
 export async function readStoredFile(key: string): Promise<Buffer> {
-  return readFile(resolveKey(key));
+  try {
+    return await readFile(resolveKey(key));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new NotFoundError("File", key.split("/").pop() ?? "");
+    throw err;
+  }
 }
 
 /** Best effort: a missing file is not an error. */

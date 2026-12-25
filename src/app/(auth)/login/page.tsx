@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/space-grotesk";
+import "../../(dashboard)/design-future.css";
 import Link from "next/link";
 import { Wrench } from "lucide-react";
 import { LoginForm } from "./login-form";
@@ -14,10 +17,10 @@ export default async function LoginPage({
 }) {
   const { callbackUrl, reason } = await searchParams;
   return (
-    <main className="bg-muted/40 flex min-h-svh items-center justify-center p-4">
+    <main className="ds text-foreground flex min-h-svh items-center justify-center p-4" data-design="future">
       <div className="w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="bg-primary text-primary-foreground flex size-10 items-center justify-center rounded-lg">
+          <div className="flex size-12 items-center justify-center rounded-xl bg-linear-135 from-[#6450e8] to-[#1470c8] text-white shadow-lg shadow-indigo-500/40">
             <Wrench className="size-5" />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">FieldServe</h1>

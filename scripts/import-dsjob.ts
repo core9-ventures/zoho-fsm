@@ -10,6 +10,8 @@
  *   pnpm dsjob:import -- --company <id>    FSM company that owns the rows (default: the only active company)
  *
  * Safe to run again: rows keep their ds-job id, so a second run only adds what is new and updates what changed.
+ * Rows moved in are marked (importedAt) and show as "Old portal"; their photos are turned upright and given a preview, and
+ * a second run never puts the sideways originals back.
  * Order matters: customers, users and devices first (other tables point at them).
  */
 import "dotenv/config";
@@ -41,6 +43,7 @@ async function main() {
     if (!company) throw new Error(`Pick the FSM company with --company (id or name). Companies: ${companies.map((c) => `${c.name} (${c.id})`).join(", ")}`);
 
     const ctx: Ctx = {
+      importedAt: new Date(),
       src,
       dst,
       companyId: company.id,

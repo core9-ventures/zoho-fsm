@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { sp, type SP } from "@/components/ds/domain/list-tools";
+import { OldData } from "./_components/old-data";
 import { BulkImport } from "./_components/bulk-import";
 import { BulkDeleteVehicles } from "@/components/ds/domain/delete-vehicles";
 import { DriveSenseUpload } from "./_components/drivesense-upload";
@@ -39,6 +40,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const tabs = [
     { key: "export", label: "Export center" },
     { key: "import", label: "Bulk import" },
+    { key: "old", label: "Old data" },
     { key: "corrections", label: "Corrections" },
     { key: "layout", label: "Layout" },
     { key: "staff", label: "Staff names" },
@@ -86,6 +88,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </Panel>
       </div>
     );
+  } else if (tab === "old") {
+    body = <OldData user={user} gap={sp(params, "gap")} />;
   } else if (tab === "corrections") {
     const rows = await db.correction.findMany({ orderBy: { at: "desc" } });
     body = rows.length ? (

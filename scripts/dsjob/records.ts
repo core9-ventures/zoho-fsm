@@ -63,10 +63,15 @@ function duplicateCodes(ctx: Ctx, table: string, list: { clientId: string; code:
 }
 
 export async function importRecords(ctx: Ctx): Promise<void> {
-  // Source vehicles and devices, only for the reference checks.
-  const vehicles = new Set(
-    (await rows<{ clientId: string; code: string }>(ctx, "Vehicle")).filter((v) => wanted(ctx, v.clientId)).map((v) => key(v.clientId, v.code)),
+  // Source vehicles (their plates fill visits that have none) and devices, for the reference checks.
+  const vehicles = new Map(
+    (await rows<{ clientId: string; code: string; plate: string }>(ctx, "Vehicle"))
+      .filter((v) => wanted(ctx, v.clientId))
+      .map((v) => [key(v.clientId, v.code), v.plate]),
   );
+  /** The plate of a row: its own, else the one of its vehicle, so old visits are found by plate. */
+  const plateOf = (r: { clientId: string; plate: string | null; vid: string | null }) =>
+    r.plate?.trim() || (r.vid && vehicles.get(key(r.clientId, r.vid))) || null;
   const devices = new Set(
     (await rows<{ clientId: string; serial: string }>(ctx, "Device")).filter((d) => wanted(ctx, d.clientId)).map((d) => key(d.clientId, d.serial)),
   );
@@ -93,7 +98,7 @@ export async function importRecords(ctx: Ctx): Promise<void> {
         module: r.module,
         type: r.type,
         vid: r.vid,
-        plate: r.plate,
+        plate: plateOf(r),
         date: r.date,
         time: r.time,
         status: r.status,
@@ -136,6 +141,7 @@ export async function importRecords(ctx: Ctx): Promise<void> {
         sdfAttachmentId: r.sdfAttachmentId,
         extra: jsonOr(r.extra, {}),
         createdBy: r.createdBy,
+        importedAt: ctx.importedAt,
         ...stamps(ctx, r),
       });
     }
@@ -225,12 +231,13 @@ export async function importRecords(ctx: Ctx): Promise<void> {
         date: r.date,
         closed: r.closed,
         status: r.status,
-        plate: r.plate,
+        plate: plateOf(r),
         vid: r.vid,
         tampering: r.tampering ?? [],
         kind: r.kind,
         category: r.category,
         parent: r.parent,
+        importedAt: ctx.importedAt,
         ...stamps(ctx, r),
       });
     }

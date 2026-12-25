@@ -1,9 +1,10 @@
-// The two looks (Design in the user menu): Modern is FSM's own; Classic is ds-job's old portal look. Fonts ship with
+// The looks (Design in the user menu): Futuristic, ds-job's old Classic, and the plain Modern. Fonts ship with
 // the app (@fontsource), so the build never downloads them; a font file loads only when a page uses it.
 import "@fontsource-variable/inter";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource-variable/jetbrains-mono";
 import "./design.css";
+import "./design-future.css";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { auth } from "@/auth";
@@ -11,6 +12,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { dbFor, getCurrentUser } from "@/lib/auth";
 import { hasPermission, homeForPermissions, permissionForPage } from "@/lib/permissions";
 import { DsDesign } from "@/components/ds/layout/ds-design";
+import { plainFor } from "@/lib/ds/design";
 import { currentDesign } from "@/lib/ds/design.server";
 import { DS_FSM_ROLES } from "@/lib/ds/roles";
 import { getDsShell } from "@/lib/ds/shell";
@@ -39,7 +41,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const dsAllowed =
     DS_FSM_ROLES.includes(user.role) &&
     (!user.customRoleId || hasPermission(user.permissions, "ds:view"));
-  const [design, ds] = await Promise.all([currentDesign(), dsAllowed ? getDsShell(mergedKeys(user)) : Promise.resolve(null)]);
+  const [chosen, ds] = await Promise.all([currentDesign(), dsAllowed ? getDsShell(mergedKeys(user)) : Promise.resolve(null)]);
+
+  const design = plainFor(user.role, ds?.view) ? "modern" : chosen;
 
   return (
     <div className="ds" data-design={design}>

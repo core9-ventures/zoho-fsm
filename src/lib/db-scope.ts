@@ -47,6 +47,9 @@ export const TENANT_MODELS = new Set<string>([
   "NdFixedDevice",
   "NdDeviceTask",
   "NdFixedRule",
+  "TowerVehicle",
+  "TowerAlert",
+  "TowerCase",
   // nullable companyId, but always scoped for tenant callers:
   "User",
   "AuditLog",
@@ -99,6 +102,8 @@ export const AUDITED_MODELS = new Set<string>([
   // Redo and removal work, and its limits (not the devices: the bot updates those every hour).
   "NdDeviceTask",
   "NdFixedRule",
+  // Safety follow-ups (alert reviews and out of use are logged by the tower service itself).
+  "TowerCase",
 ]);
 
 const READ_OPS = new Set([

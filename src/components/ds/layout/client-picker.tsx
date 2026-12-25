@@ -89,7 +89,7 @@ export function ClientPicker({ clients, customerId: clientId }: { clients: Clien
           variant="outline"
           aria-label="Client workspace"
           disabled={pending}
-          className="h-8 max-w-56 gap-2 px-2 text-sm font-medium"
+          className="h-8 max-w-56 min-w-0 shrink gap-2 px-2 text-sm font-medium"
         >
           <Mark client={current} i={at} className="size-5" />
           <span className="truncate">{shortName(current)}</span>

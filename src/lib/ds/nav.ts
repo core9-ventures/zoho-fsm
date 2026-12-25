@@ -11,6 +11,7 @@ export type NavIcon =
   | "inventory"
   | "installation"
   | "service"
+  | "pictures"
   | "invoicing"
   | "reports"
   | "activity"
@@ -38,6 +39,7 @@ export const NAV: NavItem[] = [
   { key: "inventory", label: "Inventory", icon: "inventory", phase: 3 },
   { key: "installation", label: "Installation", icon: "installation", phase: 3 },
   { key: "service", label: "Service", icon: "service", phase: 3 },
+  { key: "pictures", label: "Pictures", icon: "pictures", phase: 5 },
   { key: "invoicing", label: "Invoicing", icon: "invoicing", phase: 5 },
   { key: "reports", label: "Reports", icon: "reports", phase: 5 },
   { key: "activity", label: "Activity log", icon: "activity", phase: 3 },

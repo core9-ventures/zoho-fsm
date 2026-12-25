@@ -1,0 +1,257 @@
+/* =====================================================================================================================
+   Futuristic: the default look of the office pages. Deep navy, violet to cyan light, glass cards, large figures.
+   Technicians never get it: their app has its own plain frame, and the Tech view uses Modern (lib/ds/design.server.ts).
+   Text keeps a contrast of at least 4.5 to 1 in light and dark, and all movement stops for people who ask for less.
+   ===================================================================================================================== */
+
+.ds[data-design="future"],
+html[data-ds-design="future"] {
+  --font-inter: "Inter Variable", system-ui, sans-serif;
+  --font-grotesk: "Space Grotesk Variable";
+  --font-jetbrains: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-geist-sans: var(--font-inter);
+  --font-geist-mono: var(--font-jetbrains);
+  --radius: 0.75rem;
+}
+.ds[data-design="future"] {
+  font-family: var(--font-inter);
+  background-color: var(--background);
+  color: var(--foreground);
+  isolation: isolate;
+  position: relative;
+}
+
+.dark .ds[data-design="future"],
+html.dark[data-ds-design="future"] {
+  --glow-a: #8f83ff;
+  --glow-b: #2ee6ff;
+  --edge: rgba(143, 131, 255, 0.45);
+  --background: #050813;
+  --foreground: #eef2ff;
+  --card: rgba(20, 28, 54, 0.55);
+  --card-foreground: #eef2ff;
+  --popover: #0c1226;
+  --popover-foreground: #eef2ff;
+  --primary: #8f83ff;
+  --primary-foreground: #07091a;
+  --secondary: rgba(125, 145, 220, 0.14);
+  --secondary-foreground: #eef2ff;
+  --muted: rgba(125, 145, 220, 0.12);
+  --muted-foreground: #9aa6c8;
+  --accent: rgba(110, 125, 255, 0.18);
+  --accent-foreground: #ffffff;
+  --destructive: #ff6b7f;
+  --border: rgba(125, 150, 230, 0.18);
+  --input: rgba(125, 150, 230, 0.28);
+  --ring: #2ee6ff;
+  --chart-1: #8f83ff;
+  --chart-2: #2ee6ff;
+  --chart-3: #34d399;
+  --chart-4: #fbbf24;
+  --chart-5: #ff6b7f;
+}
+html:not(.dark) .ds[data-design="future"],
+html:not(.dark)[data-ds-design="future"] {
+  --glow-a: #5b4be0;
+  --glow-b: #0284a8;
+  --edge: rgba(91, 75, 224, 0.4);
+  --background: #eff3fb;
+  --foreground: #0d1430;
+  --card: rgba(255, 255, 255, 0.88);
+  --card-foreground: #0d1430;
+  --popover: #ffffff;
+  --popover-foreground: #0d1430;
+  --primary: #5b4be0;
+  --primary-foreground: #ffffff;
+  --secondary: #e3e9f7;
+  --secondary-foreground: #0d1430;
+  --muted: #e6ebf7;
+  --muted-foreground: #505c7d;
+  --accent: #e1e5fb;
+  --accent-foreground: #0d1430;
+  --destructive: #cf2540;
+  --border: rgba(40, 60, 130, 0.16);
+  --input: rgba(40, 60, 130, 0.26);
+  --ring: #5b4be0;
+  --chart-1: #5b4be0;
+  --chart-2: #0284a8;
+  --chart-3: #047857;
+  --chart-4: #b45309;
+  --chart-5: #cf2540;
+}
+
+/* Light behind everything, with a fine grid that fades out towards the bottom */
+.ds[data-design="future"]::before,
+.ds[data-design="future"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.ds[data-design="future"]::before {
+  background:
+    radial-gradient(1000px 520px at 88% -12%, rgba(120, 100, 255, 0.28), transparent 62%),
+    radial-gradient(900px 480px at 2% -8%, rgba(20, 200, 255, 0.15), transparent 60%),
+    radial-gradient(900px 600px at 50% 118%, rgba(70, 80, 255, 0.16), transparent 60%);
+}
+.ds[data-design="future"]::after {
+  background:
+    linear-gradient(rgba(130, 155, 255, 0.07) 1px, transparent 1px) 0 0 / 44px 44px,
+    linear-gradient(90deg, rgba(130, 155, 255, 0.07) 1px, transparent 1px) 0 0 / 44px 44px;
+  mask-image: linear-gradient(#000, transparent 75%);
+}
+html:not(.dark) .ds[data-design="future"]::before {
+  opacity: 0.45;
+}
+
+/* Page frame: glass top bar and menu; the open module is lit */
+.ds[data-design="future"] main {
+  background: transparent;
+}
+.ds[data-design="future"] :is(header, nav).bg-background {
+  background: color-mix(in srgb, var(--background) 72%, transparent);
+  backdrop-filter: blur(16px);
+}
+.ds[data-design="future"] header.bg-background {
+  position: relative;
+}
+.ds[data-design="future"] header.bg-background::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--glow-b) 25%, var(--glow-a) 70%, transparent);
+  opacity: 0.55;
+}
+.ds[data-design="future"] header .bg-primary {
+  background: linear-gradient(135deg, #6450e8, #1470c8);
+  color: #fff;
+  box-shadow: 0 0 18px -2px rgba(90, 110, 255, 0.7);
+}
+.ds[data-design="future"] [data-module-on="true"] {
+  color: var(--foreground);
+  background: linear-gradient(180deg, transparent, var(--accent));
+  box-shadow:
+    inset 0 -2px 0 var(--glow-b),
+    0 10px 18px -14px var(--glow-b);
+}
+
+/* Scroll bars: thin and quiet; none on the menu rows, which slide */
+.ds[data-design="future"] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+.ds[data-design="future"] nav {
+  scrollbar-width: none;
+}
+
+/* Headings and figures */
+:is(.ds[data-design="future"], html[data-ds-design="future"]) :is(h1, h2, h3, h4, [data-slot="card-title"], .ds-num) {
+  font-family: var(--font-grotesk), var(--font-inter), sans-serif;
+  letter-spacing: -0.015em;
+}
+.ds[data-design="future"] h1 {
+  width: fit-content;
+  max-width: 100%;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+.dark .ds[data-design="future"] h1 {
+  background: linear-gradient(92deg, #ffffff 30%, #b9c4ff 75%, #8feaff);
+  background-clip: text;
+  color: transparent;
+}
+
+/* Cards and counters: glass with a lit top edge */
+.ds[data-design="future"] :is([data-slot="card"], a.bg-card, .tower-panel) {
+  position: relative;
+  border-color: var(--border);
+  background-image: linear-gradient(180deg, rgba(150, 170, 255, 0.07), transparent 45%);
+  box-shadow: 0 18px 40px -28px rgba(20, 30, 90, 0.9);
+}
+html:not(.dark) .ds[data-design="future"] :is([data-slot="card"], a.bg-card, .tower-panel) {
+  box-shadow: 0 12px 28px -22px rgba(40, 60, 130, 0.55);
+}
+.ds[data-design="future"] :is(.ds-kpi, a.bg-card, .tower-panel)::before {
+  content: "";
+  position: absolute;
+  inset: 0 12% auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--glow-b), var(--glow-a), transparent);
+  opacity: 0.8;
+  pointer-events: none;
+}
+.ds[data-design="future"] a.bg-card,
+.ds[data-design="future"] a > [data-slot="card"] {
+  transition:
+    transform 0.18s,
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.ds[data-design="future"] a.bg-card:hover,
+.ds[data-design="future"] a:hover > [data-slot="card"] {
+  transform: translateY(-2px);
+  border-color: var(--edge);
+  box-shadow: 0 16px 36px -18px var(--glow-a);
+}
+.ds[data-design="future"] :is(a.bg-card, .ds-kpi) .ds-num {
+  font-size: 1.875rem;
+  line-height: 2.5rem;
+}
+
+/* The plain reds are too dark on navy */
+.dark .ds[data-design="future"] :is(.text-red-600, .text-red-500) {
+  color: var(--destructive);
+}
+
+/* Main buttons */
+:is(.ds[data-design="future"], html[data-ds-design="future"]) :is(button, a).bg-primary.text-primary-foreground {
+  background: linear-gradient(120deg, #6450e8, #1470c8);
+  color: #fff;
+  box-shadow: 0 8px 22px -10px rgba(90, 110, 255, 0.95);
+}
+:is(.ds[data-design="future"], html[data-ds-design="future"]) :is(button, a).bg-primary.text-primary-foreground:hover {
+  filter: brightness(1.12);
+}
+
+/* Lists: quiet headings, and the row under the pointer is lit from the left */
+.ds[data-design="future"] [data-slot="table-head"] {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--glow-a) 7%, transparent);
+}
+.ds[data-design="future"] tbody [data-slot="table-row"]:hover {
+  background: linear-gradient(90deg, var(--accent), transparent 80%);
+}
+.ds[data-design="future"] tbody [data-slot="table-row"]:hover > td:first-child {
+  box-shadow: inset 2px 0 0 var(--glow-b);
+}
+
+/* Menus and dialogs */
+html[data-ds-design="future"] :is([data-slot="dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="popover-content"]) {
+  border-color: var(--edge);
+  box-shadow: 0 30px 80px -30px rgba(70, 80, 255, 0.55);
+}
+
+/* Movement: counters come up once when the page opens */
+@media (prefers-reduced-motion: no-preference) {
+  .ds[data-design="future"] :is(.ds-kpi, a.bg-card, .tower-panel) {
+    animation: future-rise 0.35s ease-out backwards;
+  }
+  .ds[data-design="future"] a.bg-card:nth-child(2) {
+    animation-delay: 0.04s;
+  }
+  .ds[data-design="future"] a.bg-card:nth-child(3) {
+    animation-delay: 0.08s;
+  }
+  .ds[data-design="future"] a.bg-card:nth-child(n + 4) {
+    animation-delay: 0.12s;
+  }
+}
+@keyframes future-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

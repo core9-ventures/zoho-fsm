@@ -78,6 +78,7 @@ export function UserEditor({
   options,
   trigger,
   triggerClassName,
+  staff = null,
 }: {
   id: string | null;
   initial: UserInput;
@@ -86,6 +87,8 @@ export function UserEditor({
   trigger: React.ReactNode;
   /** How that button looks; by default a link-style name for an edit, a button for "Add user". */
   triggerClassName?: string;
+  /** FieldServe's own staff: their FieldServe role (Admin, Dispatcher), which is changed on its Users page only. */
+  staff?: string | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -93,7 +96,7 @@ export function UserEditor({
   const [shown, setShown] = useState<{ email: string; password: string } | null>(null);
   const [pending, start] = useTransition();
   const perms = d.perms ?? ROLE_PERMS[d.role as AppRole];
-  const core9 = isCore9Email(d.email, options.core9Domains);
+  const core9 = !!staff || isCore9Email(d.email, options.core9Domains);
   /** The full name is always first + last name, so lists and the audit trail show one spelling. */
   const setName = (p: { firstName?: string; lastName?: string }) => {
     const n = { firstName: d.firstName ?? "", lastName: d.lastName ?? "", ...p };
@@ -176,7 +179,17 @@ export function UserEditor({
                   </optgroup>
                 </NativeSelect>
               </Field>
-              <Field label="Portal access level" hint="Picking one resets the permissions to its defaults">
+              <Field
+                label="Portal access level"
+                hint={
+                  staff
+                    ? "Set on FieldServe's Users page"
+                    : "Picking one resets the permissions to its defaults"
+                }
+              >
+                {staff ? (
+                  <Input value={staff} disabled />
+                ) : (
                 <NativeSelect
                   value={d.role}
                   onChange={(e) => setD({ ...d, role: e.target.value as AppRole, perms: null })}
@@ -193,6 +206,7 @@ export function UserEditor({
                     </option>
                   ))}
                 </NativeSelect>
+                )}
               </Field>
               <Field label="Note">
                 <Input value={d.note ?? ""} onChange={(e) => setD({ ...d, note: e.target.value })} />

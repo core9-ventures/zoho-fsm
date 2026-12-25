@@ -8,7 +8,7 @@ import { LinkTabs, Panel, RagBadge, StatusBadge } from "@/components/ds/domain/w
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatDay } from "@/lib/ds/format";
-import { requireUser } from "@/lib/ds/auth";
+import { dbFor, requireUser } from "@/lib/ds/auth";
 import { canWrite, canWriteRecords, fieldHidden, isPortalAdmin } from "@/lib/ds/permissions";
 import { RestoreButton } from "@/components/ds/domain/restore-button";
 import { Button } from "@/components/ui/button";
@@ -47,6 +47,7 @@ export default async function VehiclePage({
   // Outside the person's transporter scope = not found (old portal never listed it).
   if (fleet.scope.length && !fleet.scope.includes(v.transporter || "(none)")) notFound();
 
+  const row = await dbFor(user).vehicle.findFirst({ where: { code: v.id }, select: { importedAt: true } });
   const tab = sp(qp, "tab") || "overview";
   const rs = (v.archived ? fleet.rByVAll[v.id] : fleet.rByV[v.id]) ?? [];
   const hidePics = fieldHidden(user, "pics");
@@ -69,6 +70,7 @@ export default async function VehiclePage({
           <RagBadge rag={v.rag} />
           {v.region && <Badge variant="outline">{v.region}</Badge>}
           {v.open > 0 && <Badge variant="secondary">{v.open} open</Badge>}
+          {row?.importedAt && <Badge variant="secondary">Old portal</Badge>}
         </div>
         {canWriteRecords(user) && !v.archived && (
           <div className="flex flex-wrap gap-2 pt-1">

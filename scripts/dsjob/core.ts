@@ -383,6 +383,7 @@ async function importClientTables(ctx: Ctx) {
         deviceModel: r.deviceModel, remarks: r.remarks, status: r.status, hw: r.hw ?? {}, hwSet: r.hwSet ?? {}, backRedo: r.backRedo,
         installDate: r.installDate, inRegister: r.inRegister, created: r.created, archived: r.archived, archivedReason: r.archivedReason,
         source: r.source ? String(r.source) : "PORTAL", extra: r.extra ?? {},
+        importedAt: ctx.importedAt,
         ...stamps(ctx, r),
       });
     }

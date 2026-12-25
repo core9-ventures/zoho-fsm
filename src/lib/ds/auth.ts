@@ -2,7 +2,7 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { getCurrentUser as getFsmUser, type CurrentUser as FsmUser } from "@/lib/auth";
-import { accessOf, fleetsOf } from "./client-access";
+import { accessOf, core9DomainsFor, fleetsOf } from "./client-access";
 import { fleetTypes, registerClientKey } from "./clients";
 import { createDb, systemDb, tenantContext, type AppDb } from "./db";
 import { env } from "./env";
@@ -109,9 +109,7 @@ const liveAccount = cache(async (userId: string, fsmRole: FsmUser["role"], compa
 
   // Core9 staff (every client): FSM's own staff (Super Admin, Admin, Dispatcher) always. The DriveSense roles
   // (Master Admin, Standard User, Viewer) follow ds-job's rule: Core9 by email domain, else a client's own user.
-  const domain = u.email.trim().toLowerCase().split("@")[1] ?? "";
-  const fsmStaff = fsmRole === "SUPER_ADMIN" || fsmRole === "ADMIN" || fsmRole === "DISPATCHER";
-  const core9Domains = fsmStaff ? [domain] : fsmRole === "CUSTOMER" ? [] : env.CORE9_DOMAINS;
+  const core9Domains = core9DomainsFor(fsmRole, u.email, env.CORE9_DOMAINS);
   const access = accessOf(
     { email: u.email, role, perms: u.perms, permsCustom: u.permsCustom, clients: u.clients, fleets: u.fleets },
     core9Domains,

@@ -46,6 +46,8 @@ export class Report {
 }
 
 export type Ctx = {
+  /** When this run started: the mark on every row moved in from the old portal. */
+  importedAt: Date;
   /** ds-job's database (read only). */
   src: PrismaClient;
   /** FSM's database, as the owner (row level security does not apply). */
@@ -98,7 +100,8 @@ type Delegate = {
 /**
  * Writes rows that keep their ds-job id: missing ones are created (in chunks), ones already in FSM are updated only
  * when ds-job's copy is newer (`updatedAt`). Counts everything in the report; in a dry run it only counts.
- * `data` must include `id` and, for tables that have it, `updatedAt`.
+ * `data` must include `id` and, for tables that have it, `updatedAt`. Rows with `importedAt` are marked as old data:
+ * the first import's time is kept, and rows moved in before the mark existed get it now.
  */
 export async function syncById(ctx: Ctx, table: string, delegate: unknown, data: Record<string, unknown>[], hasUpdatedAt = true) {
   const d = delegate as Delegate;
@@ -121,9 +124,18 @@ export async function syncById(ctx: Ctx, table: string, delegate: unknown, data:
   if (!ctx.write) return;
   for (const part of chunks(fresh, 500)) await d.createMany({ data: part, skipDuplicates: true });
   for (const r of newer) {
-    const { id, ...rest } = r;
+    const { id, importedAt: _first, ...rest } = r;
+    void _first;
     await d.update({ where: { id: id as string }, data: rest });
   }
+  if (data.some((r) => "importedAt" in r))
+    // Plain SQL, so the row's own "last changed" time stays: marking it is not a change.
+    for (const part of chunks([...existing.keys()], 1000))
+      await ctx.dst.$executeRawUnsafe(
+        `UPDATE "${table}" SET "importedAt" = $1 WHERE "id" = ANY($2) AND "importedAt" IS NULL`,
+        ctx.importedAt,
+        part,
+      );
 }
 
 export function chunks<T>(list: T[], size: number): T[][] {

@@ -9,7 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requireUser } from "@/lib/ds/auth";
-import { accessOf, fleetsOf, NO_FLEET } from "@/lib/ds/client-access";
+import { accessOf, core9DomainsFor, FSM_STAFF_ROLES, fleetsOf, NO_FLEET } from "@/lib/ds/client-access";
 import { clientTag } from "@/lib/ds/clients";
 import { env } from "@/lib/ds/env";
 import { applyLayout, NAV } from "@/lib/ds/nav";
@@ -18,6 +18,7 @@ import { listBoards } from "@/modules/ds/boards";
 import { DASH_TILES } from "@/lib/ds/widgets";
 import { canManageUsers } from "@/lib/ds/permissions";
 import { ROLE_LABEL } from "@/lib/ds/roles";
+import { ROLE_LABEL as FSM_ROLE_LABEL } from "@/lib/roles"; // ds-port: keep (FSM's role names)
 import { formatIn } from "@/lib/ds/tz";
 import { usersService, withinReach } from "@/modules/ds/users";
 
@@ -151,7 +152,10 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               </TableHeader>
               <TableBody>
                 {people.map((p) => {
-                  const access = accessOf(p, env.CORE9_DOMAINS, clientIds);
+                  const access = accessOf(p, core9DomainsFor(p.fsmRole, p.email, env.CORE9_DOMAINS), clientIds);
+                  // FieldServe's own staff show their FieldServe role (Admin, Dispatcher).
+                  const staff = FSM_STAFF_ROLES.includes(p.fsmRole) ? FSM_ROLE_LABEL[p.fsmRole] : null;
+                  const roleName = staff ?? ROLE_LABEL[access.role];
                   const reach = withinReach(user, p);
                   const name = (
                     <>
@@ -180,11 +184,11 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                   return (
                     <TableRow key={p.id} className={p.isActive ? "" : "opacity-60"}>
                       <TableCell>
-                        {reach ? <UserEditor id={p.id} options={options} initial={initial} trigger={name} /> : name}
+                        {reach ? <UserEditor id={p.id} options={options} initial={initial} trigger={name} staff={staff} /> : name}
                       </TableCell>
                       <TableCell>
-                        {p.roleTitle ?? ROLE_LABEL[access.role]}
-                        {p.roleTitle && <div className="text-muted-foreground text-xs">{ROLE_LABEL[access.role]}</div>}
+                        {p.roleTitle ?? roleName}
+                        {p.roleTitle && <div className="text-muted-foreground text-xs">{roleName}</div>}
                       </TableCell>
                       <TableCell className="text-xs">{access.perms.join(", ") || "—"}</TableCell>
                       <TableCell className="text-xs">
@@ -231,6 +235,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                               id={p.id}
                               options={options}
                               initial={initial}
+                              staff={staff}
                               trigger={
                                 <>
                                   <Pencil /> Edit rights

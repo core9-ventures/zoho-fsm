@@ -7,7 +7,7 @@ import { Panel, StatusBadge } from "@/components/ds/domain/widgets";
 import { Badge } from "@/components/ui/badge";
 import { formatDay } from "@/lib/ds/format";
 import { dbFor, requireUser } from "@/lib/ds/auth";
-import { canWriteRecords, fieldHidden, isPortalAdmin } from "@/lib/ds/permissions";
+import { can, canWriteRecords, fieldHidden, isPortalAdmin } from "@/lib/ds/permissions";
 import { RestoreButton } from "@/components/ds/domain/restore-button";
 import { Button } from "@/components/ui/button";
 import { formatIn } from "@/lib/ds/tz";
@@ -64,6 +64,7 @@ export default async function RecordPage({ params }: { params: Promise<{ code: s
           <StatusBadge status={r.status} />
           <TypeBadge type={r.type} role={d?.svcRole} />
           <RoleBadge role={d?.svcRole} />
+          {r.importedAt && <Badge variant="secondary">Old portal</Badge>}
           {r.locked && <Badge variant="outline">Locked</Badge>}
           {r.archived && <Badge variant="secondary">Archived</Badge>}
           {r.archived && isPortalAdmin(user) && <RestoreButton kind="record" code={r.code} />}
@@ -188,7 +189,16 @@ export default async function RecordPage({ params }: { params: Promise<{ code: s
       ) : null}
 
       {!hide("pics") && (
-        <Panel title="Pictures and evidence">
+        <Panel
+          title="Pictures and evidence"
+          extra={
+            evidence.some((f) => f.kind === "image") && can(user, "pics") && canWriteRecords(user) ? (
+              <Link href={`/ds/pictures?visit=${encodeURIComponent(r.code)}`} className="hover:underline">
+                Turn or label pictures
+              </Link>
+            ) : undefined
+          }
+        >
           {evidence.length || Object.keys((r.links ?? {}) as Json).length ? (
             <Gallery files={evidence} links={Object.entries((r.links ?? {}) as Record<string, string>)} />
           ) : (

@@ -6,7 +6,9 @@
 import { copyFile, mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { $Enums, Prisma } from "@prisma/client";
-import { clientRows, customerOf, rows, stamps, syncById, wanted, type Ctx } from "./context";
+import { labelFromName } from "../../src/lib/ds/photo-label";
+import { chunks, clientRows, customerOf, rows, stamps, syncById, wanted, type Ctx } from "./context";
+import { prepareAll } from "./photos";
 
 type Stamps = { createdAt: Date; updatedAt: Date; deletedAt: Date | null; createdById: string | null; updatedById: string | null };
 type Owned = Stamps & { id: string; clientId: string };
@@ -49,26 +51,42 @@ async function importAttachments(ctx: Ctx): Promise<SrcAttachment[]> {
   const src = await clientRows<SrcAttachment>(ctx, "Attachment");
   const data: Record<string, unknown>[] = [];
   const moved: SrcAttachment[] = [];
+  // Photos FSM has straightened already keep FSM's file; a label given in FSM is kept too.
+  const mine = new Map<string, { storageKey: string; thumbKey: string | null; contentType: string | null; sizeBytes: number | null; fileName: string; category: string | null }>();
+  for (const part of chunks(src.map((a) => a.id), 1000))
+    for (const m of await ctx.dst.attachment.findMany({
+      where: { id: { in: part } },
+      select: { id: true, storageKey: true, thumbKey: true, contentType: true, sizeBytes: true, fileName: true, category: true },
+    }))
+      mine.set(m.id, m);
   for (const a of src) {
     const customerId = customerOf(ctx, "Attachment", a.clientId, `attachment ${a.id}`);
     if (!customerId) {
       ctx.report.count("Attachment", "skip");
       continue;
     }
-    moved.push(a);
+    const fsm = mine.get(a.id);
+    const straightened = !!fsm && fsm.storageKey !== a.storageKey;
+    const kind = attachmentKind(a.kind, a.contentType);
+    // The old portal's preview is not used for photos: FSM makes its own when it turns the photo upright.
+    const original = kind === "PHOTO" ? { ...a, thumbKey: null } : a;
+    if (!straightened) moved.push(original);
+    const file = straightened ? fsm : original;
     data.push({
       id: a.id,
       companyId: ctx.companyId,
       customerId,
       entityType: a.entityType,
       entityId: a.entityId,
-      fileName: a.fileName,
-      storageKey: a.storageKey,
-      thumbKey: a.thumbKey,
-      contentType: a.contentType,
-      sizeBytes: a.sizeBytes,
-      kind: attachmentKind(a.kind, a.contentType),
-      category: a.category,
+      fileName: file.fileName,
+      storageKey: file.storageKey,
+      thumbKey: file.thumbKey,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      kind,
+      // No label in the old portal: the file name often says it ("..._after.jpg").
+      category: a.category?.trim() || fsm?.category || (a.entityType === "RECORD" ? labelFromName(a.fileName) : null),
+      importedAt: ctx.importedAt,
       latitude: a.latitude,
       longitude: a.longitude,
       ...stamps(ctx, a),
@@ -200,6 +218,7 @@ async function importInvoices(ctx: Ctx): Promise<Set<string>> {
       sent: i.sent,
       pdfAttachmentId: i.pdfAttachmentId,
       extra: (i.extra ?? {}) as Prisma.InputJsonValue,
+      importedAt: ctx.importedAt,
       ...stamps(ctx, i),
     });
   }
@@ -406,6 +425,8 @@ async function importAccessRequests(ctx: Ctx) {
 export async function importBilling(ctx: Ctx): Promise<void> {
   const attachments = await importAttachments(ctx);
   await copyFiles(ctx, attachments);
+  // Upright, compressed and with a preview. Without the files here the worker does it once they are on the server.
+  if (ctx.write && ctx.srcUploadDir) await prepareAll(ctx.dst, ctx.dstUploadDir, { companyId: ctx.companyId });
 
   const invoices = await importInvoices(ctx);
   await importInvoiceLines(ctx, invoices);

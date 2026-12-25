@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Cpu,
   LayoutDashboard,
+  RadioTower,
   Receipt,
   Route,
   Settings,
@@ -25,6 +26,7 @@ const ICONS: Record<ModuleIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
   work: ClipboardList,
   vehicles: Truck,
+  tower: RadioTower,
   devices: Cpu,
   nd: Route,
   billing: Receipt,
@@ -47,14 +49,14 @@ export function ModuleBar({ menu, pathname }: { menu: MenuModule[]; pathname: st
         const on = here?.module.key === m.key;
         if (m.pages.length === 1)
           return (
-            <Link key={m.key} href={m.pages[0].tabs[0].href} aria-current={on ? "page" : undefined} className={moduleClass(on)}>
+            <Link key={m.key} href={m.pages[0].tabs[0].href} aria-current={on ? "page" : undefined} data-module-on={on} className={moduleClass(on)}>
               <Icon className="size-4" />
               {m.label}
             </Link>
           );
         return (
           <DropdownMenu key={m.key} modal={false}>
-            <DropdownMenuTrigger className={moduleClass(on)}>
+            <DropdownMenuTrigger data-module-on={on} className={moduleClass(on)}>
               <Icon className="size-4" />
               {m.label}
               <ChevronDown className="size-3.5 opacity-60" />
@@ -88,7 +90,7 @@ export function PageTabs({ menu, pathname }: { menu: MenuModule[]; pathname: str
   const here = placeOf(menu, pathname);
   if (!here || here.page.tabs.length < 2) return null;
   return (
-    <nav aria-label={`${here.page.label} tabs`} className="mb-5 flex gap-1 overflow-x-auto border-b">
+    <nav aria-label={`${here.page.label} tabs`} className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b">
       {here.page.tabs.map((t) => {
         const on = t.href === here.tab.href;
         return (

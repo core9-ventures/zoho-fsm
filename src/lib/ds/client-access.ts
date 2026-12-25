@@ -26,6 +26,19 @@ export const fleetsOf = (client: ClientKey, keys: readonly string[]) => {
 export const isCore9Email = (email: string, domains: readonly string[]) =>
   domains.includes(email.trim().toLowerCase().split("@")[1] ?? "");
 
+/**
+ * FSM merge: the email domains that count as Core9 for this person. FSM's own staff (Super Admin, Admin, Dispatcher)
+ * always do; a customer login never does; the DriveSense roles go by email domain. Used by the sign-in (lib/ds/auth)
+ * and by the Users page, so the page always shows the access a person really has.
+ */
+export const FSM_STAFF_ROLES = ["SUPER_ADMIN", "ADMIN", "DISPATCHER"];
+export const core9DomainsFor = (fsmRole: string, email: string, domains: readonly string[]): readonly string[] =>
+  FSM_STAFF_ROLES.includes(fsmRole)
+    ? [email.trim().toLowerCase().split("@")[1] ?? ""]
+    : fsmRole === "CUSTOMER"
+      ? []
+      : domains;
+
 /** What only Core9 staff may hold: managing people, and the admin tools. */
 export const CORE9_ONLY: Perm[] = ["users", "approve"];
 

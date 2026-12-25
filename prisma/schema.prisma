@@ -186,6 +186,9 @@ model Company {
   ndFixedDevices          NdFixedDevice[]
   ndDeviceTasks           NdDeviceTask[]
   ndFixedRule             NdFixedRule?
+  towerVehicles           TowerVehicle[]
+  towerAlerts             TowerAlert[]
+  towerCases              TowerCase[]
   technicianLocations     TechnicianLocation[]
   notifications           Notification[]
   numberSequences         NumberSequence[]
@@ -804,6 +807,10 @@ model Attachment {
   /// Set when the proof belongs to an extra issue found on site.
   issueId     String?
   issue       WorkOrderIssue? @relation(fields: [issueId], references: [id])
+  /// Photos only: READY (upright, compressed, with a preview), MISSING (no file) or UNREADABLE; null = waiting, unless it has a preview.
+  photoState  String?
+  /// When it was moved in from the old service portal; null for everything made here.
+  importedAt  DateTime?       @db.Timestamptz(3)
   /// ds-job merge: owning client, category and where it was taken.
   customerId  String?
   category    String?
@@ -932,8 +939,10 @@ model Invoice {
   updatedById     String?
   deletedAt       DateTime?     @db.Timestamptz(3)
 
-  lines    InvoiceLine[]
-  payments Payment[]
+  lines      InvoiceLine[]
+  payments   Payment[]
+  /// When it was moved in from the old service portal; null for everything made here.
+  importedAt DateTime?     @db.Timestamptz(3)
 
   @@unique([companyId, number])
   @@index([companyId, status])
@@ -1326,31 +1335,31 @@ model NdTestConfig {
 /// Non Dedicated: a vehicle whose device is permanently installed. The bot reads when it was last online and opens a
 /// redo or a removal task (NdDeviceTask) when it has been offline too long.
 model NdFixedDevice {
-  id            String    @id @default(cuid())
-  companyId     String
-  company       Company   @relation(fields: [companyId], references: [id])
+  id           String    @id @default(cuid())
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id])
   /// Empty while only the device number is known: the bot asks DriveSense which vehicle it is on.
-  vehicleNo     String    @default("")
-  deviceId      String    @default("")
+  vehicleNo    String    @default("")
+  deviceId     String    @default("")
   /// The vehicle (or "D:" and the device) without spaces and dashes, so the same one is not listed twice.
-  key           String
-  site          String?
-  transporter   String?
-  installedOn   DateTime? @db.Date
+  key          String
+  site         String?
+  transporter  String?
+  installedOn  DateTime? @db.Date
   /// Off when the device was removed from the vehicle, or taken off the list.
-  isActive      Boolean   @default(true)
+  isActive     Boolean   @default(true)
   /// OK | REDO | REMOVAL | NOT_FOUND | WAITING (not read yet)
-  stage         String    @default("WAITING")
+  stage        String    @default("WAITING")
   /// Newest sign of life (a position from DriveSense, or an alert from Hetu or DriveSense).
-  lastSeenAt    DateTime? @db.Timestamptz(3)
+  lastSeenAt   DateTime? @db.Timestamptz(3)
   /// The device DriveSense shows on the vehicle now (to notice that it was changed).
-  liveDeviceId  String?
+  liveDeviceId String?
   /// When the vehicle was last read with an answer, and why the newest try gave none.
-  checkedAt     DateTime? @db.Timestamptz(3)
-  checkError    String?
-  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
-  createdById   String?
-  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  checkedAt    DateTime? @db.Timestamptz(3)
+  checkError   String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  createdById  String?
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
 
   tasks NdDeviceTask[]
 
@@ -1361,24 +1370,24 @@ model NdFixedDevice {
 /// Work the bot gives for a permanent device: fix it (REDO) or take it out (REMOVAL). At most one open task per device
 /// (a partial unique index in the migration).
 model NdDeviceTask {
-  id           String        @id @default(cuid())
-  companyId    String
-  company      Company       @relation(fields: [companyId], references: [id])
-  deviceRefId  String
-  device       NdFixedDevice @relation(fields: [deviceRefId], references: [id], onDelete: Cascade)
+  id          String        @id @default(cuid())
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id])
+  deviceRefId String
+  device      NdFixedDevice @relation(fields: [deviceRefId], references: [id], onDelete: Cascade)
   /// REDO | REMOVAL
-  kind         String
+  kind        String
   /// OPEN | STARTED | FIXED (redo done, waiting to see it online) | CLOSED
-  status       String        @default("OPEN")
-  offlineDays  Int
-  note         String?
+  status      String        @default("OPEN")
+  offlineDays Int
+  note        String?
   /// Who last changed it (null: the bot).
-  byName       String?
-  openedAt     DateTime      @default(now()) @db.Timestamptz(3)
-  closedAt     DateTime?     @db.Timestamptz(3)
+  byName      String?
+  openedAt    DateTime      @default(now()) @db.Timestamptz(3)
+  closedAt    DateTime?     @db.Timestamptz(3)
   /// BACK_ONLINE | REMOVED | TO_REMOVAL | TAKEN_OFF
-  closeReason  String?
-  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  closeReason String?
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
 
   @@index([companyId, kind, closedAt])
   @@index([deviceRefId])
@@ -1488,6 +1497,12 @@ model Vehicle {
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
   updatedById    String?
   deletedAt      DateTime? @db.Timestamptz(3)
+
+  tower       TowerVehicle?
+  towerAlerts TowerAlert[]
+  towerCases  TowerCase[]
+  /// When it was moved in from the old service portal; null for everything made here.
+  importedAt  DateTime?     @db.Timestamptz(3)
 
   @@unique([customerId, code])
   @@index([companyId, plate])
@@ -1608,6 +1623,8 @@ model ServiceRecord {
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
   updatedById     String?
   deletedAt       DateTime? @db.Timestamptz(3)
+  /// When it was moved in from the old service portal; null for everything made here.
+  importedAt      DateTime? @db.Timestamptz(3)
 
   @@unique([customerId, code])
   @@index([customerId, vid])
@@ -1639,6 +1656,8 @@ model Ticket {
   updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
   updatedById String?
   deletedAt   DateTime? @db.Timestamptz(3)
+  /// When it was moved in from the old service portal; null for everything made here.
+  importedAt  DateTime? @db.Timestamptz(3)
 
   @@unique([customerId, code])
 }
@@ -1802,4 +1821,74 @@ model StaffName {
   updatedBy String?
 
   @@unique([companyId, key])
+}
+
+// Control tower: what DriveSense and Hetu say about each vehicle of the register, read by the worker every hour.
+
+model TowerVehicle {
+  id           String    @id @default(cuid())
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id])
+  vehicleId    String    @unique
+  vehicle      Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  /// False: DriveSense does not know this vehicle number.
+  found        Boolean   @default(true)
+  /// Newest position or alert.
+  lastSeenAt   DateTime? @db.Timestamptz(3)
+  lastAlertAt  DateTime? @db.Timestamptz(3)
+  deviceId     String?
+  /// Newest reading with an answer; a failed one changes nothing but checkError.
+  checkedAt    DateTime? @db.Timestamptz(3)
+  alertsReadAt DateTime? @db.Timestamptz(3)
+  checkError   String?
+  /// Out of use (parked, workshop): not counted in the health numbers.
+  outAt        DateTime? @db.Timestamptz(3)
+  outReason    String?
+  outUntil     DateTime? @db.Date
+  outByName    String?
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([companyId])
+}
+
+model TowerAlert {
+  id             String    @id @default(cuid())
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id])
+  vehicleId      String
+  vehicle        Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  alarmNo        String
+  /// The DriveSense alarm type (see tower.rules.ts).
+  type           String
+  at             DateTime  @db.Timestamptz(3)
+  location       String?
+  /// NEW | VALID | FALSE
+  status         String    @default("NEW")
+  reviewedAt     DateTime? @db.Timestamptz(3)
+  reviewedByName String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([vehicleId, alarmNo])
+  @@index([companyId, type, at])
+  @@index([companyId, status, at])
+}
+
+/// A safety follow-up with the transporter (one open case per vehicle).
+model TowerCase {
+  id        String    @id @default(cuid())
+  companyId String
+  company   Company   @relation(fields: [companyId], references: [id])
+  vehicleId String
+  vehicle   Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  /// OPENED | SENT | REPLIED | CLOSED
+  stage     String    @default("OPENED")
+  /// COACHED | DEVICE_FAULT | NO_ACTION
+  outcome   String?
+  note      String?
+  byName    String?
+  openedAt  DateTime  @default(now()) @db.Timestamptz(3)
+  closedAt  DateTime? @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([companyId, closedAt])
 }

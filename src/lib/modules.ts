@@ -3,7 +3,7 @@
  * who may open them is decided by nav.ts (FieldServe pages) and lib/ds/shell.ts (DriveSense pages), so a tab shows only
  * when its `gate` is allowed. A page without a visible tab, and a module without a visible page, are left out.
  */
-export type ModuleIcon = "dashboard" | "work" | "vehicles" | "devices" | "nd" | "billing" | "settings";
+export type ModuleIcon = "dashboard" | "work" | "vehicles" | "tower" | "devices" | "nd" | "billing" | "settings";
 
 /** What must be allowed: a FieldServe menu page, a DriveSense menu key, or logging visits. */
 type Gate = { fsm: string } | { ds: string } | { visits: true };
@@ -80,6 +80,16 @@ export const MODULES: MenuModule[] = [
           ds("Installation", "installation"),
         ],
       },
+      { label: "Pictures", hint: "Every picture, by vehicle and label", tabs: [ds("Pictures", "pictures")] },
+    ],
+  },
+  {
+    key: "tower",
+    label: "Control tower",
+    icon: "tower",
+    pages: [
+      { label: "Health", hint: "Offline, not alerting and blocked cameras", tabs: [fsm("Health", "/tower/health")] },
+      { label: "Safety", hint: "Driving alerts, risk and follow-ups", tabs: [fsm("Safety", "/tower/safety")] },
     ],
   },
   {
@@ -118,7 +128,6 @@ export const MODULES: MenuModule[] = [
         hint: "Billing pack, challans, estimates and invoices",
         tabs: [
           ds("Billing pack", "invoicing"),
-          { label: "Challans", href: "/ds/invoicing/delivery-notes", gate: { ds: "invoicing" } },
           fsm("Estimates", "/estimates"),
           fsm("Invoices", "/invoices"),
           fsm("Catalog", "/catalog"),

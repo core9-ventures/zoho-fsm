@@ -50,7 +50,7 @@ export function FleetPicker({ fleets, picked }: { fleets: string[]; picked: stri
           variant="outline"
           aria-label="Fleet"
           className={cn(
-            "h-8 max-w-52 gap-1.5 px-2 text-sm font-medium",
+            "h-8 max-w-52 min-w-0 shrink gap-1.5 px-2 text-sm font-medium",
             ticked.length > 0 && "border-primary text-primary",
             pending && "opacity-70",
           )}

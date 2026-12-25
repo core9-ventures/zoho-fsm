@@ -85,6 +85,7 @@ export function pageAllowed(a: Access, page: string, clientHidden: readonly stri
   if (page === "invoicing" && !canSeeBilling(a)) return false;
   if (page === "admin" && !isPortalAdmin(a)) return false;
   if (page === "users" && !canManageUsers(a)) return false;
+  if (page === "pictures" && fieldHidden(a, "pics")) return false;
   if (ALWAYS_VISIBLE.has(page)) return true;
   if (clientHidden.includes(page)) return false;
   return !a.hiddenPages.includes(page);

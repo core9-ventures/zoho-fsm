@@ -46,6 +46,7 @@ import { baseType, deleteStoredFile, nameForType, readStoredFile, safeFileName, 
 import { formatIn, fromCompanyTime } from "@/lib/tz";
 import { nullIfEmpty } from "@/lib/validation";
 import { checklistsService } from "@/modules/checklists";
+import { photosService } from "@/modules/photos";
 import { syncAppointments } from "@/modules/scheduling";
 import { dateRangeWhere } from "@/lib/date-range";
 
@@ -784,8 +785,10 @@ export const workOrdersService = {
 
   /** The file of an attachment in this tenant (RLS + tenant scope make other companies' files invisible). */
   async readAttachment(db: AppDb, attachmentId: string, wantThumb = false) {
-    const a = await db.attachment.findFirst({ where: { id: attachmentId } });
-    if (!a) throw new NotFoundError("Attachment", attachmentId);
+    const found = await db.attachment.findFirst({ where: { id: attachmentId } });
+    if (!found) throw new NotFoundError("Attachment", attachmentId);
+    // An older photo that was never straightened is straightened now, for good.
+    const a = await photosService.ready(found);
     // The small preview when asked for and available; otherwise the full file.
     const isThumb = wantThumb && !!a.thumbKey;
     return { meta: a, isThumb, data: await readStoredFile(isThumb ? a.thumbKey! : a.storageKey) };

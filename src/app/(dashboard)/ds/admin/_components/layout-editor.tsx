@@ -313,7 +313,7 @@ export function DefaultDesign({ value }: { value: Design }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        {DESIGNS.map(([k, l]) => (
+        {DESIGNS.map(([k, l, hint]) => (
           <Button
             key={k}
             variant={value === k ? "default" : "outline"}
@@ -329,12 +329,12 @@ export function DefaultDesign({ value }: { value: Design }) {
               })
             }
           >
-            {l} {k === "classic" ? "(old portal look)" : "(FieldServe look)"}
+            {l} ({hint})
           </Button>
         ))}
       </div>
       <p className="text-muted-foreground text-xs">
-        People who chose a design themselves (menu under their name › Design) keep theirs. Light and dark work in both.
+        People who chose a design themselves (menu under their name › Design) keep theirs. Technicians always see the plain look. Light and dark work in all of them.
       </p>
     </div>
   );

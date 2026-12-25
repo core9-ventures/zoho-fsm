@@ -68,7 +68,8 @@ export function AppShell({
         </SheetContent>
       </Sheet>
       <div className="flex h-svh min-w-0 flex-1 flex-col">
-        <header className="bg-background z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4">
+        {/* On a phone the fleet box and the search get a line of their own, so nothing is squeezed or overlaps. */}
+        <header className="bg-background z-20 flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 md:h-14 md:flex-nowrap md:py-0">
           <Button
             variant="ghost"
             size="icon"
@@ -78,14 +79,14 @@ export function AppShell({
           >
             <Menu className="size-5" />
           </Button>
-          <Link href={menu[0]?.pages[0].tabs[0].href ?? "/account"} className="mr-2 hidden items-center gap-2 md:flex">
+          <Link href={menu[0]?.pages[0].tabs[0].href ?? "/account"} className="mr-2 hidden shrink-0 items-center gap-2 md:flex">
             <span className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md">
               <Wrench className="size-4" />
             </span>
-            <span className="ds-num font-semibold">FieldServe</span>
+            <span className="ds-num hidden font-semibold lg:inline">FieldServe</span>
           </Link>
-          {/* Shrinks on narrow screens so the right-hand buttons always fit. */}
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+          {/* These shrink on narrow screens so the right-hand buttons always fit. */}
+          <div className={`flex min-w-0 flex-1 items-center gap-2 ${hasDsMenu ? "md:flex-initial" : ""}`}>
             {ds && ds.clients.length > 1 ? (
               <ClientPicker clients={ds.clients} customerId={ds.customerId} />
             ) : (
@@ -95,15 +96,15 @@ export function AppShell({
                   : (user.companyName ?? "FieldServe platform")}
               </div>
             )}
-            {hasDsMenu && ds.fleets.length > 1 && (
-              <FleetPicker key={ds.customerId} fleets={ds.fleets} picked={ds.fleet} />
-            )}
-            {hasDsMenu && (
-              <div className="min-w-0 flex-1 md:max-w-72">
+          </div>
+          {hasDsMenu && (
+            <div className="order-last flex min-w-0 basis-full items-center gap-2 md:order-none md:flex-1 md:basis-0">
+              {ds.fleets.length > 1 && <FleetPicker key={ds.customerId} fleets={ds.fleets} picked={ds.fleet} />}
+              <div className="min-w-24 flex-1 md:max-w-72">
                 <GlobalSearch />
               </div>
-            )}
-          </div>
+            </div>
+          )}
           <div className="flex shrink-0 items-center gap-1">
             {hasDsMenu && ds.view && <ViewSwitch view={ds.view} className="hidden lg:flex" />}
             {hasDsMenu && <LiveUpdates />}

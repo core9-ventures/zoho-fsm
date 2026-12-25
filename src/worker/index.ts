@@ -7,6 +7,8 @@
  *   company-daily     once per company/day   → create due maintenance work orders, overdue scan, invoice reminders
  *   location-cleanup  every night 02:30 UTC  → delete GPS points older than 30 days
  *   nd-device-check   every hour at :15      → read when each permanent ND device was last online; open redo and removal tasks
+ *   photos-prepare    every hour at :05      → turn waiting photos upright, compress them, make their preview
+ *   tower-read        every hour at :35      → read the health and driving alerts of every vehicle for the Control tower
  *   DriveSense service (ds-job): Job Tracker pull (when JOBTRACKER_EXPORT_URL is set) and Zoho Desk sync (when Zoho is
  *   connected), on their own timers (JOBTRACKER_SYNC_MINUTES, ZOHO_SYNC_MINUTES)
  * Every job is safe to run again: maintenance claims each due date once, reminders and alerts are not repeated.
@@ -16,9 +18,11 @@ import PgBoss from "pg-boss";
 import { logger } from "@/lib/logger";
 import { companiesDueNow, locationCleanup, runCompanyDaily } from "@/modules/automation";
 import { checkFixedDevices } from "@/modules/nd";
+import { photosService } from "@/modules/photos";
+import { readTower } from "@/modules/tower";
 import { startIntegrationJobs } from "@/modules/ds/integrations/integrations.service";
 
-const QUEUES = ["tick", "company-daily", "location-cleanup", "nd-device-check"] as const;
+const QUEUES = ["tick", "company-daily", "location-cleanup", "nd-device-check", "tower-read", "photos-prepare"] as const;
 
 /** pg-boss needs rights to create its own schema, so it uses the owner connection unless told otherwise. */
 function connectionString() {
@@ -54,8 +58,20 @@ async function main() {
     await checkFixedDevices();
   });
 
+  await boss.work("tower-read", async () => {
+    await readTower();
+  });
+
+  await boss.work("photos-prepare", async () => {
+    await photosService.prepareWaiting();
+  });
+
   await boss.schedule("tick", "0 * * * *");
+  // The first run after the old data arrives can be long: it stops by itself after 45 minutes and goes on next hour.
+  await boss.schedule("photos-prepare", "5 * * * *", {}, { expireInMinutes: 55, retryLimit: 0 });
   await boss.schedule("nd-device-check", "15 * * * *");
+  // Thousands of vehicles can take many minutes: no second try beside a slow first one, the next hour reads again.
+  await boss.schedule("tower-read", "35 * * * *", {}, { expireInMinutes: 55, retryLimit: 0 });
   await boss.schedule("location-cleanup", "30 2 * * *");
   startIntegrationJobs();
   logger.info("worker.started");

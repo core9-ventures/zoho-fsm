@@ -18,20 +18,30 @@ export const THUMB_QUALITY = 70;
 
 export type CompressedPhoto = { data: Buffer; thumb: Buffer; width: number; height: number };
 
-/** Throws when the bytes are not a readable image. */
-export async function compressPhoto(input: Buffer): Promise<CompressedPhoto> {
+/** A quarter, half or three-quarter turn clockwise. */
+export type Turn = 0 | 90 | 180 | 270;
+
+/**
+ * Throws when the bytes are not a readable image. `turn` turns the picture clockwise, after its camera orientation was
+ * applied: for photos that lost that orientation and still lie on their side.
+ */
+export async function compressPhoto(input: Buffer, turn: Turn = 0): Promise<CompressedPhoto> {
   // Decide by what the bytes really are, not by what the upload claims: an SVG, GIF, PDF or TIFF that
   // is labeled "image/png" must never reach the image decoder.
-  const { format } = await sharp(input).metadata();
+  const { format, orientation } = await sharp(input).metadata();
   if (format !== "jpeg" && format !== "png" && format !== "webp")
     throw new Error(`Unsupported image format: ${format}`);
 
-  const main = await sharp(input, { failOn: "error" })
-    .rotate()
+  // Two turns are two steps: the camera's own first, then the one asked for.
+  const source =
+    turn && orientation && orientation > 1 ? await sharp(input).rotate().jpeg({ quality: 95 }).toBuffer() : input;
+  const picture = sharp(source, { failOn: "error" });
+  const main = await (turn ? picture.rotate(turn) : picture.rotate())
     .resize({ width: PHOTO_MAX_EDGE, height: PHOTO_MAX_EDGE, fit: "inside", withoutEnlargement: true })
     // A transparent PNG becomes white instead of black when saved as JPEG.
     .flatten({ background: "#ffffff" })
-    .jpeg({ quality: PHOTO_QUALITY, mozjpeg: true })
+    // A photo turned by hand was compressed before: keep more of it, so turning again does not wear it out.
+    .jpeg({ quality: turn ? 90 : PHOTO_QUALITY, mozjpeg: true })
     .toBuffer({ resolveWithObject: true });
 
   const thumb = await sharp(main.data)

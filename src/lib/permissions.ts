@@ -11,6 +11,7 @@ export const PERMISSION_RESOURCES = [
   { key: "devices", label: "Device stock" },
   { key: "dispatch", label: "Dispatch board" },
   { key: "liveMap", label: "Live map" },
+  { key: "tower", label: "Control tower" },
   { key: "nd", label: "Non Dedicated (ND)" },
   { key: "customers", label: "Customers" },
   { key: "assets", label: "Assets" },
@@ -80,6 +81,7 @@ const API_RESOURCES: Record<string, PermissionResource> = {
   roles: "users",
   field: "field",
   nd: "nd",
+  tower: "tower",
   ds: "ds",
 };
 
@@ -132,6 +134,7 @@ export function permissionForPage(pathname: string): AppPermission | null {
     "/dispatch": "dispatch",
     "/live-map": "liveMap",
     "/nd": "nd",
+    "/tower": "tower",
     "/customers": "customers",
     "/assets": "assets",
     "/estimates": "estimates",

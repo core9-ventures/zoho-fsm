@@ -57,16 +57,18 @@ export async function vehicleLife(
   return ev.sort((a, b) => b.date.localeCompare(a.date));
 }
 
+export type Evidence = { id: string; fileName: string; kind: string; category: string | null; updatedAt: Date };
+
 /** Files attached to records (evidence), grouped by record id → list. */
 export async function evidenceFor(user: CurrentUser, recordIds: string[]) {
   if (!recordIds.length)
-    return new Map<string, { id: string; fileName: string; kind: string; category: string | null }[]>();
+    return new Map<string, Evidence[]>();
   const rows = await dbFor(user).attachment.findMany({
     where: { entityType: "RECORD", entityId: { in: recordIds } },
-    select: { id: true, entityId: true, fileName: true, kind: true, category: true },
+    select: { id: true, entityId: true, fileName: true, kind: true, category: true, updatedAt: true },
     orderBy: { createdAt: "asc" },
   });
-  const out = new Map<string, { id: string; fileName: string; kind: string; category: string | null }[]>();
+  const out = new Map<string, Evidence[]>();
   for (const r of rows) (out.get(r.entityId) ?? out.set(r.entityId, []).get(r.entityId)!).push(r);
   return out;
 }

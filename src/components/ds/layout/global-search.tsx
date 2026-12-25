@@ -73,7 +73,7 @@ export function GlobalSearch() {
   };
 
   return (
-    <div ref={box} className="relative w-full max-w-xs min-w-0 flex-1 md:flex-none md:basis-72">
+    <div ref={box} className="relative w-full min-w-0">
       <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
       <input
         value={q}
