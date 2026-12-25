@@ -1396,6 +1396,8 @@ model NdFixedRule {
   /// Users told about new redo and removal tasks (empty: every Admin and Dispatcher).
   redoUserIds    String[] @default([])
   removalUserIds String[] @default([])
+  /// The plants ND follows (site codes); empty: every plant.
+  trackedSites   String[] @default([])
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
   updatedById    String?
 }

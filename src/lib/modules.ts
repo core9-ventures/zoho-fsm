@@ -104,6 +104,7 @@ export const MODULES: MenuModule[] = [
       { label: "Vehicle testing", hint: "Test a vehicle before its trip", tabs: [fsm("Vehicle entries", "/nd/entries")] },
       { label: "Permanent devices", hint: "Offline devices to fix or remove", tabs: [fsm("Redo and removal", "/nd/redo")] },
       { label: "Chat", hint: "Gate staff and the Core9 team", tabs: [fsm("ND chat", "/nd/chat")] },
+      { label: "Tracked sites", hint: "The plants ND follows", tabs: [fsm("Tracked sites", "/nd/sites")] },
       { label: "Test settings", hint: "Checks, limits and messages of the test", tabs: [fsm("Test settings", "/nd/settings")] },
     ],
   },

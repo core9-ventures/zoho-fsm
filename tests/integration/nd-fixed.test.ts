@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { CurrentUser } from "@/lib/auth";
 import { createDb, tenantContext, type AppDb } from "@/lib/db";
 import { buildWorkbook } from "@/lib/excel";
-import { ndFixedService, vehicleKey, type NdDeviceReading } from "@/modules/nd";
+import { ndFixedService, ndService, vehicleKey, type NdDeviceReading } from "@/modules/nd";
 import { ndSource } from "@/modules/nd/nd.data";
 
 const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_DATABASE_URL });
@@ -131,3 +131,36 @@ describe("permanent ND devices", () => {
     expect(await ndFixedService.importFile(db, user, await file(["Yes", "No", ""]))).toMatchObject({ added: 1, updated: 0 });
     expect((await ndFixedService.overview(db)).devices).toMatchObject([{ vehicleNo: "X-0", deviceId: "D-0", transporter: "Fleet" }]);
   });});
+
+describe("tracked sites", () => {
+  it("limits the office and gate staff to the tracked plants, and an empty list means every plant", async () => {
+    vi.restoreAllMocks();
+    const codes = async (u: CurrentUser) => (await ndService.sites(db, u)).map((s) => s.code);
+    const g = await owner.user.create({
+      data: { companyId, fullName: "gate", email: `gate-${stamp}@test.local`, role: "GATE_STAFF", ndSites: ["SKP", "KBF"], passwordHash: "x" },
+    });
+    const gate = { ...user, id: g.id, role: "GATE_STAFF" } as CurrentUser;
+    const every = await codes(user);
+    expect(every.length).toBeGreaterThan(1);
+
+    await ndService.saveTrackedSites(db, user, ["KBF"]);
+    expect(await codes(user)).toEqual(["KBF"]);
+    expect(await codes(gate)).toEqual(["KBF"]);
+    const watch = await ndService.tamperWatch(db, user);
+    expect(watch.trips.length).toBeGreaterThan(0);
+    expect(watch.trips.every((t) => t.site === "KBF")).toBe(true);
+    // Asking for an untracked plant by its address does not show it either.
+    expect((await ndService.tamperWatch(db, user, "SKP")).trips.every((t) => t.site === "KBF")).toBe(true);
+    await expect(ndService.messages(db, user, "SKP")).rejects.toThrow(/not tracked/);
+
+    await ndService.saveTrackedSites(db, user, ["ISB/PSW"]);
+    await expect(codes(gate)).rejects.toThrow(/not tracked/);
+    await expect(ndService.saveTrackedSites(db, user, ["NOPE"])).rejects.toThrow(/NOPE/);
+    // Saving the redo limits keeps the tracked plants.
+    await ndFixedService.saveRules(db, user, { redoDays: 10, removalDays: 30, redoUserIds: [], removalUserIds: [] });
+    expect(await codes(user)).toEqual(["ISB/PSW"]);
+
+    await ndService.saveTrackedSites(db, user, []);
+    expect(await codes(user)).toEqual(every);
+  });
+});

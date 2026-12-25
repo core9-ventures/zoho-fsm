@@ -75,13 +75,21 @@ const companyOf = (actor: CurrentUser) => {
   return actor.companyId;
 };
 
-/** The one plant a gate staff member works at; null for the office (every plant). */
-/** The plants a gate staff member may use; null for everyone else (all plants). */
+/** The plants the company follows (ND > Tracked sites); null: every plant. */
+async function trackedSites(db: AppDb): Promise<string[] | null> {
+  const rule = await db.ndFixedRule.findFirst({ select: { trackedSites: true } });
+  return rule?.trackedSites.length ? rule.trackedSites : null;
+}
+
+/** The plants this person may use: the tracked ones, and for gate staff only their own of those. null: every plant. */
 async function ownSites(db: AppDb, actor: CurrentUser): Promise<string[] | null> {
-  if (actor.role !== "GATE_STAFF") return null;
+  const tracked = await trackedSites(db);
+  if (actor.role !== "GATE_STAFF") return tracked;
   const me = await db.user.findFirst({ where: { id: actor.id }, select: { ndSites: true } });
   if (!me?.ndSites.length) throw new ForbiddenError("Your account has no plant yet. Ask an admin to set it on your user.");
-  return me.ndSites;
+  const own = tracked ? me.ndSites.filter((s) => tracked.includes(s)) : me.ndSites;
+  if (!own.length) throw new ForbiddenError("Your plant is not tracked now. Ask an admin to turn it on under Tracked sites.");
+  return own;
 }
 
 /** A Prisma filter on `site` for these plants (nothing when the user sees all). */
@@ -90,7 +98,7 @@ const siteFilter = (own: string[] | null) => (own ? { site: { in: own } } : {});
 /** The plant asked for, if this user may use it. */
 async function siteOrThrow(db: AppDb, actor: CurrentUser, site: string): Promise<string> {
   const own = await ownSites(db, actor);
-  if (own && !own.includes(site)) throw new ForbiddenError("You can only use the plants of your account.");
+  if (own && !own.includes(site)) throw new ForbiddenError(actor.role === "GATE_STAFF" ? "You can only use the plants of your account." : "This plant is not tracked.");
   if (!(await ndSource.sites()).some((s) => s.code === site))
     throw new BadRequestError("Choose a plant from the list.", { site: ["Choose a plant from the list."] });
   return site;
@@ -875,6 +883,27 @@ export const ndService = {
   },
 
   /** The plants this user may use (gate staff: only their own). */
+  /** Every plant, with the tracked ones (Tracked sites page). A tracked plant the source no longer lists is kept. */
+  async siteChoices(db: AppDb): Promise<{ sites: NdSite[]; tracked: string[] }> {
+    const [all, tracked] = await Promise.all([ndSource.sites(), trackedSites(db)]);
+    const gone = (tracked ?? []).filter((code) => !all.some((s) => s.code === code));
+    return { sites: [...all, ...gone.map((code) => ({ code, name: siteName(code) }))], tracked: tracked ?? [] };
+  },
+
+  /** Saves the tracked plants (empty: every plant). Nothing is deleted: an untracked plant is only hidden. */
+  async saveTrackedSites(db: AppDb, actor: CurrentUser, codes: string[]) {
+    if (!actor.companyId) throw new BadRequestError("Sign in to a company first.");
+    const known = new Set((await this.siteChoices(db)).sites.map((s) => s.code));
+    const wrong = codes.filter((c) => !known.has(c));
+    if (wrong.length) throw new BadRequestError(`Not on the plant list: ${wrong.join(", ")}.`);
+    const data = { trackedSites: [...new Set(codes)], updatedById: actor.id };
+    await db.ndFixedRule.upsert({
+      where: { companyId: actor.companyId },
+      create: { companyId: actor.companyId, ...data },
+      update: data,
+    });
+  },
+
   async sites(db: AppDb, actor: CurrentUser): Promise<NdSite[]> {
     const own = await ownSites(db, actor);
     const all = await ndSource.sites();

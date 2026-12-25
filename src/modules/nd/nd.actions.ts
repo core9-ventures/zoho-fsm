@@ -28,6 +28,17 @@ export async function resetNdTestConfigAction() {
   return res;
 }
 
+/** Admin chooses the plants ND follows (an empty list: every plant). */
+export async function saveTrackedSitesAction(input: unknown) {
+  const res = await runAction(
+    { roles: ["ADMIN"], permission: "nd:edit", input: z.array(z.string().trim().min(1).max(40)).max(500) },
+    input,
+    ({ db, user, input }) => ndService.saveTrackedSites(db, user, input),
+  );
+  if (res.ok) revalidatePath("/nd", "layout");
+  return res;
+}
+
 // Redo and removal (/nd/redo): the permanent devices and their tasks.
 const OFFICE = ["ADMIN", "DISPATCHER"] as const;
 const REDO_PAGE = "/nd/redo";
