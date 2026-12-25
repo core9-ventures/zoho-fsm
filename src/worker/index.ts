@@ -6,6 +6,7 @@
  *   tick              every hour             → for each company whose local clock reads 06:00, queue its daily run
  *   company-daily     once per company/day   → create due maintenance work orders, overdue scan, invoice reminders
  *   location-cleanup  every night 02:30 UTC  → delete GPS points older than 30 days
+ *   nd-device-check   every hour at :15      → read when each permanent ND device was last online; open redo and removal tasks
  *   DriveSense service (ds-job): Job Tracker pull (when JOBTRACKER_EXPORT_URL is set) and Zoho Desk sync (when Zoho is
  *   connected), on their own timers (JOBTRACKER_SYNC_MINUTES, ZOHO_SYNC_MINUTES)
  * Every job is safe to run again: maintenance claims each due date once, reminders and alerts are not repeated.
@@ -14,9 +15,10 @@ import "dotenv/config";
 import PgBoss from "pg-boss";
 import { logger } from "@/lib/logger";
 import { companiesDueNow, locationCleanup, runCompanyDaily } from "@/modules/automation";
+import { checkFixedDevices } from "@/modules/nd";
 import { startIntegrationJobs } from "@/modules/ds/integrations/integrations.service";
 
-const QUEUES = ["tick", "company-daily", "location-cleanup"] as const;
+const QUEUES = ["tick", "company-daily", "location-cleanup", "nd-device-check"] as const;
 
 /** pg-boss needs rights to create its own schema, so it uses the owner connection unless told otherwise. */
 function connectionString() {
@@ -48,7 +50,12 @@ async function main() {
     await locationCleanup();
   });
 
+  await boss.work("nd-device-check", async () => {
+    await checkFixedDevices();
+  });
+
   await boss.schedule("tick", "0 * * * *");
+  await boss.schedule("nd-device-check", "15 * * * *");
   await boss.schedule("location-cleanup", "30 2 * * *");
   startIntegrationJobs();
   logger.info("worker.started");

@@ -183,6 +183,9 @@ model Company {
   ndTestConfig            NdTestConfig?
   ndMessages              NdMessage[]
   ndMessageReads          NdMessageRead[]
+  ndFixedDevices          NdFixedDevice[]
+  ndDeviceTasks           NdDeviceTask[]
+  ndFixedRule             NdFixedRule?
   technicianLocations     TechnicianLocation[]
   notifications           Notification[]
   numberSequences         NumberSequence[]
@@ -1318,6 +1321,83 @@ model NdTestConfig {
   checks            Json     @default("[]")
   updatedAt         DateTime @updatedAt @db.Timestamptz(3)
   updatedById       String?
+}
+
+/// Non Dedicated: a vehicle whose device is permanently installed. The bot reads when it was last online and opens a
+/// redo or a removal task (NdDeviceTask) when it has been offline too long.
+model NdFixedDevice {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  /// Empty while only the device number is known: the bot asks DriveSense which vehicle it is on.
+  vehicleNo     String    @default("")
+  deviceId      String    @default("")
+  /// The vehicle (or "D:" and the device) without spaces and dashes, so the same one is not listed twice.
+  key           String
+  site          String?
+  transporter   String?
+  installedOn   DateTime? @db.Date
+  /// Off when the device was removed from the vehicle, or taken off the list.
+  isActive      Boolean   @default(true)
+  /// OK | REDO | REMOVAL | NOT_FOUND | WAITING (not read yet)
+  stage         String    @default("WAITING")
+  /// Newest sign of life (a position from DriveSense, or an alert from Hetu or DriveSense).
+  lastSeenAt    DateTime? @db.Timestamptz(3)
+  /// The device DriveSense shows on the vehicle now (to notice that it was changed).
+  liveDeviceId  String?
+  /// When the vehicle was last read with an answer, and why the newest try gave none.
+  checkedAt     DateTime? @db.Timestamptz(3)
+  checkError    String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  createdById   String?
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  tasks NdDeviceTask[]
+
+  @@unique([companyId, key])
+  @@index([companyId, isActive, stage])
+}
+
+/// Work the bot gives for a permanent device: fix it (REDO) or take it out (REMOVAL). At most one open task per device
+/// (a partial unique index in the migration).
+model NdDeviceTask {
+  id           String        @id @default(cuid())
+  companyId    String
+  company      Company       @relation(fields: [companyId], references: [id])
+  deviceRefId  String
+  device       NdFixedDevice @relation(fields: [deviceRefId], references: [id], onDelete: Cascade)
+  /// REDO | REMOVAL
+  kind         String
+  /// OPEN | STARTED | FIXED (redo done, waiting to see it online) | CLOSED
+  status       String        @default("OPEN")
+  offlineDays  Int
+  note         String?
+  /// Who last changed it (null: the bot).
+  byName       String?
+  openedAt     DateTime      @default(now()) @db.Timestamptz(3)
+  closedAt     DateTime?     @db.Timestamptz(3)
+  /// BACK_ONLINE | REMOVED | TO_REMOVAL | TAKEN_OFF
+  closeReason  String?
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@index([companyId, kind, closedAt])
+  @@index([deviceRefId])
+}
+
+/// Non Dedicated: when a permanent device goes to redo and to removal, and who is told. One row per company.
+model NdFixedRule {
+  id             String   @id @default(cuid())
+  companyId      String   @unique
+  company        Company  @relation(fields: [companyId], references: [id])
+  /// More than this many days offline: redo.
+  redoDays       Int      @default(10)
+  /// More than this many days offline: removal.
+  removalDays    Int      @default(30)
+  /// Users told about new redo and removal tasks (empty: every Admin and Dispatcher).
+  redoUserIds    String[] @default([])
+  removalUserIds String[] @default([])
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  updatedById    String?
 }
 
 // ============================================================================

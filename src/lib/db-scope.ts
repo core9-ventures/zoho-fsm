@@ -44,6 +44,9 @@ export const TENANT_MODELS = new Set<string>([
   "NdMessage",
   "NdMessageRead",
   "NdTestConfig",
+  "NdFixedDevice",
+  "NdDeviceTask",
+  "NdFixedRule",
   // nullable companyId, but always scoped for tenant callers:
   "User",
   "AuditLog",
@@ -93,6 +96,9 @@ export const AUDITED_MODELS = new Set<string>([
   ...[...SOFT_DELETE_MODELS].filter((m) => !["TechnicianLocation", "Notification", "Device", "NdMessage"].includes(m)),
   // Who changed the ND test rules, and when.
   "NdTestConfig",
+  // Redo and removal work, and its limits (not the devices: the bot updates those every hour).
+  "NdDeviceTask",
+  "NdFixedRule",
 ]);
 
 const READ_OPS = new Set([

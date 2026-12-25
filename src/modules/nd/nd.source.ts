@@ -5,6 +5,8 @@
  * one of the two. Plain TypeScript with no server imports, so a form can also use the types.
  */
 
+import type { NdDeviceReading } from "./nd.fixed";
+
 export type NdSite = { code: string; name: string };
 
 export type NdVehicle = {
@@ -167,7 +169,22 @@ export const dummySource = {
       vehicleNos.map((v) => [vehicleKey(v), new Date(Date.now() - (vehicleKey(v) === "PSH1207" ? 180 : 3) * 60_000)]),
     );
   },
-};
+  /** Dummy readings: COR-2601 offline 14 days, PSH-1207 45 days, TLC-145 never online, the others 3 minutes ago. */
+  async deviceReadings(vehicleNos: string[]): Promise<Map<string, NdDeviceReading>> {
+    const daysOff: Record<string, number> = { COR2601: 14, PSH1207: 45 };
+    return new Map(
+      vehicleNos.map((no): [string, NdDeviceReading] => {
+        const key = vehicleKey(no);
+        const v = VEHICLES.find((x) => vehicleKey(x.vehicleNo) === key);
+        if (!v) return [key, { state: "not-found" }];
+        if (key === "TLC145") return [key, { state: "never", deviceId: v.deviceId }];
+        return [key, { state: "seen", at: new Date(Date.now() - (daysOff[key] ?? 0) * 86_400_000 - 3 * 60_000), deviceId: v.deviceId }];
+      }),
+    );
+  },
+  async plateOfDevice(deviceId: string): Promise<string | null> {
+    return VEHICLES.find((v) => vehicleKey(v.deviceId) === vehicleKey(deviceId))?.vehicleNo ?? null;
+  },};
 
 type DummyAlert = { alarmNo: string; vehicleNo: string; alarmType: string; name: string; at: string; subType: string | null; location: string };
 

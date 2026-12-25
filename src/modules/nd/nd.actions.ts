@@ -1,8 +1,12 @@
 "use server";
 
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { runAction } from "@/lib/action";
+import { logger } from "@/lib/logger";
+import { ndFixedPasteSchema, ndFixedRuleSchema, ndTaskActionSchema } from "./nd.fixed";
+import { ndFixedService } from "./nd.fixed.service";
 import { ndTestConfigSchema } from "./nd.schema";
 import { ndService } from "./nd.service";
 
@@ -21,5 +25,62 @@ export async function resetNdTestConfigAction() {
     ndService.resetTestConfig(db, user),
   );
   if (res.ok) revalidatePath("/nd/settings");
+  return res;
+}
+
+// Redo and removal (/nd/redo): the permanent devices and their tasks.
+const OFFICE = ["ADMIN", "DISPATCHER"] as const;
+const REDO_PAGE = "/nd/redo";
+
+export async function addFixedDevicesAction(input: unknown) {
+  const res = await runAction({ roles: OFFICE, permission: "nd:create", input: ndFixedPasteSchema }, input, ({ db, user, input }) =>
+    ndFixedService.addLines(db, user, input.text),
+  );
+  if (res.ok) revalidatePath(REDO_PAGE);
+  return res;
+}
+
+export async function importFixedDevicesAction(form: FormData) {
+  const file = z.custom<File>((f) => f instanceof File && f.size > 0, "Choose an Excel file.");
+  const res = await runAction({ roles: OFFICE, permission: "nd:create", input: file }, form.get("file"), ({ db, user, input }) =>
+    ndFixedService.importFile(db, user, input),
+  );
+  if (res.ok) revalidatePath(REDO_PAGE);
+  return res;
+}
+
+export async function takeOffFixedDeviceAction(id: unknown) {
+  const res = await runAction({ roles: OFFICE, permission: "nd:edit", input: z.string().min(1).max(40) }, id, ({ db, user, input }) =>
+    ndFixedService.takeOff(db, user, input),
+  );
+  if (res.ok) revalidatePath(REDO_PAGE);
+  return res;
+}
+
+export async function ndDeviceTaskAction(input: unknown) {
+  const res = await runAction({ roles: OFFICE, permission: "nd:edit", input: ndTaskActionSchema }, input, ({ db, user, input }) =>
+    ndFixedService.taskAction(db, user, input),
+  );
+  if (res.ok) revalidatePath(REDO_PAGE);
+  return res;
+}
+
+export async function saveFixedRuleAction(input: unknown) {
+  const res = await runAction({ roles: ["ADMIN"], permission: "nd:edit", input: ndFixedRuleSchema }, input, ({ db, user, input }) =>
+    ndFixedService.saveRules(db, user, input),
+  );
+  if (res.ok) revalidatePath(REDO_PAGE);
+  return res;
+}
+
+/** Checks the devices now. A long list goes on after the answer, so the click does not wait for minutes. */
+export async function checkFixedDevicesAction() {
+  const res = await runAction({ roles: OFFICE, permission: "nd:edit", input: z.undefined() }, undefined, async ({ db, user }) => {
+    const n = await db.ndFixedDevice.count({ where: { isActive: true } });
+    if (n <= 40) return { running: false as const, ...(await ndFixedService.check(db, user.companyId!)) };
+    after(() => ndFixedService.check(db, user.companyId!).catch((err) => logger.error({ err }, "nd.fixed.check_failed")));
+    return { running: true as const, devices: n };
+  });
+  if (res.ok) revalidatePath(REDO_PAGE);
   return res;
 }

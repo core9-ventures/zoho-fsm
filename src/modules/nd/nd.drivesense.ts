@@ -2,6 +2,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import type { NdDeviceReading } from "./nd.fixed";
 import { hetu, type HetuAlert } from "./nd.hetu";
 import { rememberSites, vehicleKey, type NdSite, type NdVehicle } from "./nd.source";
 
@@ -528,7 +529,33 @@ async function lastPositions(vehicleNos: string[]): Promise<Map<string, Date | n
   return out;
 }
 
-export const driveSenseTamper = { alertList, latestAlerts, lastPositions };
+/**
+ * When each vehicle was last online, for the redo and removal bot. Unlike `lastPositions` it keeps "DriveSense gave no
+ * answer" and "DriveSense does not know this vehicle" apart from "never online", because a removal depends on it.
+ */
+async function deviceReadings(vehicleNos: string[]): Promise<Map<string, NdDeviceReading>> {
+  const out = new Map<string, NdDeviceReading>();
+  const queue = [...new Set(vehicleNos)];
+  const offset = queue.length ? await serverOffsetMinutes() : 0;
+  const read = async (vehicleNo: string): Promise<NdDeviceReading> => {
+    try {
+      const r = await get<PositionRow | null>(`Vehicle/GetVehicleDetailsWithPosition?licenseNum=${encodeURIComponent(vehicleNo)}`);
+      if (!r?.licenseNum) return { state: "not-found" };
+      const deviceId = r.deviceNum?.trim() || null;
+      const at = dsDate(r.positioningDateTime);
+      return at ? { state: "seen", at: new Date(at.getTime() - offset * 60_000), deviceId } : { state: "never", deviceId };
+    } catch (err) {
+      return err instanceof DriveSenseError && /not found|does not exist/i.test(err.message) ? { state: "not-found" } : { state: "failed" };
+    }
+  };
+  const worker = async () => {
+    for (let v = queue.shift(); v !== undefined; v = queue.shift()) out.set(vehicleKey(v), await read(v));
+  };
+  await Promise.all(Array.from({ length: Math.min(6, queue.length) }, worker));
+  return out;
+}
+
+export const driveSenseTamper = { alertList, latestAlerts, lastPositions, deviceReadings };
 
 const cache = new Map<string, { until: number; value: Promise<unknown> }>();
 function cached<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {

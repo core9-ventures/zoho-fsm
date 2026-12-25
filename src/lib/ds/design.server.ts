@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { dbFor, getCurrentUser } from "./auth";
 import { DEFAULT_DESIGN, DESIGN_COOKIE, isDesign, type Design } from "./design";
 
-/** The design for this request: the person's own choice, else the client's default, else Modern. */
+/** The design for this request: the person's own choice, else the client's default, else Classic. */
 export async function currentDesign(): Promise<Design> {
   const own = (await cookies()).get(DESIGN_COOKIE)?.value;
   if (isDesign(own)) return own;

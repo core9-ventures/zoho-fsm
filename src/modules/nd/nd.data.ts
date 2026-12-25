@@ -1,5 +1,5 @@
 import "server-only";
-import { driveSenseConfigured, driveSenseSource, driveSenseTamper } from "./nd.drivesense";
+import { driveSenseAlerts, driveSenseConfigured, driveSenseSource, driveSenseTamper } from "./nd.drivesense";
 import { dummySource } from "./nd.source";
 
 /**
@@ -26,4 +26,10 @@ export const ndSource = {
   /** When each vehicle last sent a position (keyed by vehicleKey; missing = unknown). */
   lastPositions: (vehicleNos: string[]) =>
     driveSenseConfigured() ? driveSenseTamper.lastPositions(vehicleNos) : dummySource.lastPositions(vehicleNos),
+  /** When each permanent device was last online (keyed by vehicleKey), with "no answer" kept apart. */
+  deviceReadings: (vehicleNos: string[]) =>
+    driveSenseConfigured() ? driveSenseTamper.deviceReadings(vehicleNos) : dummySource.deviceReadings(vehicleNos),
+  /** The vehicle a device is on (null: on none; undefined: no answer). */
+  plateOfDevice: async (deviceId: string): Promise<string | null | undefined> =>
+    driveSenseConfigured() ? driveSenseAlerts.plateOfDevice(deviceId) : dummySource.plateOfDevice(deviceId),
 };
