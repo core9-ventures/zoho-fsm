@@ -62,6 +62,8 @@ export const authConfig = {
       if (
         DS_ONLY.includes(role) &&
         !pathname.startsWith("/ds") &&
+        // The module dashboards: they show only what this person's own menu holds.
+        !pathname.startsWith("/overview/") &&
         !pathname.startsWith("/account")
       ) {
         return Response.redirect(home);

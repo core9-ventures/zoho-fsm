@@ -222,6 +222,44 @@ export const towerService = {
     return out;
   },
 
+  /**
+   * Driving alerts in numbers: all and high not reviewed over the last 30 days (as on the Safety page), the risk points
+   * per vehicle, and per type and per Pakistan day over `days`, false ones left out. One query for all of it: there are
+   * hundreds of thousands of alerts.
+   */
+  async alertCounts(db: AppDb, user: CurrentUser, days: string[]) {
+    const companyId = companyOf(user);
+    const [vehicles, all] = await Promise.all([
+      db.vehicle.findMany({ where: following(companyId), select: { id: true } }),
+      db.$rawInContext(
+        (tx) => tx.$queryRaw<{ vehicleId: string; type: string; status: string; day: Date; count: number }[]>`
+          SELECT "vehicleId", "type", "status", ("at" AT TIME ZONE 'Asia/Karachi')::date AS "day", count(*)::int AS "count"
+          FROM "TowerAlert"
+          WHERE "companyId" = ${companyId} AND "at" >= ${new Date(Date.now() - SCORE_DAYS * 24 * HOUR)}
+          GROUP BY 1, 2, 3, 4`,
+      ),
+    ]);
+    const followed = new Set(vehicles.map((v) => v.id));
+    const perDay = new Map(days.map((d) => [d, 0]));
+    const types = new Map<string, number>();
+    const points = new Map<string, number>();
+    let total = 0;
+    let highNew = 0;
+    for (const r of all) {
+      const kind = SAFETY_TYPES[r.type];
+      if (!kind || !followed.has(r.vehicleId)) continue;
+      total += r.count;
+      if (kind.severity === "HIGH" && r.status === "NEW") highNew += r.count;
+      if (r.status === "FALSE") continue;
+      points.set(r.vehicleId, (points.get(r.vehicleId) ?? 0) + pointsOf(r.type) * r.count);
+      const day = r.day.toISOString().slice(0, 10);
+      if (!perDay.has(day)) continue;
+      perDay.set(day, perDay.get(day)! + r.count);
+      types.set(r.type, (types.get(r.type) ?? 0) + r.count);
+    }
+    return { types: [...types].map(([type, count]) => ({ type, count })), perDay: [...perDay.values()], total, highNew, points };
+  },
+
   cases: (db: AppDb, user: CurrentUser, f: Filter = {}) =>
     db.towerCase.findMany({
       where: { vehicle: { ...following(companyOf(user)), ...(f.customerId && { customerId: f.customerId }) } },

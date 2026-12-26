@@ -9,7 +9,8 @@ export type ModuleIcon = "dashboard" | "work" | "vehicles" | "tower" | "devices"
 type Gate = { fsm: string } | { ds: string } | { visits: true };
 
 export type MenuTab = { label: string; href: string; gate: Gate; /** Other paths that belong to this tab. */ also?: string[] };
-export type MenuPage = { label: string; hint: string; tabs: MenuTab[] };
+/** `key`: the page has its own dashboard, its first tab (/overview/<module>/<key>). */
+export type MenuPage = { key?: string; label: string; hint: string; tabs: MenuTab[] };
 export type MenuModule = { key: string; label: string; icon: ModuleIcon; pages: MenuPage[] };
 
 const fsm = (label: string, href: string, gate = href): MenuTab => ({ label, href, gate: { fsm: gate } });
@@ -34,6 +35,7 @@ export const MODULES: MenuModule[] = [
     icon: "work",
     pages: [
       {
+        key: "jobs",
         label: "Jobs and dispatch",
         hint: "Plan jobs and assign technicians",
         tabs: [
@@ -45,6 +47,7 @@ export const MODULES: MenuModule[] = [
         ],
       },
       {
+        key: "visits",
         label: "Visits",
         hint: "Record a visit or turn messages into visits",
         tabs: [
@@ -62,16 +65,19 @@ export const MODULES: MenuModule[] = [
     icon: "vehicles",
     pages: [
       {
+        key: "register",
         label: "Vehicle register",
         hint: "Vehicles, transporters and customers",
         tabs: [ds("All vehicles", "fleet"), fsm("Assets", "/assets"), fsm("Customers", "/customers")],
       },
       {
+        key: "service",
         label: "Service",
         hint: "Quarterly service, extra visits and tampering",
         tabs: [ds("Service", "service", ["/ds/records"])],
       },
       {
+        key: "installation",
         label: "Installation",
         hint: "Installations, removals and their photos",
         tabs: [
@@ -80,7 +86,7 @@ export const MODULES: MenuModule[] = [
           ds("Installation", "installation"),
         ],
       },
-      { label: "Pictures", hint: "Every picture, by vehicle and label", tabs: [ds("Pictures", "pictures")] },
+      { key: "pictures", label: "Pictures", hint: "Every picture, by vehicle and label", tabs: [ds("Pictures", "pictures")] },
     ],
   },
   {
@@ -88,8 +94,8 @@ export const MODULES: MenuModule[] = [
     label: "Control tower",
     icon: "tower",
     pages: [
-      { label: "Health", hint: "Offline, not alerting and blocked cameras", tabs: [fsm("Health", "/tower/health")] },
-      { label: "Safety", hint: "Driving alerts, risk and follow-ups", tabs: [fsm("Safety", "/tower/safety")] },
+      { key: "health", label: "Health", hint: "Offline, not alerting and blocked cameras", tabs: [fsm("Health", "/tower/health")] },
+      { key: "safety", label: "Safety", hint: "Driving alerts, risk and follow-ups", tabs: [fsm("Safety", "/tower/safety")] },
     ],
   },
   {
@@ -97,8 +103,9 @@ export const MODULES: MenuModule[] = [
     label: "Devices",
     icon: "devices",
     pages: [
-      { label: "Device register", hint: "Every device, where it is and who owns it", tabs: [ds("All devices", "devices")] },
+      { key: "register", label: "Device register", hint: "Every device, where it is and who owns it", tabs: [ds("All devices", "devices")] },
       {
+        key: "stock",
         label: "Stock and repairs",
         hint: "Stock, repairs and movements",
         tabs: [ds("Stock and movements", "inventory"), fsm("Installation stock", "/devices")],
@@ -110,11 +117,11 @@ export const MODULES: MenuModule[] = [
     label: "ND trips",
     icon: "nd",
     pages: [
-      { label: "Trips", hint: "Trips on the road and tamper warnings", tabs: [fsm("Tamper watch", "/nd/tamper")] },
-      { label: "Vehicle testing", hint: "Test a vehicle before its trip", tabs: [fsm("Vehicle entries", "/nd/entries")] },
-      { label: "Permanent devices", hint: "Offline devices to fix or remove", tabs: [fsm("Redo and removal", "/nd/redo")] },
-      { label: "Chat", hint: "Gate staff and the Core9 team", tabs: [fsm("ND chat", "/nd/chat")] },
-      { label: "Tracked sites", hint: "The plants ND follows", tabs: [fsm("Tracked sites", "/nd/sites")] },
+      { key: "trips", label: "Trips", hint: "Trips on the road and tamper warnings", tabs: [fsm("Tamper watch", "/nd/tamper")] },
+      { key: "testing", label: "Vehicle testing", hint: "Test a vehicle before its trip", tabs: [fsm("Vehicle entries", "/nd/entries")] },
+      { key: "permanent", label: "Permanent devices", hint: "Offline devices to fix or remove", tabs: [fsm("Redo and removal", "/nd/redo")] },
+      { key: "chat", label: "Chat", hint: "Gate staff and the Core9 team", tabs: [fsm("ND chat", "/nd/chat")] },
+      { key: "sites", label: "Tracked sites", hint: "The plants ND follows", tabs: [fsm("Tracked sites", "/nd/sites")] },
       { label: "Test settings", hint: "Checks, limits and messages of the test", tabs: [fsm("Test settings", "/nd/settings")] },
     ],
   },
@@ -124,6 +131,7 @@ export const MODULES: MenuModule[] = [
     icon: "billing",
     pages: [
       {
+        key: "billing",
         label: "Billing",
         hint: "Billing pack, challans, estimates and invoices",
         tabs: [
@@ -134,6 +142,7 @@ export const MODULES: MenuModule[] = [
         ],
       },
       {
+        key: "reports",
         label: "Reports",
         hint: "Reports with Excel and CSV downloads",
         tabs: [ds("Fleet and service", "reports"), fsm("Jobs and revenue", "/reports")],
@@ -145,13 +154,15 @@ export const MODULES: MenuModule[] = [
     label: "Settings",
     icon: "settings",
     pages: [
-      { label: "Activity log", hint: "Who changed what, and when", tabs: [ds("Activity", "activity")] },
+      { key: "activity", label: "Activity log", hint: "Who changed what, and when", tabs: [ds("Activity", "activity")] },
       {
+        key: "users",
         label: "Users",
         hint: "People, their rights and sign-ins",
         tabs: [fsm("People", "/users"), fsm("Roles", "/roles"), ds("Client access and sign-ins", "users")],
       },
       {
+        key: "admin",
         label: "Admin",
         hint: "Clients, imports, connections and templates",
         tabs: [
@@ -173,6 +184,8 @@ export type MenuAccess = {
   ds: readonly { key: string; href: string; label: string }[];
   /** May log visits. */
   visits: boolean;
+  /** Gets the module dashboards (office people; not the field, gate staff or the Tech view). */
+  overview?: boolean;
 };
 
 /** Every DriveSense key and FieldServe page the menu places somewhere. */
@@ -193,7 +206,24 @@ export function menuFor(access: MenuAccess): MenuModule[] {
     pages: [...m.pages, ...(m.key === "dashboard" ? extra : [])]
       .map((p) => ({ ...p, tabs: p.tabs.filter((t) => open(t.gate)) }))
       .filter((p) => p.tabs.length > 0),
-  })).filter((m) => m.pages.length > 0);
+  }))
+    .filter((m) => m.pages.length > 0)
+    .map((m) => (access.overview ? withDashboards(m) : m));
+}
+
+export const overviewHref = (module: string, page?: string) => `/overview/${module}${page ? `/${page}` : ""}`;
+
+/** A dashboard as the first tab of each page, and one for the whole module when it has more than one of them. */
+function withDashboards(m: MenuModule): MenuModule {
+  const own = m.pages.filter((p) => p.key);
+  const dashboard = (label: string, page?: string): MenuTab => {
+    const href = overviewHref(m.key, page);
+    return { label, href, gate: { fsm: href } };
+  };
+  const pages = m.pages.map((p) => (p.key ? { ...p, tabs: [dashboard("Dashboard", p.key), ...p.tabs] } : p));
+  if (own.length < 2) return { ...m, pages };
+  const whole: MenuPage = { label: "Overview", hint: `Dashboard of ${m.label}`, tabs: [dashboard("Overview")] };
+  return { ...m, pages: [whole, ...pages] };
 }
 
 const owns = (href: string, pathname: string) => pathname === href || pathname.startsWith(`${href}/`);

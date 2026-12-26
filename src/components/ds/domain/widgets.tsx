@@ -72,17 +72,18 @@ export function Panel({
 }
 
 /** Horizontal bars with counts; each row can open a filtered list (old portal: hbars()). */
-export function HBars({ rows, href }: { rows: [string, number][]; href?: (label: string) => string }) {
+export function HBars({ rows, href }: { rows: [string, number][]; href?: (label: string) => string | undefined }) {
   const max = Math.max(1, ...rows.map(([, n]) => n));
   if (!rows.length) return <p className="text-muted-foreground text-sm">Nothing to show.</p>;
   return (
     <ul className="space-y-2">
       {rows.map(([label, n]) => {
+        const to = href?.(label);
         const inner = (
           <>
             <div className="flex justify-between gap-2 text-sm">
               <span className="truncate">{label}</span>
-              <span className="tabular-nums">{n}</span>
+              <span className="tabular-nums">{n.toLocaleString()}</span>
             </div>
             <div className="bg-muted h-2 overflow-hidden rounded">
               <div className="bg-primary h-full rounded" style={{ width: `${(n / max) * 100}%` }} />
@@ -91,8 +92,8 @@ export function HBars({ rows, href }: { rows: [string, number][]; href?: (label:
         );
         return (
           <li key={label}>
-            {href ? (
-              <Link href={href(label)} className="hover:bg-accent/50 -mx-1 block space-y-1 rounded px-1 py-0.5">
+            {to ? (
+              <Link href={to} className="hover:bg-accent/50 -mx-1 block space-y-1 rounded px-1 py-0.5">
                 {inner}
               </Link>
             ) : (

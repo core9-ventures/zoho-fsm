@@ -18,9 +18,7 @@ import { LiveUpdates } from "@/components/ds/layout/live-updates";
 import { ViewSwitch } from "@/components/ds/layout/view-switch";
 import type { Design } from "@/lib/ds/design";
 import type { DsShell } from "@/lib/ds/shell";
-import { menuFor } from "@/lib/modules";
-import { navFor } from "@/lib/nav";
-import { hasPermission, permissionForPage } from "@/lib/permissions";
+import { menuOf } from "@/lib/menu";
 
 /**
  * The one frame for all of FieldServe, DriveSense service included: a top bar, the modules under it, and the tabs of the open page.
@@ -42,15 +40,7 @@ export function AppShell({
   const pathname = usePathname();
   const onDs = !!ds && (pathname === "/ds" || pathname.startsWith("/ds/"));
   const hasDsMenu = !!ds && ds.nav.length > 0;
-  const menu = useMemo(() => {
-    const fsm = navFor(user.role).filter((item) => {
-      if (!user.customRoleId) return true;
-      if (item.href === "/roles") return false;
-      const permission = permissionForPage(item.href);
-      return !!permission && hasPermission(user.permissions, permission);
-    });
-    return menuFor({ fsm: fsm.map((n) => n.href), ds: ds?.nav ?? [], visits: !!ds?.canCreate });
-  }, [user.role, user.customRoleId, user.permissions, ds]);
+  const menu = useMemo(() => menuOf(user, ds), [user, ds]);
 
   return (
     <div className="flex h-svh overflow-hidden">
