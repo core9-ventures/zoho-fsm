@@ -32,7 +32,7 @@ import {
   type NdTestConfig,
 } from "@/modules/nd/nd.schema";
 
-/** The ND test settings: general limits, then one card per check (on/off, order, name, limits, fix). */
+/** The inspection rules: general limits, then one card per check (on/off, order, name, limits, fix). */
 export function NdSettingsForm({ initial, live }: { initial: NdTestConfig; live: boolean }) {
   const [config, setConfig] = useState<NdTestConfig>(initial);
   const [saved, setSaved] = useState(JSON.stringify(initial));
@@ -62,7 +62,7 @@ export function NdSettingsForm({ initial, live }: { initial: NdTestConfig; live:
       }
       setConfig(res.data);
       setSaved(JSON.stringify(res.data));
-      toast.success("ND test settings saved. They apply to the next test.");
+      toast.success("Inspection rules saved. They apply to the next test.");
     });
 
   const reset = () =>
@@ -199,7 +199,7 @@ export function NdSettingsForm({ initial, live }: { initial: NdTestConfig; live:
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Reset the ND test settings?</AlertDialogTitle>
+              <AlertDialogTitle>Reset the inspection rules?</AlertDialogTitle>
               <AlertDialogDescription>
                 All checks are turned on again with their original names, limits and fixes, and tries go back to 3. Tests
                 already done keep their results.

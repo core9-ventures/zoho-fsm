@@ -3,7 +3,7 @@ import { NdSettingsForm } from "./nd-settings-form";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { ndService, ndSourceIsLive } from "@/modules/nd";
 
-export const metadata: Metadata = { title: "ND test settings" };
+export const metadata: Metadata = { title: "Inspection rules" };
 
 export default async function NdSettingsPage() {
   const user = await requireUser();
@@ -13,7 +13,7 @@ export default async function NdSettingsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">ND test settings</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Inspection rules</h1>
         <p className="text-muted-foreground text-sm">
           Which checks the ND Bot runs on a vehicle, in what order, their limits, and the fix it tells the gate when one fails.
           Changes apply to the next test.

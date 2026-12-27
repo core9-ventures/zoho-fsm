@@ -22,7 +22,7 @@ import {
 } from "@/modules/nd";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
-export const metadata: Metadata = { title: "Vehicle entries · ND" };
+export const metadata: Metadata = { title: "Pre-trip inspection · ND" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -74,7 +74,7 @@ export default async function NdEntriesPage({ searchParams }: { searchParams: Se
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Vehicle entries</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Pre-trip inspection</h1>
         <p className="text-muted-foreground text-sm">
           The gate sends the vehicle with its Bilty photo; the bot tests the vehicle before its trip.{" "}
           {live
@@ -145,7 +145,7 @@ export default async function NdEntriesPage({ searchParams }: { searchParams: Se
             {result.items.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-muted-foreground py-10 text-center">
-                  No entries yet. Submit one above, or send a vehicle number in the ND chat.
+                  No entries yet. Submit one above, or send a vehicle number in Gate support.
                 </TableCell>
               </TableRow>
             ) : (

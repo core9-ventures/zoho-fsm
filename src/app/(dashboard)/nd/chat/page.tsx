@@ -4,7 +4,7 @@ import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/au
 import { ndService } from "@/modules/nd";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
-export const metadata: Metadata = { title: "ND chat" };
+export const metadata: Metadata = { title: "Gate support" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -26,7 +26,7 @@ export default async function NdChatPage({ searchParams }: { searchParams: Searc
   return (
     // The chat fills the whole area under the top bar, edge to edge, so more messages fit (like WhatsApp Web).
     <div className="-m-4 flex h-[calc(100svh-3.5rem)] flex-col md:-m-6">
-      <h1 className="sr-only">ND chat</h1>
+      <h1 className="sr-only">Gate support</h1>
       <ScreenWidgets line />
       <NdChat
         key={site}

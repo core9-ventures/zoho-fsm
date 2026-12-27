@@ -20,7 +20,7 @@ export function RetestButton({ id }: { id: string }) {
           const res = await fetch(`/api/v1/nd/entries/${id}/retest`, { method: "POST" });
           const json = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string };
           if (!res.ok || !json.success) toast.error(json.message ?? "Could not test again.");
-          else toast.success("Tested again. The result is also in the ND chat.");
+          else toast.success("Tested again. The result is also in Gate support.");
           router.refresh();
         } catch {
           toast.error("Could not reach the server.");

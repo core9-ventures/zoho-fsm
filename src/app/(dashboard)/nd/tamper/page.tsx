@@ -25,7 +25,7 @@ import {
 } from "@/modules/nd";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
-export const metadata: Metadata = { title: "Tamper watch · ND" };
+export const metadata: Metadata = { title: "Trip monitoring · ND" };
 export const dynamic = "force-dynamic";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -133,7 +133,7 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
     <div className="mx-auto max-w-6xl space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Tamper watch</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Trip monitoring</h1>
           <p className="text-muted-foreground text-sm">
             Vehicles on a trip in progress and their tamper alerts since the trip started (at most the last 3 days).
             Every vehicle with a probe occlusion or driver anomaly alert shows under Warnings; vehicles sending no alerts at all show under Zero alerts.{" "}
@@ -159,7 +159,7 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
         </p>
       )}
 
-      <nav aria-label="Tamper watch tabs" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b">
+      <nav aria-label="Trip monitoring tabs" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b">
         {[
           { key: "warnings", label: "Warnings", count: withAlerts.length, icon: TriangleAlert },
           { key: "zero", label: "Zero alerts", count: silent.silent.length, icon: BellOff },

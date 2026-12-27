@@ -103,7 +103,7 @@ async function jobs(c: OverviewContext): Promise<Dash> {
   n.add("/dispatch", "", { label: "Planned today", value: k.visitsToday, hint: `${k.visitsDoneToday} done so far` });
   n.add("/requests", "status=open", { label: "Open requests", value: requests, hint: "Not turned into a job yet", tone: "a" });
   n.add("/work-orders", "status=COMPLETED", { label: "Waiting for check", value: k.awaitingQa, hint: "Completed, not closed yet", tone: "a" });
-  n.add("/maintenance", "", { label: "Repeat plans due", value: plans, hint: "Due by two weeks from today" });
+  n.add("/maintenance", "", { label: "Maintenance plans due", value: plans, hint: "Due by two weeks from today" });
   const charts: Chart[] = [];
   if (c.open("/work-orders"))
     charts.push(
@@ -488,7 +488,7 @@ async function testing(c: OverviewContext): Promise<Dash> {
     counters: n.list,
     whole: ND,
     charts: [
-      { kind: "columns", title: "Vehicle entries, last 14 days", rows: made },
+      { kind: "columns", title: "Vehicle inspections, last 14 days", rows: made },
       bars("Entries by plant, last 30 days", top(sites.map((s) => ({ label: siteName(s.site), value: s._count, href: `${page}?${new URLSearchParams({ site: s.site })}` })))),
     ],
     list: {
@@ -569,7 +569,7 @@ async function sites(c: OverviewContext): Promise<Dash> {
   const busy = new Set(groups.map((g) => g.site));
   const quiet = followed.filter((s) => !busy.has(s.code));
   const n = counters(c);
-  n.add(page, "", { label: "Tracked sites", value: followed.length, hint: tracked.length ? `Of ${all.length} plants` : "Every plant is followed" });
+  n.add(page, "", { label: "Sites covered", value: followed.length, hint: tracked.length ? `Of ${all.length} plants` : "Every plant is followed" });
   n.add(page, "", { label: "With entries", value: busy.size, hint: "Last 30 days", tone: "g" });
   n.add(page, "", { label: "Quiet", value: quiet.length, hint: "No entry for 30 days", tone: "a" });
   return {

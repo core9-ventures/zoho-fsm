@@ -4,6 +4,7 @@ import { Home, Menu, Plus, Truck, Wrench, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
+import { LoadingBar } from "./loading-bar";
 import { ModuleBar, PageTabs, PhoneMenu } from "./module-menu";
 import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
@@ -49,6 +50,7 @@ export function AppShell({
 
   return (
     <div className="flex h-svh overflow-hidden">
+      <LoadingBar />
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent side="left" className="w-72 gap-0 p-0">
           <SheetHeader>

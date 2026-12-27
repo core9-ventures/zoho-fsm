@@ -539,7 +539,7 @@ export function NdChat({
                 title={`Gate staff, the Core9 team and the bot. Send a vehicle number (for example "GLTE-512 alerts") with the Bilty photo, or a screenshot of the iVehicle main screen, to start a test, and "check again" or "dobara" after a fix.`}
                 className="text-muted-foreground cursor-help"
               >
-                <Info className="size-3.5" aria-label="How the ND chat works" />
+                <Info className="size-3.5" aria-label="How gate support works" />
               </span>
             </p>
             <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs tabular-nums">{sites.length}</span>
@@ -675,7 +675,7 @@ export function NdChat({
             </Button>
             <Button asChild variant="outline" size="sm">
               <Link href="/nd/entries">
-                <ClipboardList /> Vehicle entries
+                <ClipboardList /> Pre-trip inspection
               </Link>
             </Button>
           </div>

@@ -134,3 +134,8 @@
     @apply bg-background text-foreground;
   }
 }
+
+@keyframes loading-bar {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}

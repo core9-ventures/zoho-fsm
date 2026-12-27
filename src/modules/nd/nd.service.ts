@@ -75,7 +75,7 @@ const companyOf = (actor: CurrentUser) => {
   return actor.companyId;
 };
 
-/** The plants the company follows (ND > Tracked sites); null: every plant. */
+/** The plants the company follows (ND > Site coverage); null: every plant. */
 async function trackedSites(db: AppDb): Promise<string[] | null> {
   const rule = await db.ndFixedRule.findFirst({ select: { trackedSites: true } });
   return rule?.trackedSites.length ? rule.trackedSites : null;
@@ -88,7 +88,7 @@ async function ownSites(db: AppDb, actor: CurrentUser): Promise<string[] | null>
   const me = await db.user.findFirst({ where: { id: actor.id }, select: { ndSites: true } });
   if (!me?.ndSites.length) throw new ForbiddenError("Your account has no plant yet. Ask an admin to set it on your user.");
   const own = tracked ? me.ndSites.filter((s) => tracked.includes(s)) : me.ndSites;
-  if (!own.length) throw new ForbiddenError("Your plant is not tracked now. Ask an admin to turn it on under Tracked sites.");
+  if (!own.length) throw new ForbiddenError("Your plant is not tracked now. Ask an admin to turn it on under Site coverage.");
   return own;
 }
 

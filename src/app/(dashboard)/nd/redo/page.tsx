@@ -10,7 +10,7 @@ import { hasPermission } from "@/lib/permissions";
 import { ndFixedService, ndSourceIsLive, offlineDays, siteName, vehicleKey } from "@/modules/nd";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
-export const metadata: Metadata = { title: "Redo and removal · ND" };
+export const metadata: Metadata = { title: "Device recovery · ND" };
 export const dynamic = "force-dynamic";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -89,7 +89,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
     <div className="mx-auto max-w-6xl space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl">
-          <h1 className="text-2xl font-semibold tracking-tight">Redo and removal</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Device recovery</h1>
           <p className="text-muted-foreground text-sm">
             Vehicles with a permanent device. The bot sends the offline ones to the redo team or the removals team.{" "}
             {ndSourceIsLive()
@@ -119,7 +119,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
       <ScreenWidgets counters={false} />
 
       <div className="flex flex-wrap items-end justify-between gap-2 border-b">
-        <nav aria-label="Redo and removal lists" className="flex max-w-full gap-1 overflow-x-auto overflow-y-hidden">
+        <nav aria-label="Device recovery lists" className="flex max-w-full gap-1 overflow-x-auto overflow-y-hidden">
           {(
             [
               ["redo", "Redo", redo.length],

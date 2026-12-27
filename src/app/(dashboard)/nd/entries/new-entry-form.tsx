@@ -14,7 +14,7 @@ type Errors = Partial<Record<"site" | "vehicleNo" | "bilty" | "other" | "note" |
 
 /**
  * The gate's request for a vehicle test: plant, vehicle (the transporter and device fill in from it), the Bilty photo
- * and a second file. Saving starts the test; the result also appears in the plant's ND chat.
+ * and a second file. Saving starts the test; the result also appears in the plant's Gate support chat.
  */
 export function NewEntryForm({ sites, vehicles }: { sites: NdSite[]; vehicles: NdVehicle[] }) {
   const router = useRouter();
