@@ -4,9 +4,11 @@ import { dbFor, type CurrentUser } from "@/lib/ds/auth";
 import { deviceOwnerOptions } from "@/lib/ds/clients";
 import { can, canWriteRecords, isPortalAdmin } from "@/lib/ds/permissions";
 import { todayIn } from "@/lib/ds/tz";
+import { formatIn } from "@/lib/tz";
 import type { Fleet } from "@/modules/ds/fleet";
 import { toDsKind } from "./records.kind";
 import type { RecordInput } from "./records.schema";
+import { isFieldTech, trackOf } from "./records.track";
 
 /** Everything the record form needs, scoped to the person's transporters. */
 export async function recordFormProps(
@@ -37,6 +39,8 @@ export async function recordFormProps(
   const owners = deviceOwnerOptions(user.client);
   const perms = { write: canWriteRecords(user), approve: isPortalAdmin(user), pics: can(user, "pics") };
 
+  const me = { id: user.id, customer: user.client.id, customerName: user.client.shortName ?? user.client.name };
+
   if (!code) {
     const initial: RecordInput = {
       type: "Service",
@@ -44,7 +48,8 @@ export async function recordFormProps(
       date: todayIn(user.client.timeZone),
       time: "",
       status: "Draft",
-      techName: "",
+      // A technician logs their own visit; the office picks whose it was.
+      techName: isFieldTech(user) ? user.fullName : "",
       po: "",
       device: "",
       newDevice: "",
@@ -68,8 +73,10 @@ export async function recordFormProps(
       owners,
       staff: staff.map((s) => s.name),
       evidence: [],
+      visit: { tech: isFieldTech(user), startedAt: null },
       state: { status: "Draft", locked: false, correction: null, archived: false, submitted: false },
       perms,
+      me,
     } satisfies RecordFormProps;
   }
 
@@ -77,11 +84,12 @@ export async function recordFormProps(
   if (!r || (r.vid && !fleet.vOk(r.vid))) return null;
   const files = await db.attachment.findMany({
     where: { entityType: "RECORD", entityId: r.id },
-    select: { id: true, kind: true, category: true, fileName: true },
+    select: { id: true, kind: true, category: true, slot: true, fileName: true },
     orderBy: { createdAt: "asc" },
   });
   const evidence = files.map((f) => ({ ...f, kind: toDsKind(f.kind) }));
   const sig = (r.sig ?? null) as RecordInput["sig"];
+  const startedAt = trackOf(r.extra).start?.at;
   const initial: RecordInput = {
     type: r.type,
     vid: r.vid ?? "",
@@ -111,6 +119,7 @@ export async function recordFormProps(
     owners,
     staff: staff.map((s) => s.name),
     evidence,
+    visit: { tech: isFieldTech(user), startedAt: startedAt ? formatIn(new Date(startedAt), user.client.timeZone, "HH:mm, d MMM") : null },
     state: {
       status: r.status,
       locked: r.locked,
@@ -119,5 +128,6 @@ export async function recordFormProps(
       submitted: !!r.submittedAt || r.status === "Submitted",
     },
     perms,
+    me,
   } satisfies RecordFormProps;
 }

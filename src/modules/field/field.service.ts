@@ -15,7 +15,10 @@ import type {
 import type { CurrentUser } from "@/lib/auth";
 import type { AppDb } from "@/lib/db";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
+import { isCore9Email } from "@/lib/ds/client-access";
+import { env } from "@/lib/ds/env";
 import { formatIn, todayIn } from "@/lib/tz";
+import { trackOf } from "@/modules/ds/records/records.track";
 import { workOrdersService, type IssueInput, type PhotoSlotKey, type ServiceFormInput } from "@/modules/work-orders";
 
 const companyOf = (actor: CurrentUser) => {
@@ -385,14 +388,17 @@ export const fieldService = {
     return { saved: rows.length, skipped: input.points.length - rows.length };
   },
 
-  /** Every active technician with their latest position (last 24 h) and current job. */
-  async live(db: AppDb): Promise<LiveTechnician[]> {
+  /**
+   * Every active technician with their latest position (last 24 h) and current job: those of the technician app, and
+   * Core9's own technicians of the DriveSense service. A client's own people are never followed.
+   */
+  async live(db: AppDb, actor: CurrentUser): Promise<LiveTechnician[]> {
     const since = new Date(Date.now() - 24 * 3600_000);
-    const [techs, points, visits] = await Promise.all([
+    const [people, points, visits, records] = await Promise.all([
       db.user.findMany({
-        where: { role: "TECHNICIAN", isActive: true },
+        where: { role: { in: ["TECHNICIAN", "STANDARD_USER"] }, isActive: true },
         orderBy: { fullName: "asc" },
-        select: { id: true, fullName: true, technicianProfile: { select: { color: true } } },
+        select: { id: true, fullName: true, email: true, role: true, technicianProfile: { select: { color: true } } },
       }),
       db.technicianLocation.findMany({
         where: { recordedAt: { gte: since } },
@@ -408,8 +414,16 @@ export const fieldService = {
           workOrder: { select: { number: true, title: true, customer: { select: { name: true } } } },
         },
       }),
+      // This table belongs to the DriveSense side, so the company is named here.
+      db.serviceRecord.findMany({
+        where: { companyId: companyOf(actor), deletedAt: null, archived: false, status: "In progress", submittedAt: null, updatedAt: { gte: since } },
+        orderBy: { updatedAt: "desc" },
+        select: { type: true, plate: true, extra: true, customer: { select: { name: true } } },
+      }),
     ]);
+    const techs = people.filter((t) => t.role === "TECHNICIAN" || isCore9Email(t.email, env.CORE9_DOMAINS));
     return techs.map((t) => {
+      const r = records.find((x) => trackOf(x.extra).start?.byId === t.id);
       const p = points.find((x) => x.technicianId === t.id);
       const v = visits.find((x) => x.technicianId === t.id);
       return {
@@ -431,7 +445,9 @@ export const fieldService = {
               customerName: v.workOrder.customer.name,
               status: v.status,
             }
-          : null,
+          : r
+            ? { number: r.plate ?? "", title: r.type, customerName: r.customer.name, status: "ON_SITE" as const }
+            : null,
       };
     });
   },

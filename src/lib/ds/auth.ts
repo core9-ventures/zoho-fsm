@@ -2,8 +2,9 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { getCurrentUser as getFsmUser, type CurrentUser as FsmUser } from "@/lib/auth";
-import { accessOf, core9DomainsFor, fleetsOf } from "./client-access";
+import { accessOf, core9DomainsFor, tickOf } from "./client-access";
 import { fleetTypes, registerClientKey } from "./clients";
+import { fleetsByType, type FleetTree } from "./fleet-types";
 import { createDb, systemDb, tenantContext, type AppDb } from "./db";
 import { env } from "./env";
 import { ForbiddenError, UnauthorizedError } from "./errors";
@@ -39,6 +40,8 @@ export type ClientRef = {
   /** From the FSM company (ds-job kept these per client). */
   timeZone: string;
   currency: string;
+  /** Several clients read together (never picked by a person: each client is looked at on its own). */
+  ids?: string[];
 };
 
 /** Who is calling, as every layer sees it. */
@@ -62,7 +65,9 @@ export type CurrentUser = Access & {
   /** Clients this person may open, and the one they are working in now. */
   clients: ClientRef[];
   client: ClientRef;
-  /** Fleets this person can pick from in `client` (the fleet box in the header). */
+  /** The fleet box in the header: the fleets this person can pick from in `client`, by type. */
+  fleetTree: FleetTree;
+  /** Every type and fleet of that box. */
   fleetChoices: string[];
   /** The fleets ticked to look at (every list and number); empty = all of them. A view, not a permission. */
   viewFleets: string[];
@@ -118,6 +123,17 @@ const liveAccount = cache(async (userId: string, fsmRole: FsmUser["role"], compa
   return { u, access, clients: all.filter((c) => access.clients.includes(c.key)) };
 });
 
+/** The fleets a client's register really holds, most vehicles first; null when none is recorded (once per request). */
+const fleetsInUse = cache(async (customerId: string): Promise<string[] | null> => {
+  const rows = await systemDb("ds-fleet-choices").vehicle.groupBy({
+    by: ["fleet"],
+    where: { customerId, archived: false, NOT: [{ fleet: null }, { fleet: "" }] },
+    _count: true,
+  });
+  const names = rows.sort((a, b) => b._count - a._count).flatMap((r) => (r.fleet ? [r.fleet] : []));
+  return names.length ? names : null;
+});
+
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   const fsm = await getFsmUser();
   if (!fsm) return null;
@@ -128,14 +144,18 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const jar = await cookies();
   const wanted = jar.get(CLIENT_COOKIE)?.value;
   // The cookie holds a Customer id; a ds-job client id ("ul") left from the old portal is accepted too.
+  // Always one client: clients are never mixed.
   const client = clients.find((c) => c.id === wanted || c.key === wanted) ?? clients[0];
   const fleets = access.fleets(client);
-  const fleetChoices = fleets ?? fleetTypes(client);
+  const fleetsIn = async (c: ClientRef) => access.fleets(c) ?? (await fleetsInUse(c.id)) ?? fleetTypes(c);
+  const fleetTree: FleetTree = [{ client: client.name, types: fleetsByType(client, await fleetsIn(client), (f) => f) }];
+  const fleetChoices = fleetTree.flatMap((c) => c.types.flatMap((t) => [t.value, ...t.fleets.map((f) => f.value)]));
   // Stored with their client ("ul:Primary|ul:UPFL"): another client opens on all fleets, and back here the pick is kept.
-  const picked = fleetsOf(client, (jar.get(FLEET_COOKIE)?.value ?? "").split(FLEET_SEP));
+  const picked = (jar.get(FLEET_COOKIE)?.value ?? "").split(FLEET_SEP);
   return {
+    fleetTree,
     fleetChoices,
-    viewFleets: fleetChoices.filter((f) => picked.includes(f)),
+    viewFleets: fleetChoices.filter((f) => picked.includes(tickOf(client, clients, f))),
     id: u.id,
     email: u.email,
     fullName: u.fullName,

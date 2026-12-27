@@ -904,6 +904,17 @@ export const ndService = {
     });
   },
 
+  /** Why this person cannot use ND yet (no plant, or a plant that is not followed), in words for them; null when they can. */
+  async plantProblem(db: AppDb, actor: CurrentUser): Promise<string | null> {
+    try {
+      await ownSites(db, actor);
+      return null;
+    } catch (err) {
+      if (err instanceof ForbiddenError) return err.message;
+      throw err;
+    }
+  },
+
   async sites(db: AppDb, actor: CurrentUser): Promise<NdSite[]> {
     const own = await ownSites(db, actor);
     const all = await ndSource.sites();

@@ -17,6 +17,30 @@ type JtLast = {
   by: string;
 };
 type ZoLast = { added: number; updated: number; plates: string[]; at: string };
+type HeLast = {
+  at: string;
+  vehiclesRead: number;
+  changed: boolean;
+  clients: { client: string; added: number; madeActive: number; devicesAdded: number; devicesTakenOut: number }[];
+  clashes: string[];
+  error?: string;
+};
+
+/** "Unilever: 2 new vehicles, 1 device changed" for each client the run changed; "No changes" otherwise. */
+const heLine = (h: HeLast) => {
+  const parts = h.clients
+    .map((c) => {
+      const bits = [
+        c.added && `${c.added} new vehicle(s)`,
+        c.madeActive && `${c.madeActive} back in service`,
+        c.devicesAdded && `${c.devicesAdded} new device(s)`,
+        c.devicesTakenOut && `${c.devicesTakenOut} device(s) replaced`,
+      ].filter(Boolean);
+      return bits.length ? `${c.client.toUpperCase()}: ${bits.join(", ")}` : "";
+    })
+    .filter(Boolean);
+  return parts.length ? parts.join(" · ") : "No changes";
+};
 
 const when = (iso: string, tz: string) =>
   new Date(iso).toLocaleString("en-GB", { timeZone: tz, dateStyle: "medium", timeStyle: "short" });
@@ -34,10 +58,12 @@ export function IntegrationsAdmin({
   tz,
   jobTracker,
   zoho,
+  hetu,
 }: {
   clientName: string;
   tz: string;
-  jobTracker: { last: JtLast | null; auto: boolean; everyMinutes: number };
+  hetu: { on: boolean; last: HeLast | null; everyMinutes: number };
+  jobTracker: { companies: string[]; last: JtLast | null; auto: boolean; everyMinutes: number };
   zoho: {
     on: boolean;
     last: ZoLast | null;
@@ -54,9 +80,24 @@ export function IntegrationsAdmin({
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState<"" | "jt" | "zoho">("");
+  const [busy, setBusy] = useState<"" | "jt" | "zoho" | "company" | "hetu">("");
   const l = jobTracker.last;
   const z = zoho.last;
+  const h = hetu.last;
+
+  const syncHetuNow = async () => {
+    setBusy("hetu");
+    try {
+      const r = (await call("/api/v1/ds/admin/hetu", { method: "POST" })) as HeLast;
+      if (r.error) toast.error(`Hetu sync failed: ${r.error}`);
+      else toast.success(`Read ${r.vehiclesRead} vehicles from Hetu. ${heLine(r)}.`, { duration: 10_000 });
+      router.refresh();
+    } catch (err) {
+      toast.error(`Hetu sync failed: ${(err as Error).message}`);
+    } finally {
+      setBusy("");
+    }
+  };
 
   const upload = async (f: File) => {
     setBusy("jt");
@@ -77,6 +118,23 @@ export function IntegrationsAdmin({
       setBusy("");
     }
   };
+  const claim = async (company: string) => {
+    setBusy("company");
+    try {
+      await call("/api/v1/ds/admin/jobtracker", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ company }),
+      });
+      toast.success(`"${company}" now belongs to ${clientName}. Upload the same file again to add its visits.`, { duration: 10_000 });
+      router.refresh();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
+  const skipped = Object.entries(l?.skippedOtherCompanies ?? {}).filter(([c]) => !jobTracker.companies.includes(c));
   const checkZoho = async () => {
     setBusy("zoho");
     try {
@@ -104,13 +162,45 @@ export function IntegrationsAdmin({
   return (
     <div className="space-y-4">
       <section className="rounded-xl border p-4">
+        <h3 className="font-semibold">Hetu (DriveSense) vehicle list</h3>
+        <p className="text-muted-foreground mt-1 mb-3 text-sm">
+          The server reads Hetu&apos;s vehicle list with a read-only login and brings each vehicle&apos;s device and
+          status up to date, adding new installations. Same rules as uploading a Vehicle Information file. Nothing is
+          ever written to Hetu.
+        </p>
+        <div className="divide-y">
+          <Row k="Link">
+            {hetu.on
+              ? `On, every ${hetu.everyMinutes} minutes`
+              : "Off. Set the read-only Hetu login in the server settings (HETU_SQL_*)."}
+          </Row>
+          <Row k="Last sync">
+            {h
+              ? h.error
+                ? `${when(h.at, tz)} · failed: ${h.error}`
+                : `${when(h.at, tz)} · ${h.vehiclesRead} vehicles read · ${heLine(h)}`
+              : "Not yet"}
+          </Row>
+          {h?.clashes?.length ? <Row k="Devices moved between clients">{h.clashes.join(" ")}</Row> : null}
+        </div>
+        {hetu.on && (
+          <Button className="mt-3" variant="outline" disabled={!!busy} onClick={() => void syncHetuNow()}>
+            {busy === "hetu" ? <Loader2 className="animate-spin" /> : <RefreshCw />} Sync Hetu now
+          </Button>
+        )}
+      </section>
+
+      <section className="rounded-xl border p-4">
         <h3 className="font-semibold">Job Tracker import</h3>
         <p className="text-muted-foreground mt-1 mb-3 text-sm">
-          Upload the latest <b>vehicle_job_tracker_export</b> file from the Job Tracker. Only {clientName} vehicles are
-          taken; other companies are skipped. Visits already in the portal are never added twice, so you can upload the
+          Upload the latest <b>vehicle_job_tracker_export</b> file from the Job Tracker. Only the companies
+          that belong to {clientName} are taken; other companies are skipped. Visits already in the portal are never added twice, so you can upload the
           full export every time.
         </p>
         <div className="divide-y">
+          <Row k={`Companies of ${clientName}`}>
+            {jobTracker.companies.join(", ") || "None yet. Upload the file once, then choose the companies below."}
+          </Row>
           <Row k="Last import">
             {l
               ? `${when(l.at, tz)} · ${l.added} new record(s)${l.from ? ` (${l.from} to ${l.to})` : ""}${l.duplicatesMarked ? ` · ${l.duplicatesMarked} duplicate(s) marked` : ""} · by ${l.by}`
@@ -122,11 +212,16 @@ export function IntegrationsAdmin({
               : "Off. The server can pull it automatically once the Job Tracker has a download link (JOBTRACKER_EXPORT_URL)."}
           </Row>
           {l?.notInFleet?.length ? <Row k="Not in the fleet register">{l.notInFleet.join(", ")}</Row> : null}
-          {l && Object.keys(l.skippedOtherCompanies ?? {}).length ? (
-            <Row k="Other companies skipped">
-              {Object.entries(l.skippedOtherCompanies)
-                .map(([c, n]) => `${c} (${n})`)
-                .join(", ")}
+          {skipped.length ? (
+            <Row k="Skipped in the last file">
+              <span className="mb-2 block">Press a company if its vehicles belong to {clientName}.</span>
+              <span className="flex flex-wrap gap-2">
+                {skipped.map(([c, n]) => (
+                  <Button key={c} size="sm" variant="outline" disabled={!!busy} onClick={() => void claim(c)}>
+                    {c} ({n.toLocaleString()} rows)
+                  </Button>
+                ))}
+              </span>
             </Row>
           ) : null}
         </div>

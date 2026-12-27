@@ -1,14 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
+import { APP_NAME } from "@/lib/app-name";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "FieldServe", template: "%s · FieldServe" },
-  description: "Field service management: requests, work orders, dispatch, technicians and invoicing.",
+  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
+  description: "Fleet monitoring, devices, field visits, jobs and billing in one place.",
 };
 
 export const viewport: Viewport = {

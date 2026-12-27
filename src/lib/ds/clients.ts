@@ -32,9 +32,9 @@ export const KNOWN_CLIENTS: Record<string, ClientInfo> = {
     name: "Magnum (Wall's) Pakistan",
     shortName: "Magnum (Wall's)",
     tag: "Magnum",
-    /** POC: the new installation project (Hetu's POC group), kept apart until each vehicle moves to its TMICC fleet. */
-    fleetTypes: [...GENERAL.fleetTypes, "POC"],
   },
+  /** The new installation project (Hetu's POC group): a client of its own until each vehicle moves to its fleet. */
+  poc: { ...GENERAL, name: "POC", shortName: "POC", tag: "POC" },
   ne: {
     ...GENERAL,
     name: "Nestlé Pakistan",

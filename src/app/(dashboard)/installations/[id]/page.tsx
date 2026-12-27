@@ -4,9 +4,13 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { InstallationEditor } from "./installation-editor";
 import { PutOnHoldButton } from "../put-on-hold-button";
+import { PlaceLine } from "@/components/domain/place-line";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { NotFoundError } from "@/lib/errors";
 import { formatDay } from "@/lib/format";
+import type { Place } from "@/lib/geo";
+import { formatIn } from "@/lib/tz";
+import { companiesService } from "@/modules/companies";
 import { deviceOptionsService } from "@/modules/device-options";
 import { installationsService, type CustomerChoice, type InstallationDetail } from "@/modules/installations";
 import { DeleteRecordButton } from "@/components/delete-record-button";
@@ -14,14 +18,6 @@ import { deleteInstallationAction } from "@/modules/installations/installations.
 import { CompleteHeldButton } from "../complete-held-button";
 
 export const metadata: Metadata = { title: "Installation" };
-
-/** Straight-line distance between two points, in kilometres. */
-function distanceKm(aLat: number, aLng: number, bLat: number, bLng: number) {
-  const r = (x: number) => (x * Math.PI) / 180;
-  const h =
-    Math.sin(r(bLat - aLat) / 2) ** 2 + Math.cos(r(aLat)) * Math.cos(r(bLat)) * Math.sin(r(bLng - aLng) / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(h));
-}
 
 export default async function InstallationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -31,6 +27,7 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
   const db = dbFor(user);
   let i: InstallationDetail;
   let customers: CustomerChoice[];
+  const { timeZone } = await companiesService.getSettings(db, user);
   try {
     [i, customers] = await Promise.all([
       installationsService.get(db, user, id),
@@ -45,33 +42,17 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
       ? `https://www.openstreetmap.org/?mlat=${i.latitude}&mlon=${i.longitude}#map=17/${i.latitude}/${i.longitude}`
       : null;
 
-  const at = (pt: { lat: number; lng: number; accuracy: number | null; at: string }, label: string) => {
-    const away =
-      i.latitude != null && i.longitude != null ? distanceKm(pt.lat, pt.lng, i.latitude, i.longitude) : null;
-    return (
-      <p key={pt.at} className="text-muted-foreground text-sm">
-        {label} at {pt.lat.toFixed(5)}, {pt.lng.toFixed(5)}
-        {pt.accuracy != null ? ` (within ${pt.accuracy} m)` : ""} on {new Date(pt.at).toLocaleString()}
-        {away != null && (
-          <>
-            {" · "}
-            <span className={away > 1 ? "font-medium text-amber-600" : "text-emerald-600"}>
-              {away < 0.1 ? "at the install location" : `${away.toFixed(1)} km from the install location`}
-            </span>
-          </>
-        )}
-        {" · "}
-        <a
-          href={`https://www.openstreetmap.org/?mlat=${pt.lat}&mlon=${pt.lng}#map=17/${pt.lat}/${pt.lng}`}
-          target="_blank"
-          rel="noreferrer"
-          className="text-primary underline"
-        >
-          View where
-        </a>
-      </p>
-    );
-  };
+  const site = i.latitude != null && i.longitude != null ? { lat: i.latitude, lng: i.longitude } : null;
+  const at = (pt: Place, label: string) => (
+    <PlaceLine
+      key={pt.at}
+      label={label}
+      place={pt}
+      when={formatIn(new Date(pt.at), timeZone)}
+      site={site}
+      siteName="the install location"
+    />
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">

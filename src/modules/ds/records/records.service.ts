@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { CurrentUser } from "@/lib/ds/auth";
 import { newVehicleFleet } from "@/lib/ds/clients";
+import type { Fix } from "@/lib/geo";
 import { withAuditNote, type AppDb } from "@/lib/ds/db";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/ds/errors";
 import { exifGps } from "@/lib/ds/exif";
@@ -12,7 +13,9 @@ import type { Fleet } from "@/modules/ds/fleet";
 import { plateId, vehiclesService } from "@/modules/ds/vehicles";
 import { fsmKindOf } from "./records.kind";
 import { effectsPlan, moduleOf, validate } from "./records.rules";
-import type { RecordInput } from "./records.schema";
+import type { RecordInput, StartInput } from "./records.schema";
+import { holdsMany } from "./visit-photos";
+import { isFieldTech, momentOf, pointOf, withTrack } from "./records.track";
 
 const blank = (s?: string | null) => (s ? s : null);
 const json = (v: unknown) => (v == null ? Prisma.JsonNull : (v as Prisma.InputJsonValue));
@@ -44,7 +47,9 @@ export const recordsService = {
     code: string | null,
     input: RecordInput,
     /** New records only: who drafted it (the chatbot marks its drafts "to verify"). */
-    origin?: { needsVerify?: boolean; draftBy?: string; pastedFrom?: string; chatText?: string },
+    origin?: { needsVerify?: boolean; draftBy?: string; pastedFrom?: string; chatText?: string; extra?: Prisma.InputJsonObject },
+    /** The technician starts work on this visit now. */
+    begin?: StartInput,
   ) {
     let v: { id: string; plate: string } | undefined = fleet.vmap[input.vid];
     // An installation on a plate that is not in the fleet yet adds that vehicle (active, with transporter and region).
@@ -86,6 +91,7 @@ export const recordsService = {
       sig: json(input.sig ?? null),
     };
     const owner = input.deviceOwner || null;
+    const started = (extra: object) => (begin ? withTrack(extra, { start: pointOf(user, begin.fix, momentOf(begin.at)) }) : extra) as Prisma.InputJsonValue;
     if (!code) {
       const newCode = `pt-${randomUUID().replace(/-/g, "").slice(0, 12)}`;
       return withAuditNote(
@@ -104,8 +110,8 @@ export const recordsService = {
               status: input.status,
               source: "PORTAL",
               createdBy: user.fullName,
-              extra: owner ? { deviceOwner: owner } : {},
               ...(origin ?? {}),
+              extra: started({ ...(owner && { deviceOwner: owner }), ...origin?.extra }),
             },
           }),
       );
@@ -126,7 +132,7 @@ export const recordsService = {
           where: { id: r.id },
           data: {
             ...data,
-            extra: { ...((r.extra ?? {}) as object), deviceOwner: owner } as Prisma.InputJsonValue,
+            extra: started({ ...((r.extra ?? {}) as object), deviceOwner: owner }),
             ...(r.status === "Submitted" ? {} : { status: input.status }),
           },
         }),
@@ -167,13 +173,15 @@ export const recordsService = {
    * Submit and lock (legacy forms.js:193-207). On the FIRST submission the record's effects run (devices installed /
    * removed, vehicle activated, hardware ticks) — all in one transaction with the record itself.
    */
-  async submit(db: AppDb, user: CurrentUser, fleet: Fleet, code: string) {
+  async submit(db: AppDb, user: CurrentUser, fleet: Fleet, code: string, fix?: Fix | null, at?: string) {
     const errs = await recordsService.check(db, fleet, code);
     if (errs.length) throw new BadRequestError(`Cannot submit yet: ${errs.join("; ")}`, { _: errs });
     const r = await getOrThrow(db, code);
     if (r.status === "Submitted" && r.locked && !r.correction)
       throw new ConflictError("This record is already submitted.");
     const firstSubmit = !r.submittedAt;
+    const tech = firstSubmit && isFieldTech(user);
+    if (tech && !fix) throw new BadRequestError("Turn on your location and allow it, so we can record where you are.");
     const wasCorrection = r.correction as { reason?: string } | null;
 
     return db.$withTx(async () => {
@@ -191,6 +199,7 @@ export const recordsService = {
               status: "Submitted",
               locked: true,
               ...(firstSubmit ? { submittedAt: new Date(), submittedBy: user.fullName } : {}),
+              ...(tech ? { extra: withTrack(r.extra, { end: pointOf(user, fix, momentOf(at)) }) as Prisma.InputJsonValue } : {}),
               ...(wasCorrection
                 ? {
                     correction: Prisma.JsonNull,
@@ -506,6 +515,8 @@ export const recordsService = {
     file: File,
     category: string,
     gps?: { lat: number; lng: number } | null,
+    /** The labeled box (visit-photos.ts). */
+    slot: string | null = null,
   ) {
     const r = await getOrThrow(db, code);
     assertEditable(r);
@@ -530,10 +541,14 @@ export const recordsService = {
             sizeBytes: stored.size,
             kind,
             category,
+            slot,
             latitude: gps?.lat ?? null,
             longitude: gps?.lng ?? null,
           },
         });
+        // Taking a labeled photo (or a part's video) again replaces the old one, as on the installation form.
+        if (slot && !holdsMany(slot))
+          await db.attachment.deleteMany({ where: { entityType: "RECORD", entityId: r.id, slot, id: { not: a.id } } });
         // First GPS fix on the record comes from the first geotagged photo (legacy forms.js:162).
         if (gps && !r.gps)
           await db.serviceRecord.update({

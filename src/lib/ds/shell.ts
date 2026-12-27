@@ -1,11 +1,12 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { dbFor, getCurrentUser, type CurrentUser } from "./auth";
+import type { FleetTree } from "./fleet-types";
 import { getLayout } from "./layout-settings";
-import { applyLayout, FIELD_MENU, hrefOf, NAV, SUPPORT_MENU, TECH_ONLY, type NavItem } from "./nav";
-import { canWriteRecords, pageAllowed } from "./permissions";
+import { applyLayout, DISPATCH_MENU, FIELD_MENU, hrefOf, NAV, SUPPORT_MENU, TECH_ONLY, type NavItem } from "./nav";
+import { can, canWriteRecords, pageAllowed } from "./permissions";
 import { supportStaff } from "./role-titles";
-import { canSwitchView, homeFor, isAdminRole, VIEW_COOKIE, viewProfile, type AppRole, type View } from "./roles";
+import { canSwitchView, isAdminRole, isCustomer, VIEW_COOKIE, viewProfile, type AppRole, type View } from "./roles";
 import type { NavIcon } from "./nav";
 
 /** A DriveSense menu item as FSM's sidebar shows it (serializable). */
@@ -16,24 +17,37 @@ export type DsShell = {
   nav: DsNavLink[];
   clients: { id: string; key: string; name: string }[];
   customerId: string;
-  fleets: string[];
+  userId: string;
+  fleets: FleetTree;
   fleet: string[];
   /** The admin's view (Tech or Admin); null for people who cannot switch. */
   view: View | null;
   canCreate: boolean;
+  /** May download data (the "Export data" right). */
+  canExport: boolean;
+  /** May add a client (Admin › Clients). */
+  addsClients: boolean;
+  /** One of the client's own people: the short customer menu. */
+  customer: boolean;
+  /** A technician (or an admin looking at their view): only My work and Log a visit, and a plain top bar. */
+  field: boolean;
+  /** Core9's own technician: their phone's place goes to the live map, as in the technician app. */
+  sharesPlace: boolean;
   /** Where the phone bar's Home goes. */
   home: string;
 };
 
-/** The short menu per kind of person: the tech view three items, the admin view all but those of the tech view. */
+const isDispatcher = (user: { fsm: { role: string } }) => user.fsm.role === "DISPATCHER";
+
+/** The short menu per kind of person: the tech view two items, the admin view all but those of the tech view. */
 function menuFor(
-  user: { role: AppRole; roleTitle?: string | null } & Parameters<typeof canWriteRecords>[0],
+  user: { role: AppRole; roleTitle?: string | null; fsm: { role: string } } & Parameters<typeof canWriteRecords>[0],
   view: string | undefined,
   key: string,
 ) {
   if (supportStaff(user.roleTitle) && !isAdminRole(user.role)) return SUPPORT_MENU.includes(key);
   const profile = viewProfile(user.role, view);
-  if (profile === "field") return FIELD_MENU.includes(key) && (key !== "visit" || canWriteRecords(user));
+  if (profile === "field") return (isDispatcher(user) ? DISPATCH_MENU : FIELD_MENU).includes(key) && (key !== "visit" || canWriteRecords(user));
   if (TECH_ONLY.includes(key)) return profile !== "admin" && canWriteRecords(user);
   return true;
 }
@@ -58,14 +72,21 @@ export async function getDsShell(merged: readonly string[] = []): Promise<DsShel
   if (!user) return null;
   const nav = (await dsMenu(user)).nav.filter((n) => !merged.includes(n.key));
   const view = (await cookies()).get(VIEW_COOKIE)?.value;
+  const field = viewProfile(user.role, view) === "field" && !isDispatcher(user) && (isAdminRole(user.role) || !supportStaff(user.roleTitle));
   return {
     nav: nav.map((n) => ({ key: n.key, href: hrefOf(n), label: n.label, icon: n.icon })),
     clients: user.clients.map((c) => ({ id: c.id, key: c.key, name: c.name })),
     customerId: user.client.id,
-    fleets: user.fleetChoices,
+    userId: user.id,
+    fleets: user.fleetTree,
     fleet: user.viewFleets,
     view: canSwitchView(user.role) ? (viewProfile(user.role, view) === "field" ? "tech" : "admin") : null,
     canCreate: canWriteRecords(user),
-    home: homeFor(user.role, true, view),
+    canExport: can(user, "export"),
+    addsClients: user.role === "SUPER_ADMIN",
+    customer: isCustomer(user),
+    field,
+    sharesPlace: field && user.core9 && user.role === "STANDARD_USER",
+    home: field ? "/ds/field" : "/home",
   };
 }

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, ClipboardCheck, PlusCircle, Wrench } from "lucide-react";
+import { AlertTriangle, Wrench } from "lucide-react";
+import { EntryTypes } from "@/components/ds/domain/entry-types";
 import { sp, type SP } from "@/components/ds/domain/list-tools";
 import { RagBadge, StatusBadge } from "@/components/ds/domain/widgets";
 import { Button } from "@/components/ui/button";
@@ -9,9 +10,9 @@ import { dbFor, requireUser } from "@/lib/ds/auth";
 import { formatDay } from "@/lib/ds/format";
 import { canWriteRecords } from "@/lib/ds/permissions";
 import { supportStaff } from "@/lib/ds/role-titles";
-import { toVerify } from "@/modules/ds/copilot";
 import { loadNotes, notesByRecord } from "@/modules/ds/dnotes";
 import { loadFleet } from "@/modules/ds/fleet";
+import { assignedTo, assignedVisits } from "@/modules/ds/records/records.assigned";
 import { reqEvidence } from "@/modules/ds/records/records.rules";
 
 export const metadata: Metadata = { title: "My work" };
@@ -74,14 +75,15 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
 
   // 3. Open tampering cases.
   const cases = fleet.fCases.filter((c) => c.status !== "Closed");
-  const verify = toVerify(fleet).length;
   const drafts = fleet.fRecords
     .filter((r) => r.status !== "Submitted")
     .filter((r) => {
-      const by = fleet.recordExtra.get(r.id)?.createdById;
-      return !by || by === user.id;
+      const x = fleet.recordExtra.get(r.id);
+      return (!x?.createdById || x.createdById === user.id) && !assignedTo(x?.extra);
     })
     .slice(0, 10);
+
+  const assigned = await assignedVisits(user);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -92,22 +94,39 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
       </div>
 
       {canCreate && (
-        <Button asChild size="lg" className="h-14 w-full text-base">
-          <Link href="/ds/visit">
-            <PlusCircle className="size-5" /> Log a visit
-          </Link>
-        </Button>
+        <section className="space-y-2">
+          <h2 className="font-medium">New entry</h2>
+          <EntryTypes hrefOf={(key) => `/ds/visit?entry=${encodeURIComponent(key)}`} />
+        </section>
       )}
-      {verify > 0 && canCreate && (
-        <Link
-          href="/ds/records/verify"
-          className="hover:bg-accent flex items-center gap-2 rounded-xl border border-amber-500/60 p-3 text-sm"
-        >
-          <ClipboardCheck className="size-4 text-amber-600" />
-          <span>
-            <b>{verify}</b> chatbot draft{verify === 1 ? "" : "s"} to check
-          </span>
-        </Link>
+
+      {assigned.length > 0 && (
+        <section className="border-primary/50 rounded-xl border">
+          <h2 className="border-b px-4 py-3 font-medium">
+            Assigned to you <span className="text-muted-foreground font-normal">{assigned.length}</span>
+          </h2>
+          <ul className="divide-y">
+            {assigned.map((r) => (
+              <li key={r.id} className="flex items-center gap-3 px-4 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="font-mono font-medium">{r.plate}</div>
+                  <div className="text-muted-foreground text-xs">
+                    {r.type}
+                    {user.clients.length > 1 && ` · ${r.customer.name}`}
+                    {r.notes && ` · ${r.notes}`}
+                  </div>
+                </div>
+                {r.customerId === user.client.id ? (
+                  <Button asChild size="sm">
+                    <Link href={`/ds/records/${encodeURIComponent(r.code)}/edit`}>Open</Link>
+                  </Button>
+                ) : (
+                  <span className="text-muted-foreground text-xs">Pick {r.customer.name} at the top to open it</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section className="rounded-xl border">

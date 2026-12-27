@@ -47,7 +47,7 @@ export function LocationSharing() {
             accuracy: p.coords.accuracy,
             speed: p.coords.speed != null && p.coords.speed >= 0 ? p.coords.speed : null,
             heading: p.coords.heading != null && !Number.isNaN(p.coords.heading) ? p.coords.heading : null,
-          });
+          }).catch(() => undefined); // no signal: the next minute tries again
         },
         (err) => {
           if (err.code === err.PERMISSION_DENIED) {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Download } from "lucide-react";
-import { Counters, day, Empty, Freshness, MAX_ROWS, More, one, Pills, STATE, Tabs, time, VehicleCell, type SP } from "../tower-bits";
+import { day, Empty, Freshness, MAX_ROWS, More, one, Pills, STATE, Tabs, time, VehicleCell, type SP } from "../tower-bits";
 import { FleetPulse } from "../fleet-pulse";
 import { BackInUse, OutOfUse } from "../tower-controls";
 import { Badge } from "@/components/ui/badge";
@@ -10,14 +11,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { ndSourceIsLive } from "@/modules/nd";
-import { HEALTH_TABS, inHealthTab, TOWER_HOURS, towerService, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
+import { HEALTH_TABS, inHealthTab, OFFLINE_AGES, offlineAge, TOWER_HOURS, towerService, towerView, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
-export const metadata: Metadata = { title: "Vehicle health · Control tower" };
+export const metadata: Metadata = { title: "Vehicle health" };
 export const dynamic = "force-dynamic";
 
 const RED = "text-red-600 dark:text-red-400";
-const AMBER = "text-amber-600 dark:text-amber-400";
 
 export default async function TowerHealthPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
@@ -26,16 +26,17 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
   requirePagePermission(user, "/tower/health");
   const edit = !user.customRoleId || hasPermission(user.permissions, "tower:edit");
   const db = dbFor(user);
-  const customerId = one(sp.customer);
   const search = one(sp.search).trim();
-  const [rows, customers] = await Promise.all([towerService.health(db, user, { customerId, search }), towerService.customers(db, user)]);
+  const { filter, client, clients } = await towerView(db, user, one(sp.customer));
+  const rows = await towerService.health(db, user, { ...filter, search });
 
   const tab: HealthTab = HEALTH_TABS.find((t) => t.key === sp.tab)?.key ?? "offline";
+  const age = (tab === "offline" && OFFLINE_AGES.find((a) => a.key === sp.age)?.key) || "";
   const query = (over: Record<string, string> = {}) =>
-    new URLSearchParams(Object.entries({ tab, customer: customerId, search, ...over }).filter(([, v]) => v)).toString();
+    new URLSearchParams(Object.entries({ tab, customer: clients.length ? (client?.id ?? "") : "", search, age, ...over }).filter(([, v]) => v)).toString();
   const link = (over: Record<string, string>) => `/tower/health?${query(over)}`;
   const count = (t: HealthTab) => rows.filter((r) => inHealthTab(r, t)).length;
-  const list = rows.filter((r) => inHealthTab(r, tab));
+  const list = rows.filter((r) => inHealthTab(r, tab) && (!age || offlineAge(r.tower) === age));
   const newest = rows.reduce<Date | null>((a, r) => (r.tower?.checkedAt && (!a || r.tower.checkedAt > a) ? r.tower.checkedAt : a), null);
 
   return (
@@ -56,24 +57,19 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
       <Freshness live={ndSourceIsLive()} at={newest} />
       <Pills
         label="Client"
-        items={[{ id: "", name: "All clients", shortName: null }, ...customers].map((c) => ({
-          label: c.shortName ?? c.name,
-          href: link({ customer: c.id }),
-          on: customerId === c.id,
-        }))}
+        items={clients.map((c) => ({ label: c.shortName ?? c.name, href: link({ customer: c.id }), on: client?.id === c.id }))}
       />
-      <FleetPulse rows={rows} link={(t) => link({ tab: t })} />
-      <Counters
-        items={[
-          { label: "Online", value: count("online"), hint: `of ${rows.length.toLocaleString()} vehicles`, href: link({ tab: "online" }) },
-          { label: "Offline", value: count("offline"), hint: `No signal for ${TOWER_HOURS} hours`, href: link({ tab: "offline" }), tone: RED },
-          { label: "Not alerting", value: count("silent"), hint: "Online, but no alerts", href: link({ tab: "silent" }), tone: AMBER },
-          { label: "Camera blocked", value: count("camera"), hint: `In the last ${TOWER_HOURS} hours`, href: link({ tab: "camera" }), tone: AMBER },
-          { label: "Not in DriveSense", value: count("missing"), hint: "Number not known there", href: link({ tab: "missing" }) },
-        ]}
-      />
+      <FleetPulse rows={rows} client={client?.shortName ?? client?.name ?? "the fleet"} age={age} link={link} />
       <ScreenWidgets counters={false} />
-      <Tabs label="Vehicle health lists" current={tab} tabs={HEALTH_TABS.map((t) => ({ ...t, count: count(t.key), href: link({ tab: t.key }) }))} />
+      <Tabs label="Vehicle health lists" current={tab} tabs={HEALTH_TABS.map((t) => ({ ...t, count: count(t.key), href: link({ tab: t.key, age: "" }) }))} />
+      {age && (
+        <p className="text-sm">
+          Offline <b>{OFFLINE_AGES.find((a) => a.key === age)!.label.toLowerCase()}</b>: {list.length.toLocaleString()} vehicles.{" "}
+          <Link href={link({ age: "" })} className="text-primary hover:underline">
+            Show all offline
+          </Link>
+        </p>
+      )}
       <Card className="overflow-hidden p-0">
         <Table>
           <TableHeader>

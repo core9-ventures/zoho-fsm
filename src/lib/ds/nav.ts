@@ -47,10 +47,12 @@ export const NAV: NavItem[] = [
   { key: "admin", label: "Admin", icon: "admin", phase: 5 },
 ];
 
-/** The short menu of field staff: their to-do page, the visit form and the vehicles. */
 /** Support and Control Tower staff: the tampering cases (on Service) and the vehicles. */
 export const SUPPORT_MENU = ["service", "fleet"];
-export const FIELD_MENU = ["field", "visit", "fleet"];
+/** The menu of technicians: what they have to do, and logging it. A vehicle opens from their work list. */
+export const FIELD_MENU = ["field", "visit"];
+/** Dispatchers have the technicians' rights here, but plan the work, so they keep the vehicles. */
+export const DISPATCH_MENU = [...FIELD_MENU, "fleet"];
 /** Left out of the admin view: admins log a visit from Service, Installation or the vehicle's own page. */
 export const TECH_ONLY = ["field", "visit"];
 

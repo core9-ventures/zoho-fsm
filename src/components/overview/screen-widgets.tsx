@@ -3,12 +3,13 @@
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { ChartPanel, CounterGrid, ListPanel } from "./dash-parts";
+import { ExcelLink } from "./excel-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { placeOf, type MenuModule } from "@/lib/modules";
 import type { Chart, Dash } from "@/modules/overview/overview.types";
 
 /** `scope`: who is looking at which client and fleets, so kept numbers are never shown for another one. */
-type Frame = { menu: MenuModule[]; on: boolean; scope: string };
+type Frame = { menu: MenuModule[]; on: boolean; scope: string; /** The page's Excel button goes on its own counter line. */ excel?: string };
 const FrameContext = createContext<Frame>({ menu: [], on: false, scope: "" });
 export const WidgetFrame = FrameContext.Provider;
 
@@ -24,16 +25,16 @@ const hasData = (c: Chart) => (c.kind === "share" ? c.parts : c.rows).some((r) =
  * `counters={false}`: the screen has counters of its own. `line`: one thin line, for a screen without room (the chat).
  */
 export function ScreenWidgets({ counters = true, line = false }: { counters?: boolean; line?: boolean }) {
-  const { menu, on, scope } = useContext(FrameContext);
+  const { menu, on, scope, excel } = useContext(FrameContext);
   const pathname = usePathname();
   const place = placeOf(menu, pathname);
-  const key = on && place?.page.key && place.tab.href === pathname ? `${place.module.key}/${place.page.key}` : null;
+  const key = on && place?.page.key && place.tab.href === pathname ? place.page.key : null;
   const charts = !line && !!place && place.page.tabs[0].href === pathname;
   if (!key || (!counters && !charts)) return null;
-  return <Widgets key={`${scope}|${key}`} id={key} cacheKey={`${scope}|${key}`} counters={counters} charts={charts} line={line} />;
+  return <Widgets key={`${scope}|${key}`} id={key} cacheKey={`${scope}|${key}`} counters={counters} charts={charts} line={line} excel={excel} />;
 }
 
-function Widgets({ id, cacheKey, counters, charts, line }: { id: string; cacheKey: string; counters: boolean; charts: boolean; line: boolean }) {
+function Widgets({ id, cacheKey, counters, charts, line, excel }: { excel?: string; id: string; cacheKey: string; counters: boolean; charts: boolean; line: boolean }) {
   const [answer, setAnswer] = useState<Answer | null>(() => kept.get(cacheKey) ?? null);
   const [failed, setFailed] = useState(false);
 
@@ -68,6 +69,7 @@ function Widgets({ id, cacheKey, counters, charts, line }: { id: string; cacheKe
             {c.label} <b className="text-foreground tabular-nums">{c.value.toLocaleString()}</b>
           </span>
         ))}
+        {excel && <ExcelLink page={excel} className="ml-auto h-6" />}
       </div>
     );
 

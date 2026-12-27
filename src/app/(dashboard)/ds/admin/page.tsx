@@ -162,8 +162,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       </Panel>
     );
   } else if (tab === "integrations" && user.role === "SUPER_ADMIN") {
-    const st = await integrationStatus(db);
-    body = <IntegrationsAdmin clientName={user.client.name} tz={tz} jobTracker={st.jobTracker} zoho={st.zoho} />;
+    const st = await integrationStatus(db, user.client.key);
+    body = <IntegrationsAdmin clientName={user.client.name} tz={tz} jobTracker={st.jobTracker} zoho={st.zoho} hetu={st.hetu} />;
   } else if (tab === "clients" && user.role === "SUPER_ADMIN") {
     const clients = await clientsService.list(user);
     body = (

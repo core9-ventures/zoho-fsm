@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { CLIENT_COOKIE, FLEET_COOKIE, FLEET_SEP, getCurrentUser } from "@/lib/ds/auth";
-import { fleetKey } from "@/lib/ds/client-access";
+import { tickOf } from "@/lib/ds/client-access";
 
 /*
  * ds-job's modules/auth, cut down for FSM: sign-in, sign-out and passwords are FSM's (src/auth.ts, /login, /account),
@@ -19,7 +19,7 @@ const cookieOpts = {
 /** Client switcher: remember the workspace (an FSM Customer id; checked against the person's clients on every request). */
 export async function switchClientAction(clientId: string) {
   const user = await getCurrentUser();
-  if (!user || !user.clients.some((c) => c.id === clientId)) return { ok: false as const };
+  if (!user?.clients.some((c) => c.id === clientId)) return { ok: false as const };
   (await cookies()).set(CLIENT_COOKIE, clientId, cookieOpts);
   return { ok: true as const };
 }
@@ -32,6 +32,11 @@ export async function pickFleetAction(fleets: string[]) {
   const jar = await cookies();
   // Every fleet ticked is the same as none: all fleets.
   if (!fleets.length || user.fleetChoices.every((f) => fleets.includes(f))) jar.delete(FLEET_COOKIE);
-  else jar.set(FLEET_COOKIE, fleets.map((f) => fleetKey(user.client, f)).join(FLEET_SEP), cookieOpts);
+  else {
+    const ticks = fleets.map((f) => tickOf(user.client, user.clients, f)).join(FLEET_SEP);
+    // A browser drops a cookie over 4 KB without a word.
+    if (encodeURIComponent(ticks).length > 3800) return { ok: false as const, tooMany: true };
+    jar.set(FLEET_COOKIE, ticks, cookieOpts);
+  }
   return { ok: true as const };
 }

@@ -49,9 +49,13 @@ export type Access = {
   perms: readonly Perm[];
   hiddenPages: readonly string[];
   hiddenFields: readonly string[];
+  /** Looking at all clients: everything can be read, nothing that belongs to a client can be changed. */
+  readOnly?: boolean;
 };
 
-export const can = (a: Pick<Access, "perms">, perm: Perm) => a.perms.includes(perm);
+const WRITE_PERMS: Perm[] = ["create", "pics", "inventory"];
+export const can = (a: Pick<Access, "perms" | "readOnly">, perm: Perm) =>
+  a.perms.includes(perm) && !(a.readOnly && WRITE_PERMS.includes(perm));
 
 /** Billing (invoices, delivery notes, rates, finance): admin roles only. */
 export const canSeeBilling = (a: Pick<Access, "role">) => isAdminRole(a.role);
@@ -60,11 +64,12 @@ export const isPortalAdmin = (a: Access) => a.role === "SUPER_ADMIN" || can(a, "
 /** Users page (old portal: Super Admin or the `users` permission). */
 export const canManageUsers = (a: Access) => a.role === "SUPER_ADMIN" || can(a, "users");
 /** Records: `create` or an admin role. */
-export const canWriteRecords = (a: Access) => can(a, "create") || isAdminRole(a.role);
+export const canWriteRecords = (a: Access) => !a.readOnly && (can(a, "create") || isAdminRole(a.role));
 /** Devices and moves: `inventory`, `create` or an admin role. */
-export const canWriteDevices = (a: Access) => can(a, "inventory") || can(a, "create") || isAdminRole(a.role);
+export const canWriteDevices = (a: Access) =>
+  !a.readOnly && (can(a, "inventory") || can(a, "create") || isAdminRole(a.role));
 /** Anything else that changes data (vehicles, boards…): everyone except Viewers. */
-export const canWrite = (a: Access) => a.role !== "VIEWER";
+export const canWrite = (a: Access) => !a.readOnly && a.role !== "VIEWER";
 export const fieldHidden = (a: Pick<Access, "hiddenFields">, field: HideableField) => a.hiddenFields.includes(field);
 
 /** Pages that can never be hidden from a person who may otherwise open them. */

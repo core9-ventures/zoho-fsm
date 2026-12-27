@@ -9,19 +9,22 @@ import { hasPermission } from "@/lib/permissions";
 import { ndSourceIsLive } from "@/modules/nd";
 import {
   CASE_STAGE_LABEL,
+  DRIVER_DAY,
   inHealthTab,
+  NOISY_DAY,
   OUTCOME_LABEL,
   SAFETY_TYPES,
   SCORE_DAYS,
   SEVERITY,
   towerService,
+  towerView,
   typesOf,
   type Severity,
   type TowerVehicleRow,
 } from "@/modules/tower";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
-export const metadata: Metadata = { title: "Safety · Control tower" };
+export const metadata: Metadata = { title: "Safety alerts" };
 export const dynamic = "force-dynamic";
 
 const TABS = ["alerts", "risk", "cover", "cases"] as const;
@@ -38,20 +41,20 @@ export default async function TowerSafetyPage({ searchParams }: { searchParams: 
   requirePagePermission(user, "/tower/safety");
   const edit = !user.customRoleId || hasPermission(user.permissions, "tower:edit");
   const db = dbFor(user);
-  const customerId = one(sp.customer);
+  const { filter, client, clients } = await towerView(db, user, one(sp.customer));
   const search = one(sp.search).trim();
   const tab = TABS.find((t) => t === sp.tab) ?? "alerts";
   const severity = SEVERITIES.find((s) => s === sp.severity);
+  const show = sp.show === "noisy" || sp.show === "driver" ? sp.show : "";
   const status = Object.keys(STATUSES).find((s) => s === sp.status);
-  const f = { customerId, search };
+  const f = { ...filter, search };
 
-  const [alerts, highNew, vehicles, points, allCases, customers] = await Promise.all([
+  const [alerts, highNew, vehicles, points, allCases] = await Promise.all([
     towerService.alerts(db, user, { ...f, types: severity && typesOf(severity), status, take: tab === "alerts" ? MAX_ROWS : 0 }),
     towerService.alerts(db, user, { ...f, types: typesOf("HIGH"), status: "NEW", take: 0 }),
     towerService.health(db, user, f),
     towerService.points(db),
     towerService.cases(db, user, f),
-    towerService.customers(db, user),
   ]);
   const words = search.toLowerCase();
   const cases = allCases.filter((c) => !words || [c.vehicle.plate, c.vehicle.transporter].some((x) => x?.toLowerCase().includes(words)));
@@ -62,6 +65,7 @@ export default async function TowerSafetyPage({ searchParams }: { searchParams: 
       const p = points.get(v.id);
       return p ? [{ ...v, ...p }] : [];
     })
+    .filter((v) => !show || (show === "noisy" ? v.high > NOISY_DAY * SCORE_DAYS : v.driver > DRIVER_DAY * SCORE_DAYS))
     .sort((a, b) => b.points - a.points || a.plate.localeCompare(b.plate));
   const newest = vehicles.reduce<Date | null>(
     (a, r) => (r.tower?.alertsReadAt && (!a || r.tower.alertsReadAt > a) ? r.tower.alertsReadAt : a),
@@ -69,16 +73,16 @@ export default async function TowerSafetyPage({ searchParams }: { searchParams: 
   );
 
   const link = (over: Record<string, string>) => {
-    const all = { tab, customer: customerId, search, severity: severity ?? "", status: status ?? "", ...over };
+    const all = { tab, customer: clients.length ? (client?.id ?? "") : "", search, severity: severity ?? "", status: status ?? "", show, ...over };
     return `/tower/safety?${new URLSearchParams(Object.entries(all).filter(([, v]) => v))}`;
   };
-  const go = (t: string) => link({ tab: t, severity: "", status: "" });
+  const go = (t: string) => link({ tab: t, severity: "", status: "", show: "" });
   const total = { alerts: alerts.total, risk: risk.length, cover: noCover.length, cases: cases.length }[tab];
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <div className="max-w-2xl">
-        <h1 className="text-2xl font-semibold tracking-tight">Safety</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Safety alerts</h1>
         <p className="text-muted-foreground text-sm">
           Driving alerts of the last {SCORE_DAYS} days. Alerts belong to vehicles; no driver names are shown or stored.
         </p>
@@ -86,11 +90,7 @@ export default async function TowerSafetyPage({ searchParams }: { searchParams: 
       <Freshness live={ndSourceIsLive()} at={newest} />
       <Pills
         label="Client"
-        items={[{ id: "", name: "All clients", shortName: null }, ...customers].map((c) => ({
-          label: c.shortName ?? c.name,
-          href: link({ customer: c.id }),
-          on: customerId === c.id,
-        }))}
+        items={clients.map((c) => ({ label: c.shortName ?? c.name, href: link({ customer: c.id }), on: client?.id === c.id }))}
       />
       <Counters
         items={[
@@ -134,6 +134,16 @@ export default async function TowerSafetyPage({ searchParams }: { searchParams: 
             ]}
           />
         </div>
+      )}
+      {tab === "risk" && (
+        <Pills
+          label="Which vehicles"
+          items={[
+            { label: "All with alerts", href: link({ show: "" }), on: !show },
+            { label: `Over ${NOISY_DAY} serious alerts a day`, href: link({ show: "noisy" }), on: show === "noisy" },
+            { label: `Over ${DRIVER_DAY} drowsy or phone alerts a day`, href: link({ show: "driver" }), on: show === "driver" },
+          ]}
+        />
       )}
       {tab === "risk" && (
         <p className="text-muted-foreground text-sm">

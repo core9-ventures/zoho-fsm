@@ -11,7 +11,7 @@ export const PERMISSION_RESOURCES = [
   { key: "devices", label: "Device stock" },
   { key: "dispatch", label: "Dispatch board" },
   { key: "liveMap", label: "Live map" },
-  { key: "tower", label: "Control tower" },
+  { key: "tower", label: "Monitoring" },
   { key: "nd", label: "Non Dedicated (ND)" },
   { key: "customers", label: "Customers" },
   { key: "assets", label: "Assets" },

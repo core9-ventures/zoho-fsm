@@ -14,11 +14,38 @@ import { planInstallBackfill, type InstallRecord } from "./install-sync";
  * becomes service and installation records.
  * - Same rules and record ids as the imports so far (jt- + md5(vehicle|date|type|device|occurrence)), so a row is
  *   never added twice however often the same export is loaded.
- * - Only the companies set for a client are taken (Unilever: "Unilever Trucks"); every other company is skipped.
+ * - Only the companies set for a client are taken (Unilever: "Unilever Trucks", the others on Admin); every other company
+ *   is skipped and named in the summary, so an admin can say whose it is.
  * - A visit already on file from another source on the same vehicle and day is marked as a duplicate of the Job
  *   Tracker one (voided + dupOf); nothing is ever deleted.
  */
-export const COMPANIES: Record<string, string[]> = { ul: ["Unilever Trucks"] }; // e.g. mg: ["Magnum Primary"]
+export const COMPANIES: Record<string, string[]> = { ul: ["Unilever Trucks"] };
+/** The Job Tracker company names an admin gave to a client (its settings). */
+export const COMPANIES_KEY = "jobtracker_companies";
+const namesIn = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** The Job Tracker companies whose rows belong to this client. */
+export async function companiesOf(db: AppDb, clientKey: string): Promise<string[]> {
+  const row = await db.customerSetting.findFirst({ where: { key: COMPANIES_KEY } });
+  return [...new Set([...(COMPANIES[clientKey] ?? []), ...namesIn(row?.value)])];
+}
+
+/** Gives a Job Tracker company to this client. One company belongs to one client, so a visit is never in two registers. */
+export async function addCompany(db: AppDb, client: JobsClient, name: string): Promise<string[]> {
+  const mine = await companiesOf(db, client.key);
+  if (mine.includes(name)) return mine;
+  const others = await systemDb("job-tracker-companies").customer.findMany({
+    where: { companyId: client.companyId, id: { not: client.id } },
+    select: { name: true, legacyId: true, customerSettings: { where: { key: COMPANIES_KEY }, select: { value: true } } },
+  });
+  const owner = others.find((o) => [...(COMPANIES[o.legacyId ?? ""] ?? []), ...o.customerSettings.flatMap((s) => namesIn(s.value))].includes(name));
+  if (owner) throw new BadRequestError(`"${name}" already belongs to ${owner.name}.`);
+  const all = [...mine, name];
+  const row = await db.customerSetting.findFirst({ where: { key: COMPANIES_KEY } });
+  if (row) await db.customerSetting.update({ where: { id: row.id }, data: { value: all } });
+  else await db.customerSetting.create({ data: { companyId: client.companyId, customerId: client.id, key: COMPANIES_KEY, value: all } });
+  return all;
+}
 
 /** The client an import or sync writes for: its Customer id, ds-job key ("ul") and FSM company. */
 export type JobsClient = Pick<ClientRef, "id" | "key" | "companyId">;
@@ -143,9 +170,9 @@ export function buildRecords(
   client: string,
   /** Staff names: raw spelling (lower case) → canonical name. */
   staff: Record<string, string> = {},
+  companies: readonly string[] = COMPANIES[client] ?? [],
 ) {
   const tech = techHeader(parsed.hdr);
-  const companies = COMPANIES[client] ?? [];
   const V: Record<string, JtVehicle> = {};
   for (const v of base.vehicles) V[v.id] = v;
   const have = new Set(base.records.map((r) => r.id));
@@ -268,6 +295,7 @@ export async function importJobTracker(
     },
     client.key,
     staff,
+    await companiesOf(db, client.key),
   );
   const dates = added.map((r) => r.date).sort();
   const summary: JobTrackerSummary = {

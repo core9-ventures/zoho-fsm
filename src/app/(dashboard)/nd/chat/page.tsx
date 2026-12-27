@@ -4,7 +4,7 @@ import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/au
 import { ndService } from "@/modules/nd";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
-export const metadata: Metadata = { title: "Gate support" };
+export const metadata: Metadata = { title: "ND team chat" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -14,6 +14,16 @@ export default async function NdChatPage({ searchParams }: { searchParams: Searc
   requireRole(user, ["ADMIN", "DISPATCHER", "GATE_STAFF"]);
   requirePagePermission(user, "/nd/chat");
   const db = dbFor(user);
+  const problem = await ndService.plantProblem(db, user);
+  if (problem)
+    return (
+      <div className="mx-auto max-w-xl space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">ND team chat</h1>
+        <p role="alert" className="text-muted-foreground">
+          {problem}
+        </p>
+      </div>
+    );
   const sites = await ndService.sites(db, user);
   const asked = typeof sp.site === "string" ? sp.site : "";
   const site = sites.find((s) => s.code === asked)?.code ?? sites[0]?.code ?? "";
@@ -25,8 +35,8 @@ export default async function NdChatPage({ searchParams }: { searchParams: Searc
 
   return (
     // The chat fills the whole area under the top bar, edge to edge, so more messages fit (like WhatsApp Web).
-    <div className="-m-4 flex h-[calc(100svh-3.5rem)] flex-col md:-m-6">
-      <h1 className="sr-only">Gate support</h1>
+    <div className="-m-4 flex h-[calc(100%+2rem)] flex-col md:-m-6 md:h-[calc(100%+3rem)]">
+      <h1 className="sr-only">ND team chat</h1>
       <ScreenWidgets line />
       <NdChat
         key={site}

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { ENTRY_TYPES } from "@/components/ds/domain/entry-types";
+import { sp, type SP } from "@/components/ds/domain/list-tools";
 import { VisitPicker } from "@/components/ds/domain/visit-picker";
 import { requireUser } from "@/lib/ds/auth";
 import { canWriteRecords } from "@/lib/ds/permissions";
@@ -9,7 +11,9 @@ import { ScreenWidgets } from "@/components/overview/screen-widgets";
 export const metadata: Metadata = { title: "Log a visit" };
 
 /** Log a visit: pick the vehicle, then what was done. The visit form opens already filled in. */
-export default async function VisitPage() {
+export default async function VisitPage({ searchParams }: { searchParams: Promise<SP> }) {
+  const wanted = sp(await searchParams, "entry");
+  const entry = ENTRY_TYPES.find((e) => e.key === wanted)?.key;
   const user = await requireUser();
   if (!canWriteRecords(user)) redirect("/ds/dashboard");
   const fleet = await loadFleet(user);
@@ -27,7 +31,7 @@ export default async function VisitPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Log a visit</h1>
         <p className="text-muted-foreground text-sm">Pick the vehicle, then what you did.</p>
       </div>
-      <VisitPicker vehicles={vehicles} />
+      <VisitPicker key={entry ?? "all"} vehicles={vehicles} entry={entry} />
       <ScreenWidgets />
     </div>
   );

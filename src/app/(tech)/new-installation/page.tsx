@@ -17,8 +17,8 @@ export default async function NewInstallationPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Installation</h1>
-        <p className="text-muted-foreground text-sm">Record a device installed on a new vehicle.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">New entry</h1>
+        <p className="text-muted-foreground text-sm">Installation, uninstallation, tampering or removal: choose the type first.</p>
       </div>
       <NewInstallationForm customers={customers} deviceOptions={deviceOptions} />
     </div>

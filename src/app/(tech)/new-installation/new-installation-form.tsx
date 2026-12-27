@@ -43,23 +43,10 @@ import {
 } from "@/modules/installations/installations.schema";
 import { useDeviceAutofill, type DeviceAutofill, type DeviceSearchResult } from "@/lib/use-device-autofill";
 import type { DeviceLookup } from "@/modules/devices/devices.schema";
+import { readFix } from "@/lib/geo";
 import { useVehicleAutofill, type VehicleAutofill, type VehicleSearchResult } from "@/lib/use-vehicle-autofill";
 import { HeldPhotos } from "./held-photos";
 import { InstallationPhotos, type PendingFile } from "./installation-photos";
-
-type Fill = { lat: number; lng: number; accuracy: number };
-
-/** Reads where the phone is right now (the browser asks permission); null when it is blocked or unavailable. */
-function readFill(timeout: number): Promise<Fill | null> {
-  return new Promise((resolve) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout, maximumAge: 0 },
-    );
-  });
-}
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -410,7 +397,7 @@ export function NewInstallationForm({
     try {
       let res: Awaited<ReturnType<typeof holdInstallationAction>>;
       try {
-        const fill = await readFill(8_000);
+        const fill = await readFix(8_000);
         res = await holdInstallationAction(held?.id ?? null, {
           ...values(),
           fill,
@@ -489,7 +476,7 @@ export function NewInstallationForm({
     try {
       let res: Awaited<ReturnType<typeof createInstallationAction>>;
       try {
-        const fill = await readFill(15_000);
+        const fill = await readFix(15_000);
         if (!fill) {
           setFormError(
             "We could not get your location. Turn on location, allow it for this site in your browser settings, and tap Add Record again. It is needed to record that you are on site.",

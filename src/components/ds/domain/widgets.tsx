@@ -161,6 +161,11 @@ export const RAG_BADGE: Record<string, { label: string; className: string }> = {
   r: { label: "Missed", className: "bg-red-600/15 text-red-700 dark:text-red-300" },
 };
 
+/** The client under a plate or serial number, only while looking at all clients. */
+export function ClientName({ of }: { of: { client?: string } | undefined }) {
+  return of?.client ? <div className="text-muted-foreground text-xs">{of.client}</div> : null;
+}
+
 export function RagBadge({ rag }: { rag: string }) {
   const b = RAG_BADGE[rag];
   if (!b) return <span className="text-muted-foreground text-xs">—</span>;

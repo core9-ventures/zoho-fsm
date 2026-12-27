@@ -9,6 +9,7 @@ import {
   CrossTenantWriteError,
   FLEET_LOOKUP_MODELS,
   OutsideFleetsError,
+  PickClientError,
   rewriteOperation,
   scopeWhere,
   vehicleFleetWhere,
@@ -176,7 +177,7 @@ export function createDb(ctx: DbContext) {
             try {
               rewritten = rewriteOperation(model, operation, args, ctx, fleets);
             } catch (e) {
-              if (e instanceof CrossTenantWriteError || e instanceof OutsideFleetsError)
+              if (e instanceof CrossTenantWriteError || e instanceof OutsideFleetsError || e instanceof PickClientError)
                 throw new ForbiddenError(e.message);
               throw e;
             }
@@ -208,7 +209,9 @@ export function createDb(ctx: DbContext) {
                       : ((result as any)?.companyId ?? (model === "Company" ? (result as any)?.id : null)),
                   customerId:
                     ctx.kind === "tenant"
-                      ? ctx.customerId
+                      ? ctx.customerIds
+                        ? null
+                        : ctx.customerId
                       : ((result as any)?.customerId ?? (model === "Customer" ? (result as any)?.id : null)),
                   entityType: AUDIT_ENTITY[model] ?? model,
                   entityId,
@@ -240,7 +243,7 @@ export function createDb(ctx: DbContext) {
 export type AppDb = ReturnType<typeof createDb>;
 
 /** The client a tenant context is for: an FSM Customer with ds-job data (ClientRef has both fields). */
-export type ClientScope = { id: string; companyId: string };
+export type ClientScope = { id: string; companyId: string; /** All clients: their Customer ids. */ ids?: readonly string[] };
 
 /**
  * `fleets` is asked for every time, so no caller can forget the limit: `user.fleets`, or null for a background job.
@@ -250,7 +253,14 @@ export const tenantContext = (
   client: ClientScope,
   userId: string | null,
   fleets: readonly string[] | null,
-): DbContext => ({ kind: "tenant", companyId: client.companyId, customerId: client.id, userId, fleets });
+): DbContext => ({
+  kind: "tenant",
+  companyId: client.companyId,
+  customerId: client.id,
+  ...(client.ids ? { customerIds: client.ids } : {}),
+  userId,
+  fleets,
+});
 
 export const systemContext = (reason: string, userId: string | null = null): DbContext => ({
   kind: "system",

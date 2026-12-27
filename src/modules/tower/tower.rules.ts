@@ -29,6 +29,11 @@ export const SAFETY_TYPES: Record<string, { label: string; severity: Severity }>
 };
 export const SAFETY_KEYS = Object.keys(SAFETY_TYPES);
 export const typesOf = (severity: Severity) => SAFETY_KEYS.filter((k) => SAFETY_TYPES[k].severity === severity);
+/** The serious alerts that are about the driver, not about the road. */
+export const DRIVER_KEYS = ["fatigueDriving", "makeCalls"];
+/** Serious alerts a day over the scored days. Above NOISY_DAY the camera setting is the likelier cause than the driving. Core9's proposal. */
+export const NOISY_DAY = 50;
+export const DRIVER_DAY = 10;
 export const CAMERA_TYPE = "probeOcclusionAlarm";
 
 export type HealthState = "WORKING" | "SILENT" | "OFFLINE" | "NOT_FOUND" | "WAITING" | "OUT";
@@ -54,6 +59,22 @@ export function healthOf(v: HealthRow | null | undefined): HealthState {
   return v.alertsReadAt && old(v.lastAlertAt, v.alertsReadAt) ? "SILENT" : "WORKING";
 }
 
+/** The offline vehicles by how long they have been away: each group is a different job. */
+export const OFFLINE_AGES = [
+  { key: "short", label: "2 to 10 days", todo: "Ask the transporter" },
+  { key: "redo", label: "10 to 30 days", todo: "Plan a redo" },
+  { key: "long", label: "Over 30 days", todo: "Check if the device should come out" },
+  { key: "never", label: "Never online", todo: "Check the installation" },
+] as const;
+export type OfflineAge = (typeof OFFLINE_AGES)[number]["key"];
+
+/** Counted up to the newest reading, as healthOf does. */
+export function offlineAge(v: Pick<HealthRow, "lastSeenAt" | "checkedAt"> | null | undefined): OfflineAge {
+  if (!v?.lastSeenAt || !v.checkedAt) return "never";
+  const days = (v.checkedAt.getTime() - v.lastSeenAt.getTime()) / 86_400_000;
+  return days > 30 ? "long" : days > 10 ? "redo" : "short";
+}
+
 export const HEALTH_TABS = [
   { key: "offline", label: "Offline" },
   { key: "silent", label: "Not alerting" },
@@ -61,6 +82,7 @@ export const HEALTH_TABS = [
   { key: "missing", label: "Not in DriveSense" },
   { key: "waiting", label: "Not read yet" },
   { key: "out", label: "Out of use" },
+  { key: "working", label: "Working" },
   { key: "online", label: "Online" },
 ] as const;
 export type HealthTab = (typeof HEALTH_TABS)[number]["key"];
@@ -70,6 +92,8 @@ export function inHealthTab(v: { state: HealthState; blocked: number }, tab: Hea
   switch (tab) {
     case "online":
       return v.state === "WORKING" || v.state === "SILENT";
+    case "working":
+      return v.state === "WORKING";
     case "offline":
       return v.state === "OFFLINE";
     case "silent":

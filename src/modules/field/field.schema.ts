@@ -1,5 +1,6 @@
 import type { AppointmentStatus, AttachmentKind, Priority, WorkOrderStatus } from "@prisma/client";
 import { z } from "zod";
+import type { Place } from "@/lib/geo";
 import { idParam, optionalText } from "@/lib/validation";
 import type { EvidenceDto, IssueDto, ServiceFormContext, ServiceFormDto, VoiceNoteDto } from "@/modules/work-orders";
 
@@ -113,6 +114,46 @@ export type FieldJobDetail = {
 };
 
 export type PartOption = { id: string; name: string; sku: string | null };
+
+/** Why a vehicle needs a visit: a repair (redo), the quarterly service, or a device to take out. */
+export type NearbyKind = "REDO" | "SERVICE" | "REMOVAL";
+export const NEARBY_LABEL: Record<NearbyKind, string> = { REDO: "Redo", SERVICE: "Service", REMOVAL: "Removal" };
+/** How far around a technician vehicles are looked for (kilometres). */
+export const NEARBY_KM = 50;
+
+/** A vehicle near a technician that needs a visit. */
+export type NearbyVehicle = {
+  id: string;
+  plate: string;
+  customer: string;
+  transporter: string | null;
+  kind: NearbyKind;
+  why: string[];
+  lat: number;
+  lng: number;
+  /** When it was there: its newest alert with a position. */
+  seenAt: string;
+  km: number;
+};
+
+export const assignNearbySchema = z.object({
+  technicianId: idParam,
+  vehicleId: idParam,
+  kind: z.enum(["REDO", "SERVICE", "REMOVAL"]),
+});
+export type AssignNearbyInput = z.infer<typeof assignNearbySchema>;
+
+/** One piece of work and where the technician was when it started and ended. */
+export type JobStop = {
+  id: string;
+  technician: string;
+  what: string;
+  customer: string;
+  href: string;
+  site: { lat: number; lng: number } | null;
+  start: Place | null;
+  end: Place | null;
+};
 
 export type LiveTechnician = {
   id: string;

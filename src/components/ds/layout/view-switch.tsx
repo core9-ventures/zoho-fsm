@@ -2,42 +2,31 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { Undo2 } from "lucide-react";
 import { toast } from "sonner";
-import { VIEWS, type View } from "@/lib/ds/roles";
-import { cn } from "@/lib/ds/utils";
+import { Button } from "@/components/ui/button";
+import type { View } from "@/lib/ds/roles";
 import { setMyViewAction } from "@/lib/ds/view.actions";
 
-/** Tech | Admin, for admins only: changes the menu and opens that view's home page. In the top bar, or the phone menu. */
-export function ViewSwitch({ view, className, onPicked }: { view: View; className?: string; onPicked?: () => void }) {
+/** Admins only: look at the short menu technicians work with, or go back. It opens that view's home page. */
+export function useView() {
   const router = useRouter();
   const [pending, start] = useTransition();
   const pick = (v: View) =>
     start(async () => {
       const res = await setMyViewAction(v);
       if (!res.ok) toast.error(res.error);
-      else {
-        onPicked?.();
-        router.push(v === "tech" ? "/ds/field" : "/ds/dashboard");
-      }
+      else router.push(v === "tech" ? "/ds/field" : "/home");
     });
+  return { pending, pick };
+}
+
+/** Shown only while an admin looks at the technician view, so nobody is left in it by accident. */
+export function BackToOffice() {
+  const { pending, pick } = useView();
   return (
-    <div role="group" aria-label="View" className={cn("bg-muted flex shrink-0 rounded-md p-0.5", className)}>
-      {VIEWS.map(([k, label]) => (
-        <button
-          key={k}
-          type="button"
-          aria-pressed={k === view}
-          disabled={pending || k === view}
-          onClick={() => pick(k)}
-          className={cn(
-            "flex-1 rounded px-2.5 py-1 text-xs font-medium transition-colors",
-            k === view ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
-            pending && "opacity-60",
-          )}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <Button size="sm" disabled={pending} onClick={() => pick("admin")}>
+      <Undo2 /> Office view
+    </Button>
   );
 }

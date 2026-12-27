@@ -32,6 +32,16 @@ export default async function NdEntriesPage({ searchParams }: { searchParams: Se
   requireRole(user, ["ADMIN", "DISPATCHER", "GATE_STAFF"]);
   requirePagePermission(user, "/nd/entries");
   const db = dbFor(user);
+  const problem = await ndService.plantProblem(db, user);
+  if (problem)
+    return (
+      <div className="mx-auto max-w-xl space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">Pre-trip inspection</h1>
+        <p role="alert" className="text-muted-foreground">
+          {problem}
+        </p>
+      </div>
+    );
   const q = ndEntryListQuerySchema.parse(sp);
   const live = ndSourceIsLive();
   // The dropdowns come from DriveSense when it is set up; if it cannot be reached, the page still shows the entries.
@@ -76,7 +86,7 @@ export default async function NdEntriesPage({ searchParams }: { searchParams: Se
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Pre-trip inspection</h1>
         <p className="text-muted-foreground text-sm">
-          The gate sends the vehicle with its Bilty photo; the bot tests the vehicle before its trip.{" "}
+          The ND technician sends the vehicle with its Bilty photo; the bot tests the vehicle before its trip.{" "}
           {live
             ? "Plants and vehicles come from DriveSense (trips of yesterday, today and tomorrow that are still open)."
             : "Dropdowns use dummy data until DriveSense is set up."}
@@ -145,7 +155,7 @@ export default async function NdEntriesPage({ searchParams }: { searchParams: Se
             {result.items.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-muted-foreground py-10 text-center">
-                  No entries yet. Submit one above, or send a vehicle number in Gate support.
+                  No entries yet. Submit one above, or send a vehicle number in the ND team chat.
                 </TableCell>
               </TableRow>
             ) : (

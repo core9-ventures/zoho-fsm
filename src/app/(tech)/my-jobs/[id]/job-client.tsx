@@ -38,6 +38,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { copyText } from "@/lib/clipboard";
+import { readFix } from "@/lib/geo";
 import { cn } from "@/lib/utils";
 import { missingSlotPhotos } from "@/modules/work-orders/evidence";
 import { mapsUrl } from "@/modules/customers/customers.schema";
@@ -61,16 +62,10 @@ import {
   type PartOption,
 } from "@/modules/field/field.schema";
 
-/** One quick GPS reading for check-in/out; never blocks the action if it fails or is denied. */
-function readLocation(): Promise<LocationInput | null> {
-  if (typeof navigator === "undefined" || !navigator.geolocation) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
-      () => resolve(null),
-      { enableHighAccuracy: false, timeout: 4000, maximumAge: 60_000 },
-    );
-  });
+/** Where the technician is when they start or end the job; never blocks the action if it fails or is denied. */
+async function readLocation(): Promise<LocationInput | null> {
+  const fix = await readFix(8_000, 30_000);
+  return fix && { latitude: fix.lat, longitude: fix.lng, accuracy: fix.accuracy };
 }
 
 const ACTION_ICON: Record<FieldAction, typeof Truck> = {
@@ -104,6 +99,8 @@ export function JobView({ job, parts }: { job: FieldJobDetail; parts: PartOption
         complete: "Job completed. Well done!",
       }[action],
     );
+    if (action !== "on-my-way" && !location)
+      toast.error("Your location was not saved. Turn on location and allow it for this site, so the office can see where you worked.");
     setHoldOpen(false);
     refresh();
   };

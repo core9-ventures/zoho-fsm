@@ -227,7 +227,7 @@ describe("Phase 5 — technician field app", () => {
     });
     locationIds.push(...rows.map((r) => r.id));
 
-    const live = await fieldService.live(db);
+    const live = await fieldService.live(db, techA);
     const a = live.find((t) => t.id === techA.id)!;
     expect(a.location?.latitude).toBeCloseTo(24.9, 3);
     expect(live.find((t) => t.id === techB.id)?.location ?? null).toBeNull();

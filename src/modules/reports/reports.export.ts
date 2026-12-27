@@ -7,7 +7,7 @@ type Column = { header: string; key: string; width: number; numFmt?: string };
 /** An .xlsx file for one report: a header row, the rows, and frozen, filterable headers. */
 export async function reportWorkbook(report: Report, company: string): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "FieldServe";
+  wb.creator = "Core9";
   wb.created = new Date();
   const ws = wb.addWorksheet(REPORT_LABEL[report.type]);
 

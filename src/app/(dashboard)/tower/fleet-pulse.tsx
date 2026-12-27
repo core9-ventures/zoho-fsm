@@ -1,102 +1,160 @@
 import Link from "next/link";
-import { STATE } from "./tower-bits";
-import type { HealthState, TowerVehicleRow } from "@/modules/tower";
+import { cn } from "@/lib/utils";
+import { inHealthTab, OFFLINE_AGES, offlineAge, TOWER_HOURS, type HealthState, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
 
-/** Worst first, so the vehicles that need work are together at the top left. */
-const ORDER: HealthState[] = ["OFFLINE", "SILENT", "WORKING", "NOT_FOUND", "WAITING", "OUT"];
-const CELL: Record<HealthState, string> = {
-  OFFLINE: "bg-red-500",
-  SILENT: "bg-amber-400",
-  WORKING: "bg-emerald-500",
-  NOT_FOUND: "bg-slate-400 dark:bg-slate-500",
-  WAITING: "border border-slate-400 dark:border-slate-500",
-  OUT: "bg-slate-400/25 border border-slate-400/60",
-};
-const TAB: Record<HealthState, string> = {
-  OFFLINE: "offline",
-  SILENT: "silent",
-  WORKING: "online",
-  NOT_FOUND: "missing",
-  WAITING: "waiting",
-  OUT: "out",
-};
-const MAX_CELLS = 1000;
-const R = 52;
-const ROUND = 2 * Math.PI * R;
+/** The states that say whether a vehicle is online, best first. The others are counted apart: nothing is known of them. */
+const PARTS: { state: HealthState; label: string; hint: string; tab: HealthTab; color: string }[] = [
+  { state: "WORKING", label: "Working", hint: "Online and sending alerts", tab: "working", color: "bg-emerald-500" },
+  { state: "SILENT", label: "Not alerting", hint: "Online, but no alerts", tab: "silent", color: "bg-amber-400" },
+  { state: "OFFLINE", label: "Offline", hint: `No signal for ${TOWER_HOURS} hours`, tab: "offline", color: "bg-red-500" },
+];
+const ASIDE: { tab: HealthTab; label: string }[] = [
+  { tab: "camera", label: "Camera blocked" },
+  { tab: "missing", label: "Not in DriveSense" },
+  { tab: "waiting", label: "Not read yet" },
+  { tab: "out", label: "Out of use" },
+];
+const MAX_FLEETS = 6;
+const ROW = "hover:bg-accent/60 -mx-2 block rounded-lg px-2 py-2 transition-colors";
 
-/** The fleet at a glance: how much of it is online, and one square for each vehicle. */
-export function FleetPulse({ rows, link }: { rows: TowerVehicleRow[]; link: (tab: string) => string }) {
+const countOf = (rows: TowerVehicleRow[], s: HealthState) => rows.filter((r) => r.state === s).length;
+/** 99.6 is shown as 99, never as 100, while a vehicle is offline. */
+const onlineOf = (rows: TowerVehicleRow[]) => {
+  const off = countOf(rows, "OFFLINE");
+  const on = countOf(rows, "WORKING") + countOf(rows, "SILENT");
+  return { on, off, known: on + off, share: on + off ? `${Math.floor((on / (on + off)) * 100)}%` : "No data" };
+};
+
+/** The three states as one bar; the numbers always stand next to it. */
+function StateBar({ rows, className }: { rows: TowerVehicleRow[]; className: string }) {
+  return (
+    <span className={cn("bg-muted flex gap-0.5 overflow-hidden rounded", className)} aria-hidden>
+      {PARTS.map((p) => {
+        const n = countOf(rows, p.state);
+        return n > 0 && <span key={p.state} title={`${p.label}: ${n.toLocaleString()}`} className={cn("min-w-1", p.color)} style={{ flex: `${n} 0 0` }} />;
+      })}
+    </span>
+  );
+}
+
+/**
+ * One client's fleet at a glance: how much of it is online, how long the offline vehicles have been away (each group is
+ * a different job), and which fleets they are in. Every number opens its own list.
+ */
+export function FleetPulse({ rows, client, age, link }: {
+  rows: TowerVehicleRow[];
+  client: string;
+  /** The offline group whose list is open. */
+  age: string;
+  link: (over: Record<string, string>) => string;
+}) {
   if (rows.length === 0) return null;
-  const count = (s: HealthState) => rows.filter((r) => r.state === s).length;
-  const online = count("WORKING") + count("SILENT");
-  // Only vehicles with a known answer: out of use, not read and not in DriveSense say nothing about being online.
-  const known = online + count("OFFLINE");
-  const share = known ? online / known : 0;
-  // 99.6 is shown as 99, never as 100, while a vehicle is offline.
-  const pct = Math.floor(share * 100);
-  const cells = [...rows].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
+  const all = onlineOf(rows);
+  const offline = rows.filter((r) => r.state === "OFFLINE");
+  const ages = OFFLINE_AGES.map((a) => ({ ...a, n: offline.filter((r) => offlineAge(r.tower) === a.key).length }));
+  const longest = Math.max(1, ...ages.map((a) => a.n));
+  const aside = ASIDE.map((a) => ({ ...a, n: rows.filter((r) => inHealthTab(r, a.tab)).length })).filter((a) => a.n > 0);
+  const byFleet = new Map<string, TowerVehicleRow[]>();
+  for (const r of rows) byFleet.set(r.fleet ?? "", [...(byFleet.get(r.fleet ?? "") ?? []), r]);
+  const fleets = [...byFleet].map(([name, own]) => ({ name, own, ...onlineOf(own) })).sort((a, b) => b.off - a.off || b.known - a.known);
 
   return (
-    <section aria-label="Fleet at a glance" className="tower-panel bg-card flex flex-col gap-6 rounded-xl border p-5 md:flex-row md:items-center">
-      <div className="flex shrink-0 flex-col items-center gap-2">
-        <div className="relative size-36">
-          <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden>
-            <defs>
-              <linearGradient id="pulse-ring" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="var(--chart-2)" />
-                <stop offset="1" stopColor="var(--chart-1)" />
-              </linearGradient>
-            </defs>
-            <circle cx="60" cy="60" r={R} fill="none" stroke="var(--border)" strokeWidth="7" />
-            {share > 0 && (
-              <circle
-                cx="60"
-                cy="60"
-                r={R}
-                fill="none"
-                stroke="url(#pulse-ring)"
-                strokeWidth="7"
-                strokeLinecap={share < 1 ? "round" : "butt"}
-                strokeDasharray={`${share * ROUND} ${ROUND}`}
-              />
-            )}
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <p className="ds-num text-3xl font-semibold tabular-nums">{known ? `${pct}%` : "No data"}</p>
-            <p className="text-muted-foreground text-xs">online</p>
-          </div>
+    <section aria-label="Fleet at a glance" className="tower-panel bg-card divide-y rounded-xl border">
+      <div className="space-y-4 p-5">
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <p className="ds-num text-4xl font-semibold">{all.share}</p>
+          <p className="font-medium">of {client} is online</p>
+          <p className="text-muted-foreground text-sm">
+            {all.on.toLocaleString()} of {all.known.toLocaleString()} vehicles
+          </p>
         </div>
-        <p className="text-muted-foreground text-xs">
-          {online.toLocaleString()} of {known.toLocaleString()} read
-        </p>
-      </div>
-      <div className="min-w-0 flex-1 space-y-4">
-        <div className="flex max-h-64 flex-wrap gap-1 overflow-y-auto p-0.5">
-          {cells.slice(0, MAX_CELLS).map((v) => (
-            <Link
-              key={v.id}
-              href={`/ds/fleet/${encodeURIComponent(v.code)}`}
-              prefetch={false}
-              tabIndex={-1}
-              title={`${v.plate}: ${STATE[v.state][0]}`}
-              aria-label={`${v.plate}: ${STATE[v.state][0]}`}
-              className={`size-3.5 rounded-[3px] transition-transform hover:scale-150 ${CELL[v.state]}`}
-            />
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-          {ORDER.filter((s) => count(s) > 0).map((s) => (
-            <Link key={s} href={link(TAB[s])} className="flex items-center gap-2 text-sm hover:underline">
-              <span className={`size-2.5 rounded-[2px] ${CELL[s]}`} aria-hidden />
-              {STATE[s][0]}
-              <span className="text-muted-foreground tabular-nums">{count(s).toLocaleString()}</span>
+        <StateBar rows={rows} className="h-4" />
+        <div className="grid gap-2 sm:grid-cols-3">
+          {PARTS.map((p) => (
+            <Link key={p.state} href={link({ tab: p.tab, age: "" })} className={cn(ROW, "flex items-start gap-2.5 py-1.5")}>
+              <span className={cn("mt-2 size-2.5 shrink-0 rounded-full", p.color)} aria-hidden />
+              <span>
+                <span className="ds-num text-xl font-semibold tabular-nums">{countOf(rows, p.state).toLocaleString()}</span>
+                <span className="ml-2 text-sm font-medium">{p.label}</span>
+                <span className="text-muted-foreground block text-xs">{p.hint}</span>
+              </span>
             </Link>
           ))}
         </div>
-        <p className="text-muted-foreground text-xs">
-          One square is one vehicle. Click it to open the vehicle.
-          {rows.length > MAX_CELLS && ` The first ${MAX_CELLS.toLocaleString()} are drawn.`}
-        </p>
+        {aside.length > 0 && (
+          <p className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            {aside.map((a) => (
+              <Link key={a.tab} href={link({ tab: a.tab, age: "" })} className="hover:text-foreground hover:underline">
+                {a.label} <b className="text-foreground tabular-nums">{a.n.toLocaleString()}</b>
+              </Link>
+            ))}
+          </p>
+        )}
+      </div>
+
+      <div className="grid divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+        <div className="p-5">
+          <h2 className="text-sm font-semibold">How long they have been offline</h2>
+          <ul className="mt-3 space-y-1">
+            {ages.map((a) => (
+              <li key={a.key}>
+                <Link
+                  href={link({ tab: "offline", age: age === a.key ? "" : a.key })}
+                  aria-current={age === a.key ? "true" : undefined}
+                  className={cn(ROW, age === a.key && "bg-accent")}
+                >
+                  <span className="flex items-baseline justify-between gap-3 text-sm">
+                    <span>
+                      <span className="mr-1.5 font-medium">{a.label}</span>
+                      <span className="text-muted-foreground text-xs">{a.todo}</span>
+                    </span>
+                    <b className="tabular-nums">{a.n.toLocaleString()}</b>
+                  </span>
+                  <span className="bg-muted mt-1.5 block h-2 overflow-hidden rounded" aria-hidden>
+                    <span className="block h-full rounded-r bg-red-500" style={{ width: `${(a.n / longest) * 100}%` }} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="p-5">
+          <h2 className="text-sm font-semibold">
+            By fleet <span className="text-muted-foreground ml-1 text-xs font-normal">Most offline first</span>
+          </h2>
+          <ul className="mt-3 space-y-1">
+            {fleets.slice(0, MAX_FLEETS).map((f) => {
+              const row = (
+                <>
+                  <span className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="truncate font-medium">{f.name || "No fleet"}</span>
+                    <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                      {f.off.toLocaleString()} of {f.known.toLocaleString()} offline
+                      <b className="text-foreground ml-3 text-sm">{f.share}</b>
+                    </span>
+                  </span>
+                  <StateBar rows={f.own} className="mt-1.5 h-2" />
+                </>
+              );
+              return (
+                <li key={f.name}>
+                  {f.name ? (
+                    <Link href={link({ tab: "offline", search: f.name, age: "" })} className={ROW}>
+                      {row}
+                    </Link>
+                  ) : (
+                    <div className="py-2">{row}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {fleets.length > MAX_FLEETS && (
+            <p className="text-muted-foreground mt-2 text-xs">
+              {fleets.length - MAX_FLEETS} more fleets have {fleets.slice(MAX_FLEETS).reduce((n, f) => n + f.off, 0).toLocaleString()} offline together.
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );

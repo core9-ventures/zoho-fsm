@@ -1,23 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Cpu, Plus, Trash2, Wrench, Zap } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
+import { entryHref, ENTRY_TYPES, EntryTypes, type EntryKey } from "@/components/ds/domain/entry-types";
 import { Input } from "@/components/ui/input";
 
 type V = { id: string; plate: string; sub: string; servicedQ: boolean };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-const ACTIVITIES = [
-  { type: "Service", label: "Service", sub: "Routine visit", icon: Wrench },
-  { type: "New Installation", label: "Installation", sub: "Fit a device", icon: Zap },
-  { type: "Device Replacement", label: "Device replacement", sub: "Swap the device", icon: Cpu },
-  { type: "Device Removal", label: "Device removal", sub: "Take the device out", icon: Trash2 },
-];
-
 /** Step 1: find the vehicle in a list. Step 2: say what was done. Then the visit form opens filled in. */
-export function VisitPicker({ vehicles }: { vehicles: V[] }) {
+export function VisitPicker({ vehicles, entry }: { vehicles: V[]; /** Already chosen: picking the vehicle opens the form. */ entry?: EntryKey }) {
+  const router = useRouter();
   const [q, setQ] = useState("");
   const [pick, setPick] = useState<V | null>(null);
   const hits = useMemo(() => {
@@ -36,26 +32,16 @@ export function VisitPicker({ vehicles }: { vehicles: V[] }) {
           <div className="text-muted-foreground text-xs">{pick.sub || "—"}</div>
         </div>
         <p className="text-sm font-medium">What did you do?</p>
-        <div className="grid grid-cols-2 gap-3">
-          {ACTIVITIES.map(({ type, label, sub, icon: Icon }) => (
-            <Link
-              key={type}
-              href={`/ds/records/new?type=${encodeURIComponent(type)}&vid=${encodeURIComponent(pick.id)}`}
-              className="hover:bg-accent flex min-h-24 flex-col justify-between gap-1 rounded-xl border p-4"
-            >
-              <Icon className="text-primary size-6" />
-              <span className="font-medium">{label}</span>
-              <span className="text-muted-foreground text-xs">
-                {type === "Service" && pick.servicedQ ? "Already serviced this quarter: logged as an extra visit" : sub}
-              </span>
-            </Link>
-          ))}
-        </div>
+        <EntryTypes
+          hrefOf={(key) => entryHref(key, pick.id)}
+          subOf={(key) => (key === "Service" && pick.servicedQ ? "Done this quarter: logged as an extra visit" : undefined)}
+        />
       </div>
     );
 
   return (
     <div className="space-y-3">
+      {entry && <p className="text-sm font-medium">{ENTRY_TYPES.find((e) => e.key === entry)!.label}: which vehicle?</p>}
       <Input
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -69,7 +55,7 @@ export function VisitPicker({ vehicles }: { vehicles: V[] }) {
       <ul className="divide-y rounded-xl border">
         {hits.map((v) => (
           <li key={v.id}>
-            <button className="hover:bg-accent flex w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setPick(v)}>
+            <button className="hover:bg-accent flex w-full items-center gap-3 px-4 py-3 text-left" onClick={() => (entry ? router.push(entryHref(entry, v.id)) : setPick(v))}>
               <span className="font-mono font-medium">{v.plate}</span>
               <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{v.sub}</span>
             </button>

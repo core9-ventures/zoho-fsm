@@ -1,0 +1,129 @@
+import Link from "next/link";
+import { Building2, ChevronRight, Phone, Wrench } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import type { Fact, HomeView, Job, Who } from "@/modules/overview";
+
+const GROUPS: { who: Who; title: string; icon: typeof Wrench }[] = [
+  { who: "visit", title: "Send a technician", icon: Wrench },
+  { who: "call", title: "Call the transporter", icon: Phone },
+  { who: "office", title: "Do from the office", icon: Building2 },
+];
+const CARD = "bg-card rounded-xl border";
+/** Vehicles named under a job; the list behind it has them all. */
+const NAMED = 3;
+
+/** Home for the office: how the client is doing, then the work, sorted by who does it. */
+export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
+  const { facts, jobs, shared, failed } = await view;
+  const groups = GROUPS.filter((g) => jobs[g.who].length > 0);
+  return (
+    <div className="space-y-6">
+      {facts.length > 0 && (
+        <section aria-label="How the client is doing" className={cn(CARD, "grid gap-x-8 gap-y-5 p-5 sm:grid-cols-2 xl:grid-cols-4")}>
+          {facts.map((f) => (
+            <FactCell key={f.label} fact={f} />
+          ))}
+        </section>
+      )}
+      {groups.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold tracking-tight">What to do</h2>
+          <div className="grid items-start gap-4 lg:grid-cols-[repeat(var(--groups),minmax(0,1fr))]" style={{ "--groups": groups.length } as React.CSSProperties}>
+            {groups.map(({ who, title, icon: Icon }) => (
+              <div key={who} className={cn(CARD, "p-4")}>
+                <h3 className="flex items-center gap-2.5 text-sm font-semibold">
+                  <span className="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg">
+                    <Icon className="size-4" aria-hidden />
+                  </span>
+                  {title}
+                </h3>
+                <ul className="mt-2 divide-y">
+                  {jobs[who].map((j) => (
+                    <JobRow key={j.href + j.action} job={j} />
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : (
+        !failed.length && <p className="text-muted-foreground text-sm">Nothing waits for this client.</p>
+      )}
+      {shared.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold">
+            Shared by all clients <span className="text-muted-foreground ml-1 font-normal">Jobs, invoices and spare devices</span>
+          </h2>
+          <ul className={cn(CARD, "grid gap-x-8 px-4 sm:grid-cols-2 lg:grid-cols-3")}>
+            {shared.map((j) => (
+              <JobRow key={j.href + j.action} job={j} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {failed.length > 0 && (
+        <p role="status" className="text-muted-foreground text-sm">
+          Could not be read just now: {failed.join(", ")}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function FactCell({ fact: f }: { fact: Fact }) {
+  const body = (
+    <>
+      <span className="text-muted-foreground block text-xs">{f.label}</span>
+      <span className="ds-num mt-0.5 block text-2xl font-semibold tabular-nums">{f.value}</span>
+      {f.share !== undefined && (
+        <span className="bg-muted mt-2 block h-1.5 overflow-hidden rounded" aria-hidden>
+          <span className="bg-primary block h-full rounded" style={{ width: `${f.share}%` }} />
+        </span>
+      )}
+      <span className="text-muted-foreground mt-1.5 block text-xs">{f.note}</span>
+    </>
+  );
+  return f.href ? (
+    <Link href={f.href} className="hover:bg-accent/50 -m-2 block rounded-lg p-2 transition-colors">
+      {body}
+    </Link>
+  ) : (
+    <div>{body}</div>
+  );
+}
+
+function JobRow({ job: j }: { job: Job }) {
+  const more = (j.vehicles?.length ?? 0) - NAMED;
+  return (
+    <li>
+      <Link href={j.href} className="hover:bg-accent/50 -mx-2 flex items-start gap-3 rounded-lg px-2 py-3 transition-colors">
+        <span className={cn("ds-num min-w-10 shrink-0 text-right text-xl leading-6 font-semibold tabular-nums", j.urgent && "text-red-600 dark:text-red-400")}>
+          {j.value.toLocaleString()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm leading-6 font-medium">{j.action}</span>
+          <span className="text-muted-foreground block text-xs">{j.why}</span>
+          {!!j.vehicles?.length && (
+            <span className="mt-1 block text-xs">
+              {j.vehicles.slice(0, NAMED).join(", ")}
+              {more > 0 && <span className="text-muted-foreground"> and {more} more</span>}
+            </span>
+          )}
+        </span>
+        <ChevronRight aria-hidden className="text-muted-foreground mt-1 size-4 shrink-0" />
+      </Link>
+    </li>
+  );
+}
+
+export const OfficeHomeWaiting = () => (
+  <div aria-label="Reading" className="space-y-6">
+    <Skeleton className="h-28 rounded-xl" />
+    <div className="grid gap-4 lg:grid-cols-3">
+      {GROUPS.map((g) => (
+        <Skeleton key={g.who} className="h-72 rounded-xl" />
+      ))}
+    </div>
+  </div>
+);

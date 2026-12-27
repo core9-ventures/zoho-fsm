@@ -7,6 +7,7 @@ import { EvidencePanel } from "./evidence-panel";
 import { InvoiceLink } from "./invoice-link";
 import { ServiceFormPanel } from "./service-form-panel";
 import { PriorityText, WorkOrderStatusBadge } from "@/components/domain/badges";
+import { PlaceLine } from "@/components/domain/place-line";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { canQa } from "@/lib/permissions";
@@ -18,6 +19,7 @@ import { catalogService } from "@/modules/catalog";
 import { checklistsService } from "@/modules/checklists";
 import { companiesService } from "@/modules/companies";
 import { customersService, mapsUrl } from "@/modules/customers";
+import { workOrderStops } from "@/modules/field";
 import { invoicesService } from "@/modules/invoices";
 import { schedulingService } from "@/modules/scheduling";
 import { workOrdersService } from "@/modules/work-orders";
@@ -35,16 +37,18 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ id: 
     if (e instanceof NotFoundError) notFound();
     throw e;
   });
-  const [company, customers, templates, items, visit, invoice] = await Promise.all([
+  const [company, customers, templates, items, visit, invoice, stops] = await Promise.all([
     companiesService.getSettings(db, user),
     customersService.options(db),
     checklistsService.options(db),
     catalogService.options(db),
     schedulingService.forWorkOrder(db, user, id),
     invoicesService.forWorkOrder(db, id),
+    workOrderStops(db, id),
   ]);
   const tz = company.timeZone;
   const when = (iso: string, p = "dd MMM yyyy, HH:mm") => formatIn(new Date(iso), tz, p);
+  const site = wo.address?.latitude != null && wo.address.longitude != null ? { lat: wo.address.latitude, lng: wo.address.longitude } : null;
   const ctx = { wo, currency: company.currency, role: user.role, userId: user.id };
 
   return (
@@ -172,6 +176,19 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ id: 
           <AttachmentsSection {...ctx} />
         </div>
         <div className="space-y-4">
+          {stops.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Where the technician was</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {stops.flatMap((s) => [
+                  <PlaceLine key={`${s.id}s`} label={`${s.technician} started`} place={s.start} when={when(s.start.at)} site={site} />,
+                  s.end && <PlaceLine key={`${s.id}e`} label={`${s.technician} ended`} place={s.end} when={when(s.end.at)} site={site} />,
+                ])}
+              </CardContent>
+            </Card>
+          )}
           <NotesSection {...ctx} />
           <Card>
             <CardHeader>

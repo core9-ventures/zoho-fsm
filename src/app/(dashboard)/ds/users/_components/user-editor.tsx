@@ -183,7 +183,7 @@ export function UserEditor({
                 label="Portal access level"
                 hint={
                   staff
-                    ? "Set on FieldServe's Users page"
+                    ? "Set on the Users page in Settings"
                     : "Picking one resets the permissions to its defaults"
                 }
               >

@@ -1,5 +1,9 @@
 "use server";
 
+import { isCore9Email } from "@/lib/ds/client-access";
+import { env } from "@/lib/ds/env";
+import { ForbiddenError } from "@/lib/errors";
+import { hasPermission } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { fieldService } from "./field.service";
@@ -79,9 +83,12 @@ export async function addJobPartAction(id: string, data: AddPartInput) {
 /** Called by the app every minute while a job is active and location sharing is on. */
 export async function recordLocationAction(input: LocationInput) {
   return runAction(
-    { roles: FIELD, permission: "field:edit", input: locationSchema },
+    { roles: [...FIELD, "STANDARD_USER"], input: locationSchema },
     input,
     async ({ db, user, input }) => {
+      // The technician app, and Core9's own DriveSense technicians. A client's own people are never followed.
+      if (user.role === "STANDARD_USER" ? !isCore9Email(user.email, env.CORE9_DOMAINS) : !hasPermission(user.permissions, "field:edit"))
+        throw new ForbiddenError("This account does not share its location.");
       await fieldService.recordLocation(db, user, input);
     },
   );

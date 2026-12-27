@@ -20,6 +20,9 @@ export const ROLE_FROM_LABEL: Record<string, AppRole> = Object.fromEntries(
 
 export const isAdminRole = (role: AppRole) => ADMIN_ROLES.includes(role);
 
+/** A client's own person who looks but does not log visits: the short customer menu, and asking for a visit. */
+export const isCustomer = (u: { core9: boolean; role: AppRole }) => !u.core9 && u.role === "VIEWER";
+
 /** Which menu a person gets: admins see everything, field staff a short one, viewers the read-only pages. */
 export type MenuProfile = "admin" | "field" | "viewer";
 export const menuProfile = (role: AppRole): MenuProfile =>

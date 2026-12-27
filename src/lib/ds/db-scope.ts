@@ -18,11 +18,13 @@ export type DbContext =
   /**
    * `customerId`: the client (FSM Customer) being worked in. `fleets`: the fleet types the caller is limited to;
    * null = no limit (Core9 staff, jobs), [] = none at all.
+   * `customerIds`: "All clients". Reads cover all of these; nothing that belongs to a client can be written.
    */
   | {
       kind: "tenant";
       companyId: string;
       customerId: string;
+      customerIds?: readonly string[];
       userId: string | null;
       fleets: readonly string[] | null;
     }
@@ -210,8 +212,10 @@ export function scopeWhere(
   if (ctx.kind === "tenant") {
     if (model === "Company") next.id = ctx.companyId;
     else if (COMPANY_MODELS.has(model)) next.companyId = ctx.companyId;
-    if (model === "Customer") next.id = ctx.customerId;
-    else if (CUSTOMER_MODELS.has(model)) next.customerId = ctx.customerId;
+    // One client's settings (names, rates, billing stamps) never speak for all of them: the defaults apply.
+    const client = !ctx.customerIds ? ctx.customerId : { in: model === "CustomerSetting" ? [] : [...ctx.customerIds] };
+    if (model === "Customer") next.id = client;
+    else if (CUSTOMER_MODELS.has(model)) next.customerId = client;
     const extra = fleetWhere(model, ctx, fleets);
     if (extra) next.AND = [...(next.AND === undefined ? [] : Array.isArray(next.AND) ? next.AND : [next.AND]), extra];
   }
@@ -287,6 +291,13 @@ export class OutsideFleetsError extends Error {
   }
 }
 
+export class PickClientError extends Error {
+  constructor() {
+    super("You are looking at all clients. Pick one client at the top first, then make the change.");
+    this.name = "PickClientError";
+  }
+}
+
 export type RewrittenOp = { operation: string; args: Args };
 
 /**
@@ -306,6 +317,9 @@ export function rewriteOperation(
     args.where = scopeWhere(model, ctx, args.where, fleets);
     return { operation, args };
   }
+
+  if (ctx.kind === "tenant" && ctx.customerIds && (model === "Customer" || CUSTOMER_MODELS.has(model)))
+    throw new PickClientError();
 
   if (operation === "create" || operation === "createMany" || operation === "createManyAndReturn") {
     args.data = stampCreate(model, ctx, args.data);

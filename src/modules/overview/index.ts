@@ -1,3 +1,6 @@
 /** Public API of the module dashboards. */
 export { DASH_KEYS, dashOf, type OverviewContext } from "./overview.service";
 export * from "./overview.types";
+export { homeOf, weekNote, type Fact, type HomeView, type Job } from "./home";
+export { todoOf, todosFrom, workPages, type Todo } from "./todo";
+export { viewerOf } from "./viewer";

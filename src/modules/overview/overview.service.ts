@@ -19,7 +19,7 @@ import { picturesService } from "@/modules/ds/pictures/pictures.service";
 import { usersService } from "@/modules/ds/users";
 import { ND_STATUS_LABEL, ndFixedService, ndService, siteName } from "@/modules/nd";
 import { canSeeMoney, reportsService } from "@/modules/reports";
-import { inHealthTab, SAFETY_TYPES, SCORE_DAYS, TOWER_HOURS, towerService, type HealthTab } from "@/modules/tower";
+import { inHealthTab, SAFETY_TYPES, SCORE_DAYS, TOWER_HOURS, towerScope, towerService, type HealthTab } from "@/modules/tower";
 
 /**
  * The counters and charts on the screens of each sub-module. Read only. Each number uses the same rule as the page it opens, and is left out
@@ -61,7 +61,7 @@ const dsOf = (c: OverviewContext) => {
   return c.ds;
 };
 const numbersOf = cache((fleet: Fleet) => dashboardContext(fleet));
-const fleetOf = async (c: OverviewContext) => {
+export const fleetOf = async (c: OverviewContext) => {
   const fleet = await loadFleet(dsOf(c));
   return { fleet, n: numbersOf(fleet) };
 };
@@ -99,11 +99,11 @@ async function jobs(c: OverviewContext): Promise<Dash> {
   ]);
   const n = counters(c);
   n.add("/work-orders", "status=open", { label: "Open jobs", value: k.openWorkOrders, hint: "Not completed yet" });
-  n.add("/work-orders", "status=overdue", { label: "Overdue jobs", value: k.overdueWorkOrders, hint: "Open and past the due date", tone: "r" });
+  n.add("/work-orders", "status=overdue", { label: "Overdue jobs", value: k.overdueWorkOrders, hint: "Open and past the due date", tone: "r", todo: "Finish them or give a new date" });
   n.add("/dispatch", "", { label: "Planned today", value: k.visitsToday, hint: `${k.visitsDoneToday} done so far` });
-  n.add("/requests", "status=open", { label: "Open requests", value: requests, hint: "Not turned into a job yet", tone: "a" });
-  n.add("/work-orders", "status=COMPLETED", { label: "Waiting for check", value: k.awaitingQa, hint: "Completed, not closed yet", tone: "a" });
-  n.add("/maintenance", "", { label: "Maintenance plans due", value: plans, hint: "Due by two weeks from today" });
+  n.add("/requests", "status=open", { label: "Open requests", value: requests, hint: "Not turned into a job yet", tone: "a", todo: "Turn them into jobs" });
+  n.add("/work-orders", "status=COMPLETED", { label: "Waiting for check", value: k.awaitingQa, hint: "Completed, not closed yet", tone: "a", todo: "Check the work and close it" });
+  n.add("/maintenance", "", { label: "Maintenance plans due", value: plans, hint: "Due by two weeks from today", todo: "Plan the visits" });
   const charts: Chart[] = [];
   if (c.open("/work-orders"))
     charts.push(
@@ -146,7 +146,7 @@ async function visits(c: OverviewContext): Promise<Dash> {
       { label: "Visits today", value: sent.filter((r) => r.date === fleet.today).length, hint: "Submitted, dated today" },
       { label: "Visits this month", value: sent.filter((r) => r.date?.startsWith(month)).length, hint: "Service and installation" },
       { label: "Not submitted yet", value: waiting.length, hint: "Drafts, planned and in progress", tone: "a" },
-      { label: "To verify", value: verify, hint: "Made from messages, waiting for a person", tone: "a", href: c.open("/ds/records/paste") ? "/ds/records/verify" : undefined },
+      { label: "To verify", value: verify, hint: "Made from messages, waiting for a person", tone: "a", href: c.open("/ds/records/paste") ? "/ds/records/verify" : undefined, todo: "Check them and save" },
     ],
     charts,
     list: {
@@ -174,7 +174,7 @@ async function register(c: OverviewContext): Promise<Dash> {
     const { fleet, n: k } = await fleetOf(c);
     n.add("/ds/fleet", "", { label: "Vehicles", value: k.totalFleet, hint: "In the register" });
     n.add("/ds/fleet", "status=Active", { label: "Active", value: k.active, hint: "Device installed", tone: "g" });
-    n.add("/ds/fleet", "status=Pending+Installation", { label: "Waiting for a device", value: k.pending, hint: "No device installed yet", tone: "a" });
+    n.add("/ds/fleet", "status=Pending+Installation", { label: "Waiting for a device", value: k.pending, hint: "No device installed yet", tone: "a", ask: "Make them available for installation" });
     n.add("/ds/fleet", "scope=outside", { label: "Not in the register", value: k.outside, hint: "Serviced, but not on the device list", tone: "a" });
     const link = (key: string) => (label: string) => `/ds/fleet?${new URLSearchParams({ [key]: label })}`;
     charts.push(
@@ -205,12 +205,12 @@ async function service(c: OverviewContext): Promise<Dash> {
   const tracked = fleet.records.some((r) => r.module === "Service");
   if (tracked) {
     n.add(page, "tab=cycle&done=yes", { label: "Serviced this quarter", value: k.servicedQ, hint: `${k.completionPct}% of ${k.requiringService} due`, tone: "g" });
-    n.add(page, "tab=cycle&done=no", { label: "Still to service", value: k.notYetServiced, hint: "Due this quarter, no visit yet", tone: "a" });
-    n.add(page, "tab=cycle&rag=r", { label: "Missed last quarter", value: k.missed.length, hint: "And still not visited", tone: "r" });
+    n.add(page, "tab=cycle&done=no", { label: "Still to service", value: k.notYetServiced, hint: "Due this quarter, no visit yet", tone: "a", todo: "Plan the service", who: "visit", ask: "Make them available for service" });
+    n.add(page, "tab=cycle&rag=r", { label: "Missed last quarter", value: k.missed.length, hint: "And still not visited", tone: "r", todo: "Service these first", who: "visit", ask: "Send these first, they were missed last quarter" });
     n.add(page, "tab=redo&period=quarter", { label: "Extra visits", value: k.redoThisQuarter, hint: "After the first visit this quarter" });
   }
   const tamper = !fieldHidden(dsOf(c), "tamper");
-  if (tamper) n.add(page, "tab=tampering&period=all", { label: "Open tampering cases", value: k.tamper.open, hint: `${k.tamper.total} cases in all`, tone: "r" });
+  if (tamper) n.add(page, "tab=tampering&period=all", { label: "Open tampering cases", value: k.tamper.open, hint: `${k.tamper.total} cases in all`, tone: "r", todo: "Follow up the tampering", who: "call", ask: "Check these with your transporter" });
   const charts: Chart[] = [];
   if (tracked) {
     charts.push(
@@ -244,7 +244,7 @@ async function installation(c: OverviewContext): Promise<Dash> {
     const { fleet, n: k } = await fleetOf(c);
     const quarter = thisQuarter(fleet, INSTALL_TYPES);
     n.add(page, "period=month", { label: "Installed this month", value: k.installsThisMonth, hint: "New installations", tone: "g" });
-    n.add(page, "tab=backlog", { label: "Still to install", value: k.backlog, hint: "Vehicles and visits waiting", tone: "a" });
+    n.add(page, "tab=backlog", { label: "Still to install", value: k.backlog, hint: "Vehicles and visits waiting", tone: "a", todo: "Plan the installations", who: "visit" });
     n.add(page, "", { label: "Removed this quarter", value: quarter.filter((r) => r.type === "Device Removal").length, hint: "Device removals" });
     charts.push(months(fleet, INSTALL_TYPES, "Installation visits per month"), bars("This quarter by type", tally(quarter, (r) => r.type)));
   }
@@ -261,7 +261,7 @@ async function installation(c: OverviewContext): Promise<Dash> {
         take: 6,
       }),
     ]);
-    n.add("/installations", "status=ON_HOLD", { label: "On hold", value: hold, hint: "Field records, all clients", tone: "a" });
+    n.add("/installations", "status=ON_HOLD", { label: "On hold", value: hold, hint: "Field records, all clients", tone: "a", todo: "Solve the reason and finish", shared: true });
     n.add("/installations", "", { label: "Field records this month", value: made.reduce((s, m) => s + m._count, 0), hint: "From the technician app, all clients" });
     charts.push(bars("Field records this month by city, all clients", top(made.map((m) => ({ label: m.city || "Not recorded", value: m._count })))));
     list = {
@@ -283,7 +283,7 @@ async function pictures(c: OverviewContext): Promise<Dash> {
   const bare = thisQuarter(fleet, [...INSTALL_TYPES, ...SERVICE_TYPES]).filter((r) => !withPicture.has(r.id));
   n.add(page, "", { label: "Pictures", value: all.length, hint: `On ${plural(withPicture.size, "visit")}` });
   n.add(page, "label=none", { label: "Without a label", value: all.filter((p) => !p.category).length, hint: "Before, After or another label", tone: "a" });
-  n.add(page, "show=broken", { label: "Cannot be shown", value: all.filter((p) => p.state !== "ok").length, hint: "File missing or damaged", tone: "r" });
+  n.add(page, "show=broken", { label: "Cannot be shown", value: all.filter((p) => p.state !== "ok").length, hint: "File missing or damaged", tone: "r", todo: "Upload the pictures again" });
   n.list.push({ label: "Visits without pictures", value: bare.length, hint: "Submitted this quarter", tone: "a" });
   const last = lastMonths(fleet.today, 6);
   return {
@@ -303,7 +303,7 @@ async function pictures(c: OverviewContext): Promise<Dash> {
 // Control tower ------------------------------------------------------------------------------------------------------
 
 async function health(c: OverviewContext): Promise<Dash> {
-  const rows = await towerService.health(dbFor(c.user), c.user);
+  const rows = await towerService.health(dbFor(c.user), c.user, c.ds ? towerScope(c.ds) : {});
   const page = "/tower/health";
   const count = (t: HealthTab) => rows.filter((r) => inHealthTab(r, t)).length;
   const offline = rows.filter((r) => r.state === "OFFLINE");
@@ -311,26 +311,22 @@ async function health(c: OverviewContext): Promise<Dash> {
   const known = online + offline.length;
   const n = counters(c);
   n.add(page, "tab=online", { label: "Online", value: online, hint: known ? `${Math.floor((online / known) * 100)}% of ${known.toLocaleString()} read` : "Nothing read yet", tone: "g" });
-  n.add(page, "tab=offline", { label: "Offline", value: offline.length, hint: `No signal for ${TOWER_HOURS} hours`, tone: "r" });
-  n.add(page, "tab=silent", { label: "Not alerting", value: count("silent"), hint: "Online, but no alerts", tone: "a" });
-  n.add(page, "tab=camera", { label: "Camera blocked", value: count("camera"), hint: `In the last ${TOWER_HOURS} hours`, tone: "a" });
+  n.add(page, "tab=offline", { label: "Offline", value: offline.length, hint: `No signal for ${TOWER_HOURS} hours`, tone: "r", todo: "Check the device or plan a visit" });
+  n.add(page, "tab=silent", { label: "Not alerting", value: count("silent"), hint: "Online, but no alerts", tone: "a", todo: "Test the device" });
+  n.add(page, "tab=camera", { label: "Camera blocked", value: count("camera"), hint: `In the last ${TOWER_HOURS} hours`, tone: "a", todo: "Ask the transporter to clear the camera" });
   const seen = (r: (typeof rows)[number]) => r.tower?.lastSeenAt?.getTime() ?? 0;
   return {
     counters: n.list,
-    whole: true,
-    charts: [
-      bars("Offline by client", tally(offline, (r) => r.customer.shortName ?? r.customer.name)),
-      bars("Offline by transporter", tally(offline, (r) => r.transporter)),
-    ],
+    whole: !c.ds,
+    charts: [bars("Offline by transporter", tally(offline, (r) => r.transporter))],
     list: {
       title: "Offline the longest",
       empty: "No vehicle is offline.",
       more: `${page}?tab=offline`,
       rows: [...offline].sort((a, b) => seen(a) - seen(b)).slice(0, 6).map((r) => ({
-        // Not the vehicle's own page: that opens for the picked client only.
         href: `${page}?${new URLSearchParams({ tab: "offline", search: r.plate })}`,
         title: r.plate,
-        note: `${r.customer.shortName ?? r.customer.name}, ${r.tower?.lastSeenAt ? `last online ${formatIn(r.tower.lastSeenAt, TZ, "d MMM yyyy")}` : "never online"}`,
+        note: `${r.transporter || "No transporter"}, ${r.tower?.lastSeenAt ? `last online ${formatIn(r.tower.lastSeenAt, TZ, "d MMM yyyy")}` : "never online"}`,
       })),
     },
   };
@@ -339,23 +335,24 @@ async function health(c: OverviewContext): Promise<Dash> {
 async function safety(c: OverviewContext): Promise<Dash> {
   const db = dbFor(c.user);
   const page = "/tower/safety";
+  const view = c.ds ? towerScope(c.ds) : {};
   const days = lastDays(todayIn(TZ), 14);
   const [cases, counts, rows] = await Promise.all([
-    towerService.cases(db, c.user),
-    towerService.alertCounts(db, c.user, days),
-    towerService.health(db, c.user),
+    towerService.cases(db, c.user, view),
+    towerService.alertCounts(db, c.user, days, view),
+    towerService.health(db, c.user, view),
   ]);
   const risky = rows
     .filter((r) => r.state !== "OUT" && (counts.points.get(r.id) ?? 0) > 0)
     .sort((a, b) => counts.points.get(b.id)! - counts.points.get(a.id)!);
   const n = counters(c);
-  n.add(page, "tab=alerts&severity=HIGH&status=NEW", { label: "High, not reviewed", value: counts.highNew, hint: `Last ${SCORE_DAYS} days`, tone: "r" });
+  n.add(page, "tab=alerts&severity=HIGH&status=NEW", { label: "High, not reviewed", value: counts.highNew, hint: `Last ${SCORE_DAYS} days`, tone: "r", todo: "Review the alerts" });
   n.add(page, "tab=alerts", { label: "Driving alerts", value: counts.total, hint: `Last ${SCORE_DAYS} days, reviewed or not` });
   n.add(page, "tab=risk", { label: "Vehicles with alerts", value: risky.length, hint: `Of ${rows.length.toLocaleString()} followed`, tone: "a" });
-  n.add(page, "tab=cases", { label: "Open follow-ups", value: cases.filter((x) => !x.closedAt).length, hint: "With the transporter or us", tone: "a" });
+  n.add(page, "tab=cases", { label: "Open follow-ups", value: cases.filter((x) => !x.closedAt).length, hint: "With the transporter or us", tone: "a", todo: "Close them with the transporter" });
   return {
     counters: n.list,
-    whole: true,
+    whole: !c.ds,
     charts: [
       { kind: "columns", title: "Driving alerts per day", rows: days.map((d, i) => ({ label: dayLabel(d), value: counts.perDay[i] })) },
       bars("Last 14 days by type", top(counts.types.map((t) => ({ label: SAFETY_TYPES[t.type]?.label ?? t.type, value: t.count })), 9)),
@@ -408,7 +405,7 @@ async function stock(c: OverviewContext): Promise<Dash> {
     n.add(page, "stage=Available,Allocated,Repaired", { label: "In stock", value: k.stock, hint: "Available, allocated or repaired", tone: "g" });
     n.add(page, "stage=Available", { label: "Ready to install", value: k.available, hint: "Available now", tone: k.available < 5 ? "a" : "" });
     n.add(page, "stage=Under+Repair", { label: "Under repair", value: k.underRepair, hint: "With the repair vendor", tone: "a" });
-    n.add(page, "stage=Awaiting+Repair,Removed", { label: "Waiting for repair", value: k.awaitingRepair, hint: "Out of the vehicle, not sent yet", tone: "a" });
+    n.add(page, "stage=Awaiting+Repair,Removed", { label: "Waiting for repair", value: k.awaitingRepair, hint: "Out of the vehicle, not sent yet", tone: "a", todo: "Send them for repair" });
     charts.push(
       bars("Stock by store", entries(k.stockByStore)),
       { kind: "columns", title: "Device movements per month", rows: last.map((m) => ({ label: monthLabel(m), value: seen.filter((x) => x === m).length })) },
@@ -419,7 +416,7 @@ async function stock(c: OverviewContext): Promise<Dash> {
     const groups = await dbFor(c.user).device.groupBy({ by: ["status"], _count: true });
     const of = (s: string) => groups.find((g) => g.status === s)?._count ?? 0;
     n.add("/devices", "status=FREE", { label: "Installation stock", value: of("FREE"), hint: "In stock, all clients" });
-    n.add("/devices", "status=FAULTY", { label: "Faulty", value: of("FAULTY"), hint: "Marked faulty, all clients", tone: "r" });
+    n.add("/devices", "status=FAULTY", { label: "Faulty", value: of("FAULTY"), hint: "Marked faulty, all clients", tone: "r", todo: "Repair or scrap them", shared: true });
   }
   return { counters: n.list, charts };
 }
@@ -440,7 +437,7 @@ async function trips(c: OverviewContext): Promise<Dash> {
   const n = counters(c);
   n.add(page, "tab=trips", { label: "On the road", value: watch.trips.length, hint: "Trips in progress" });
   if (!watch.error) {
-    n.add(page, "", { label: "With a tamper warning", value: warned.length, hint: "During this trip", tone: "r" });
+    n.add(page, "", { label: "With a tamper warning", value: warned.length, hint: "During this trip", tone: "r", todo: "Check these vehicles now", who: "call" });
     n.add(page, "", { label: "Warnings", value: warned.reduce((s, t) => s + t.alerts.length, 0), hint: "On trips in progress", tone: "a" });
   }
   return {
@@ -483,7 +480,7 @@ async function testing(c: OverviewContext): Promise<Dash> {
   n.add(page, "", { label: "Entries today", value: made[made.length - 1].value, hint: `${k.ALL.toLocaleString()} in all` });
   n.add(page, "status=OK", { label: ND_STATUS_LABEL.OK, value: k.OK, hint: "All entries", tone: "g" });
   n.add(page, "status=NOT_OK", { label: ND_STATUS_LABEL.NOT_OK, value: k.NOT_OK, hint: "All entries", tone: "r" });
-  n.add(page, "status=ESCALATED", { label: ND_STATUS_LABEL.ESCALATED, value: k.ESCALATED, hint: "All entries", tone: "a" });
+  n.add(page, "status=ESCALATED", { label: ND_STATUS_LABEL.ESCALATED, value: k.ESCALATED, hint: "All entries", tone: "a", todo: "Help the ND technicians with these" });
   return {
     counters: n.list,
     whole: ND,
@@ -508,8 +505,8 @@ async function permanent(c: OverviewContext): Promise<Dash> {
   const n = counters(c);
   n.add(page, "", { label: "Permanent devices", value: devices.length, hint: "Followed by the bot" });
   n.add(page, "", { label: "Working", value: stage("OK").length, hint: `Offline ${rule.redoDays} days or less`, tone: "g" });
-  n.add(page, "tab=redo", { label: "To redo", value: open("REDO"), hint: `Offline more than ${rule.redoDays} days`, tone: "a" });
-  n.add(page, "tab=removal", { label: "To remove", value: open("REMOVAL"), hint: `Offline more than ${rule.removalDays} days`, tone: "r" });
+  n.add(page, "tab=redo", { label: "To redo", value: open("REDO"), hint: `Offline more than ${rule.redoDays} days`, tone: "a", todo: "Fix the device", who: "visit" });
+  n.add(page, "tab=removal", { label: "To remove", value: open("REMOVAL"), hint: `Offline more than ${rule.removalDays} days`, tone: "r", todo: "Take the device out", who: "visit" });
   return {
     counters: n.list,
     whole: ND,
@@ -546,9 +543,9 @@ async function chat(c: OverviewContext): Promise<Dash> {
   ]);
   const made = perDay(rows.map((r) => dayOf(r.createdAt)), days);
   const n = counters(c);
-  n.add(page, "", { label: "Messages today", value: made[made.length - 1].value, hint: "Gate staff, team and bot" });
+  n.add(page, "", { label: "Messages today", value: made[made.length - 1].value, hint: "ND technicians, team and bot" });
   n.add(page, "", { label: "Active plants", value: Object.keys(recent).length, hint: "With a message in 24 hours" });
-  n.add(page, "", { label: "From gate staff", value: rows.filter((r) => r.authorKind === "GATE").length, hint: "Last 14 days" });
+  n.add(page, "", { label: "From ND technicians", value: rows.filter((r) => r.authorKind === "GATE").length, hint: "Last 14 days" });
   n.add(page, "", { label: "From the bot", value: rows.filter((r) => r.authorKind === "BOT").length, hint: "Last 14 days" });
   return {
     counters: n.list,
@@ -586,13 +583,14 @@ async function billing(c: OverviewContext): Promise<Dash> {
   const n = counters(c);
   const charts: Chart[] = [];
   const page = "/ds/invoicing";
-  if (c.open(page)) {
+  // What is billed is kept per client, so there is no true number for all of them together.
+  if (c.open(page) && !dsOf(c).client.ids) {
     const pack = await billingPack(dsOf(c), "services");
     const billed = pack.all.filter((r) => r.billed).length;
     const q = pack.quarter ? qLabel(pack.quarter) : "no quarter yet";
-    n.add(page, "", { label: "Vehicles to bill", value: pack.all.length - billed, hint: `Service, ${q}`, tone: "a" });
+    n.add(page, "", { label: "Vehicles to bill", value: pack.all.length - billed, hint: `Service, ${q}`, tone: "a", todo: "Prepare the bill" });
     n.add(page, "", { label: "Marked as billed", value: billed, hint: `Service, ${q}`, tone: "g" });
-    n.add(page, "", { label: "Without a delivery note", value: pack.all.filter((r) => !r.notes.length).length, hint: `Service, ${q}`, tone: "r" });
+    n.add(page, "", { label: "Without a delivery note", value: pack.all.filter((r) => !r.notes.length).length, hint: `Service, ${q}`, tone: "r", todo: "Collect the delivery notes" });
     charts.push({
       kind: "share",
       title: `Service billing, ${q}`,
@@ -624,7 +622,7 @@ async function billing(c: OverviewContext): Promise<Dash> {
     ]);
     if (k.money) {
       n.add("/invoices", "status=open", { label: "To be paid", value: formatMoney(k.money.outstanding, k.currency), hint: `${plural(open, "invoice")}, all clients` });
-      n.add("/invoices", "status=OVERDUE", { label: "Overdue", value: formatMoney(k.money.overdue, k.currency), hint: `${plural(late, "invoice")}, all clients`, tone: late ? "r" : "" });
+      n.add("/invoices", "status=OVERDUE", { label: "Overdue", value: formatMoney(k.money.overdue, k.currency), hint: `${plural(late, "invoice")}, all clients`, tone: late ? "r" : "", todo: late ? "Ask for the payment" : undefined, shared: true });
       n.add("/invoices", "", { label: "Invoiced this month", value: formatMoney(k.money.invoicedThisMonth, k.currency), hint: "All clients" });
     }
     charts.push({
@@ -716,7 +714,7 @@ async function people(c: OverviewContext): Promise<Dash> {
     const [requests, log] = await Promise.all([usersService.requests(dsOf(c)), usersService.loginLog(dsOf(c))]);
     const pending = requests.filter((r) => r.status === "Pending");
     const failed = log.filter((l) => !l.ok && l.at > ago(7));
-    n.add("/ds/users", "tab=requests", { label: "Access requests", value: pending.length, hint: "Waiting for an answer", tone: "a" });
+    n.add("/ds/users", "tab=requests", { label: "Access requests", value: pending.length, hint: "Waiting for an answer", tone: "a", todo: "Approve or refuse" });
     n.add("/ds/users", "", { label: "Failed sign-ins", value: failed.length, hint: "Last 7 days", tone: "r" });
     list = {
       title: "Access requests waiting",
@@ -735,7 +733,7 @@ async function admin(c: OverviewContext): Promise<Dash> {
   if (c.open("/ds/admin")) {
     const [old, fixes] = await Promise.all([oldData(dsOf(c)), dsDbFor(dsOf(c)).correction.count({ where: { status: "Open" } })]);
     const gaps = old.gaps.filter((g) => g.count > 0);
-    n.add("/ds/admin", "", { label: "Corrections asked", value: fixes, hint: "Waiting for a decision", tone: "a" });
+    n.add("/ds/admin", "", { label: "Corrections asked", value: fixes, hint: "Waiting for a decision", tone: "a", todo: "Decide on each one" });
     n.add("/ds/admin", "", { label: "Gaps in the old data", value: gaps.length, hint: "Kinds of missing details", tone: "a" });
     if (gaps.length) charts.push(bars("Missing in the old data", top(gaps.map((g) => ({ label: g.label, value: g.count, href: g.href })), 9)));
     charts.push(bars("Moved in from the old portal", top(old.moved.map((m) => ({ label: m.label, value: m.value })))));
@@ -752,9 +750,9 @@ const DASHES: Record<string, (c: OverviewContext) => Promise<Dash>> = {
   "work/jobs": jobs,
   "work/visits": visits,
   "vehicles/register": register,
-  "vehicles/service": service,
-  "vehicles/installation": installation,
-  "vehicles/pictures": pictures,
+  "work/service": service,
+  "work/installation": installation,
+  "work/pictures": pictures,
   "tower/health": health,
   "tower/safety": safety,
   "devices/register": deviceRegister,

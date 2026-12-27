@@ -199,7 +199,7 @@ export function UserSheet({
             <Field
               label="Plants"
               error={e.ndSites?.message ?? e.ndSites?.root?.message}
-              hint="Gate staff see only the Non Dedicated entries and chats of the plants ticked here."
+              hint="ND technicians see only the Non Dedicated entries and chats of the plants ticked here."
             >
               <Controller
                 control={control}

@@ -6,6 +6,7 @@ import { fieldHidden } from "@/lib/ds/permissions";
 import { formatIn } from "@/lib/ds/tz";
 import { CHECKS } from "@/modules/ds/fleet/derive";
 import { loadFleet } from "@/modules/ds/fleet";
+import { pictureLabel } from "@/modules/ds/records/visit-photos";
 import { toDsKind } from "@/modules/ds/records/records.kind";
 
 export const metadata: Metadata = { title: "Service Delivery Form" };
@@ -41,9 +42,11 @@ export default async function SdfPage({ params }: { params: Promise<{ code: stri
   const user = await requireUser();
   const fleet = await loadFleet(user);
   const db = dbFor(user);
-  const r = await db.serviceRecord.findFirst({ where: { code } });
-  if (!r || (r.vid && !fleet.vOk(r.vid))) notFound();
-  const v = r.vid ? fleet.vmap[r.vid] : undefined;
+  const row = fleet.recordExtra.get(code)?.id;
+  const r = await db.serviceRecord.findFirst({ where: row ? { id: row } : { code } });
+  const vid = fleet.records.find((x) => x.id === code)?.vid ?? r?.vid;
+  if (!r || (vid && !fleet.vOk(vid))) notFound();
+  const v = vid ? fleet.vmap[vid] : undefined;
   const d = r.device ? fleet.dmap[r.device] : undefined;
   const tz = user.client.timeZone;
   const hidePics = fieldHidden(user, "pics");
@@ -58,7 +61,7 @@ export default async function SdfPage({ params }: { params: Promise<{ code: stri
   const hw = Object.entries((r.hwCheck ?? {}) as Json);
   const day = r.date ? r.date.toISOString().slice(0, 10) : null;
   const photos = PHOTO_CATS.map(
-    (c) => [c, files.filter((f) => f.category === c && toDsKind(f.kind) === "image").slice(0, 6)] as const,
+    (c) => [c, files.filter((f) => f.category === c && toDsKind(f.kind) === "image").slice(0, 12)] as const,
   ).filter(([, x]) => x.length);
   const other = files.filter((f) => toDsKind(f.kind) !== "image" || !PHOTO_CATS.includes(f.category ?? ""));
   const links = Object.entries((r.links ?? {}) as Record<string, string>);
@@ -135,13 +138,15 @@ export default async function SdfPage({ params }: { params: Promise<{ code: stri
           <h2 className="text-sm font-semibold text-violet-700">{cat} photos</h2>
           <div className="grid grid-cols-3 gap-2">
             {list.map((f) => (
-              // eslint-disable-next-line @next/next/no-img-element -- private file route
-              <img
-                key={f.id}
-                src={`/api/v1/attachments/${f.id}?inline=1`}
-                alt={`${cat} photo`}
-                className="aspect-[4/3] w-full rounded border object-cover"
-              />
+              <figure key={f.id}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- private file route */}
+                <img
+                  src={`/api/v1/attachments/${f.id}?inline=1`}
+                  alt={`${cat} photo`}
+                  className="aspect-[4/3] w-full rounded border object-cover"
+                />
+                <figcaption className="text-xs text-neutral-600">{pictureLabel(f.category, f.slot)}</figcaption>
+              </figure>
             ))}
           </div>
         </section>

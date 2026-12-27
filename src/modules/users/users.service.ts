@@ -27,7 +27,7 @@ async function gateSites(input: { role: string; ndSites?: string[] }): Promise<s
   if (input.role !== "GATE_STAFF") return [];
   const sites = [...new Set((input.ndSites ?? []).map((s) => s.trim()).filter(Boolean))];
   if (!sites.length) {
-    throw new BadRequestError("Choose at least one plant for this gate staff member.", { ndSites: ["Choose at least one plant."] });
+    throw new BadRequestError("Choose at least one plant for this ND technician.", { ndSites: ["Choose at least one plant."] });
   }
   const known = new Set((await ndSource.sites()).map((s) => s.code));
   const unknown = sites.filter((s) => !known.has(s));

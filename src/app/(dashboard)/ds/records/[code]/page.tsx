@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Gallery } from "@/components/ds/domain/gallery";
 import { KV, RoleBadge, TamperTags, TypeBadge } from "@/components/ds/domain/record-bits";
 import { Panel, StatusBadge } from "@/components/ds/domain/widgets";
+import { PlaceLine } from "@/components/domain/place-line";
 import { Badge } from "@/components/ui/badge";
 import { formatDay } from "@/lib/ds/format";
 import { dbFor, requireUser } from "@/lib/ds/auth";
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { formatIn } from "@/lib/ds/tz";
 import { evidenceFor, loadFleet } from "@/modules/ds/fleet";
 import { toDsKind } from "@/modules/ds/records/records.kind";
+import { trackOf } from "@/modules/ds/records/records.track";
 
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
   return { title: `Record ${decodeURIComponent((await params).code)}` };
@@ -25,10 +27,13 @@ export default async function RecordPage({ params }: { params: Promise<{ code: s
   const code = decodeURIComponent((await params).code);
   const user = await requireUser();
   const fleet = await loadFleet(user);
-  const r = await dbFor(user).serviceRecord.findFirst({ where: { code } });
-  if (!r || (r.vid && !fleet.vOk(r.vid))) notFound();
+  // By row: on "All clients" a code two clients share carries its client's key, which the database does not know.
+  const row = fleet.recordExtra.get(code)?.id;
+  const r = await dbFor(user).serviceRecord.findFirst({ where: row ? { id: row } : { code } });
   const d = fleet.records.find((x) => x.id === code);
-  const v = r.vid ? fleet.vmap[r.vid] : undefined;
+  const vid = d?.vid ?? r?.vid;
+  if (!r || (vid && !fleet.vOk(vid))) notFound();
+  const v = vid ? fleet.vmap[vid] : undefined;
   const hide = (k: Parameters<typeof fieldHidden>[1]) => fieldHidden(user, k);
   // FSM stores PHOTO/VIDEO/DOCUMENT; the gallery compares ds-job's words.
   const evidence = hide("pics")
@@ -37,6 +42,7 @@ export default async function RecordPage({ params }: { params: Promise<{ code: s
   const checks = Object.entries((r.checks ?? {}) as Json).filter(([, on]) => on);
   const hwCheck = Object.entries((r.hwCheck ?? {}) as Json);
   const gps = (r.gps ?? null) as Json | null;
+  const track = trackOf(r.extra);
   const sig = (r.sig ?? null) as Json | null;
   const corrections = (Array.isArray(r.corrections) ? r.corrections : []) as Json[];
   const caseId = d?.caseId;
@@ -150,6 +156,15 @@ export default async function RecordPage({ params }: { params: Promise<{ code: s
         />
         {!hide("notes") && r.notes && <p className="mt-4 text-sm whitespace-pre-wrap">{r.notes}</p>}
       </Panel>
+
+      {user.core9 && !hide("tech") && (track.start || track.end) && (
+        <Panel title="Where the technician was">
+          <div className="space-y-1">
+            {track.start && <PlaceLine label={`${track.start.by} started`} place={track.start} when={formatIn(new Date(track.start.at), tz)} />}
+            {track.end && <PlaceLine label={`${track.end.by} finished`} place={track.end} when={formatIn(new Date(track.end.at), tz)} />}
+          </div>
+        </Panel>
+      )}
 
       {(!hide("tamper") && r.tampering.length > 0) || checks.length > 0 || hwCheck.length > 0 ? (
         <Panel title="Checks">

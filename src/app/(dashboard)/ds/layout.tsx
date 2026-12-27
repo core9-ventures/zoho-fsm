@@ -8,10 +8,11 @@ import { getCurrentUser as getFsmUser } from "@/lib/auth"; // ds-port: keep
 import { homeFor as fsmHomeFor } from "@/lib/roles"; // ds-port: keep
 import { currentPathname, getCurrentUser } from "@/lib/ds/auth";
 import { dsMenu } from "@/lib/ds/shell";
+import { APP_NAME } from "@/lib/app-name";
 import { NAV } from "@/lib/ds/nav";
 import { pageAllowed, pageKeyOf } from "@/lib/ds/permissions";
 
-export const metadata: Metadata = { title: { default: "DriveSense service", template: "%s · FieldServe" } };
+export const metadata: Metadata = { title: { default: "DriveSense service", template: `%s · ${APP_NAME}` } };
 
 /**
  * The DriveSense service pages (ds-job merge) live in FSM's one frame: the (dashboard) layout draws the sidebar (with
@@ -33,7 +34,7 @@ export default async function DsLayout({ children }: { children: React.ReactNode
               on.
             </p>
             <Button asChild variant="outline">
-              <Link href={fsmHomeFor(fsm.role)}>Back to FieldServe</Link>
+              <Link href={fsmHomeFor(fsm.role)}>Back</Link>
             </Button>
           </CardContent>
         </Card>

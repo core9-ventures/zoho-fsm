@@ -536,10 +536,10 @@ export function NdChat({
             <p className="flex items-center gap-2 text-sm font-semibold">
               <Factory className="text-muted-foreground size-4" /> Plants
               <span
-                title={`Gate staff, the Core9 team and the bot. Send a vehicle number (for example "GLTE-512 alerts") with the Bilty photo, or a screenshot of the iVehicle main screen, to start a test, and "check again" or "dobara" after a fix.`}
+                title={`ND technicians, the Core9 team and the bot. Send a vehicle number (for example "GLTE-512 alerts") with the Bilty photo, or a screenshot of the iVehicle main screen, to start a test, and "check again" or "dobara" after a fix.`}
                 className="text-muted-foreground cursor-help"
               >
-                <Info className="size-3.5" aria-label="How gate support works" />
+                <Info className="size-3.5" aria-label="How this chat works" />
               </span>
             </p>
             <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs tabular-nums">{sites.length}</span>
@@ -652,7 +652,7 @@ export function NdChat({
               <p className="truncate font-semibold">{current ? splitSite(current.name).name : "No plant"}</p>
               <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
                 <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
-                Gate staff, Core9 team and ND Bot
+                ND technicians, Core9 team and ND Bot
                 {current && splitSite(current.name).code && <span>· Plant {splitSite(current.name).code}</span>}
               </p>
             </div>
@@ -748,7 +748,7 @@ export function NdChat({
               </span>
               <p className="font-medium">No messages yet</p>
               <p className="text-muted-foreground max-w-sm text-sm">
-                {isGate ? 'Send a vehicle number with the Bilty photo, for example "GLTE-512 alerts".' : "Messages from the gate appear here."}
+                {isGate ? 'Send a vehicle number with the Bilty photo, for example "GLTE-512 alerts".' : "Messages from the ND technicians appear here."}
               </p>
             </div>
           )}

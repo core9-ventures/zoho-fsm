@@ -326,7 +326,7 @@ function CheckCard({
               </div>
             )}
             <div className="space-y-1.5">
-              <Label htmlFor={`${id}-fix`}>Fix the bot tells the gate when this check fails</Label>
+              <Label htmlFor={`${id}-fix`}>Fix the bot tells the technician when this check fails</Label>
               <Textarea
                 id={`${id}-fix`}
                 value={check.fix ?? ""}

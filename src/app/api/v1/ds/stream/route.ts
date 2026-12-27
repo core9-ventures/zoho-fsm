@@ -25,7 +25,7 @@ export async function GET(req: Request) {
         }
       };
       write("retry: 5000\n\n");
-      unsub = await subscribe(user.client.id, () => write("event: change\ndata: {}\n\n"));
+      unsub = await subscribe(user.client.ids ?? [user.client.id], () => write("event: change\ndata: {}\n\n"));
       ping = setInterval(() => write(": keep-alive\n\n"), 25_000);
       req.signal.addEventListener("abort", () => {
         unsub?.();

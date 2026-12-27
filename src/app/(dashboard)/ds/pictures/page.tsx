@@ -94,7 +94,7 @@ export default async function PicturesPage({ searchParams }: { searchParams: Pro
         options={[
           { value: "", label: "All", count: found.length },
           { value: "old", label: "From the old portal", count: found.filter(shows.old).length },
-          { value: "new", label: "Made in FieldServe", count: found.filter(shows.new).length },
+          { value: "new", label: "Made in this app", count: found.filter(shows.new).length },
           { value: "broken", label: "Cannot be shown", count: found.filter(shows.broken).length },
         ]}
       />

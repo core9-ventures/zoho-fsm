@@ -40,7 +40,7 @@ const GUIDES: Guide[] = [
     title: "Admins",
     who: "Core9 admins and client managers",
     steps: [
-      "Switch between Tech and Admin at the top of the page. Admin is the whole portal; Tech is the short menu technicians work with.",
+      "Your account menu (top right) can show the technician view: the short menu technicians work with. Press Office view at the top to come back.",
       "The Dashboard has six numbers. Each one says under it how it is counted; tap it to open the list behind it.",
       "Use the period picker (this quarter, last quarter, a month or a date range) on Service, Installation and Tampering.",
       "Invoicing is the billing pack: pick the quarter, check the vehicle list, upload any missing challan, then download the challans as one PDF and the vehicle list as Excel. “Mark as billed” is optional.",

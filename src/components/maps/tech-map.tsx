@@ -5,7 +5,7 @@ import L from "leaflet";
 import { useEffect } from "react";
 import { MapContainer, Marker, TileLayer, Tooltip, useMap } from "react-leaflet";
 
-export type TechPin = { id: string; lat: number; lng: number; label: string; color: string; stale: boolean };
+export type TechPin = { id: string; lat: number; lng: number; label: string; color: string; stale: boolean; /** Shown in the dot instead of the initials. */ mark?: string };
 
 const TILES = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -17,12 +17,13 @@ const techIcon = (p: TechPin, selected: boolean) =>
   L.divIcon({
     className: "",
     html: `<span style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;border:3px solid ${selected ? "#111" : "white"};box-shadow:0 1px 5px rgba(0,0,0,.5);background:${esc(p.color)};color:white;font:600 11px system-ui;opacity:${p.stale ? 0.55 : 1}">${esc(
-      p.label
-        .split(" ")
-        .map((w) => w[0])
-        .slice(0, 2)
-        .join("")
-        .toUpperCase(),
+      p.mark ??
+        p.label
+          .split(" ")
+          .map((w) => w[0])
+          .slice(0, 2)
+          .join("")
+          .toUpperCase(),
     )}</span>`,
     iconSize: [30, 30],
     iconAnchor: [15, 15],

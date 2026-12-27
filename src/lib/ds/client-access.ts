@@ -23,6 +23,18 @@ export const fleetsOf = (client: ClientKey, keys: readonly string[]) => {
   return keys.filter((k) => k.startsWith(`${key}:`)).map((k) => k.slice(key.length + 1));
 };
 
+type NamedClient = { id: string; name: string; key?: string | null };
+
+/** On "All clients" a fleet goes by its client's name too ("Magnum: Primary"), because fleet names repeat. */
+export const fleetLabel = (client: NamedClient, fleet: string) => `${client.name}: ${fleet}`;
+
+/** The stored tick of a fleet as the box names it: of the open client, or of the client named in it on "All clients". */
+export function tickOf(open: NamedClient & { ids?: string[] }, clients: readonly NamedClient[], choice: string) {
+  if (!open.ids) return fleetKey(open, choice);
+  const c = clients.find((x) => choice.startsWith(fleetLabel(x, "")));
+  return c ? fleetKey(c, choice.slice(fleetLabel(c, "").length)) : choice;
+}
+
 export const isCore9Email = (email: string, domains: readonly string[]) =>
   domains.includes(email.trim().toLowerCase().split("@")[1] ?? "");
 

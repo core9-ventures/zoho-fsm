@@ -6,6 +6,7 @@ import { isPortalAdmin } from "@/lib/ds/permissions";
 import type { Turn } from "@/lib/photo";
 import { photosService } from "@/modules/photos";
 import { loadFleet, type Fleet } from "@/modules/ds/fleet";
+import { categoryOfSlot } from "@/modules/ds/records/visit-photos";
 
 export type Picture = {
   id: string;
@@ -109,8 +110,9 @@ export const picturesService = {
   async label(db: AppDb, user: CurrentUser, id: string, category: string | null) {
     const { a, r, label } = await mine(db, user, id);
     if (r.locked && !isPortalAdmin(user)) throw new ForbiddenError("This visit is locked. Ask an admin to label it.");
+    // Another label than the box it was taken for: it leaves that box.
     await withAuditNote({ action: "Labelled a picture", label, byName: user.fullName }, () =>
-      db.attachment.update({ where: { id: a.id }, data: { category } }),
+      db.attachment.update({ where: { id: a.id }, data: { category, ...(a.slot && categoryOfSlot(a.slot) !== category && { slot: null }) } }),
     );
   },
 };

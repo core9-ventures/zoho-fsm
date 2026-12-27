@@ -1,5 +1,5 @@
 /** Public API of the integrations module: Job Tracker import and Zoho Desk tampering reports. */
-export { importJobTracker, buildRecords, readExport, COMPANIES, type JobTrackerSummary } from "./jobtracker";
+export { addCompany, companiesOf, importJobTracker, buildRecords, readExport, COMPANIES, type JobTrackerSummary } from "./jobtracker";
 export {
   syncZoho,
   zohoEnabled,
@@ -18,5 +18,6 @@ export {
   startIntegrationJobs,
   pullJobTracker,
   runZohoSync,
+  runHetuSync,
   jobsClient,
 } from "./integrations.service";

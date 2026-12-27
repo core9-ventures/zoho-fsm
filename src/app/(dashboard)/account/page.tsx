@@ -12,7 +12,7 @@ export default function AccountPage() {
         <p className="text-muted-foreground text-sm">Changing your password signs out your other devices.</p>
       </div>
       <ChangePasswordForm />
-      <p className="text-muted-foreground text-center text-sm font-medium">FieldServe version {APP_VERSION}</p>
+      <p className="text-muted-foreground text-center text-sm font-medium">Core9 version {APP_VERSION}</p>
     </div>
   );
 }

@@ -123,7 +123,7 @@ export async function readTable<K extends string>(
   return rows;
 }
 
-type SheetSpec = {
+export type SheetSpec = {
   name: string;
   headers: string[];
   widths?: number[];
@@ -132,9 +132,7 @@ type SheetSpec = {
   textColumns?: number[];
 };
 
-/** A styled workbook: bold coloured header, frozen first row, one optional instruction sheet. */
-export async function buildWorkbook(sheet: SheetSpec, instructions?: string[]): Promise<Buffer> {
-  const wb = new ExcelJS.Workbook();
+function addSheet(wb: ExcelJS.Workbook, sheet: SheetSpec) {
   const ws = wb.addWorksheet(sheet.name);
   ws.addRow(sheet.headers);
   for (const col of sheet.textColumns ?? []) ws.getColumn(col).numFmt = "@";
@@ -144,6 +142,12 @@ export async function buildWorkbook(sheet: SheetSpec, instructions?: string[]): 
   head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E78" } };
   ws.columns = sheet.headers.map((h, i) => ({ width: sheet.widths?.[i] ?? Math.max(14, h.length + 4) }));
   ws.views = [{ state: "frozen", ySplit: 1 }];
+}
+
+/** A styled workbook: bold coloured header, frozen first row, one optional instruction sheet. */
+export async function buildWorkbook(sheet: SheetSpec, instructions?: string[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  addSheet(wb, sheet);
   if (instructions?.length) {
     const help = wb.addWorksheet("Instructions");
     instructions.forEach((t, i) => {
@@ -152,6 +156,13 @@ export async function buildWorkbook(sheet: SheetSpec, instructions?: string[]): 
     });
     help.getColumn(1).width = 120;
   }
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/** The same with several sheets, one per list. */
+export async function buildBook(sheets: SheetSpec[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  for (const s of sheets) addSheet(wb, s);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

@@ -19,12 +19,12 @@ import { cn } from "@/lib/ds/utils";
 import { switchClientAction } from "@/modules/ds/auth/auth.actions";
 
 /** id = FSM Customer id, key = ds-job client id ("ul"), which KNOWN_CLIENTS is keyed by. */
-type ClientOption = { id: string; key: string; name: string };
+export type ClientOption = { id: string; key: string; name: string };
 
 /** One colour per client, so the open client is told apart at a glance. */
 const COLOURS = ["bg-sky-600", "bg-rose-600", "bg-amber-600", "bg-emerald-600", "bg-violet-600", "bg-teal-600"];
 
-const shortName = (c: ClientOption) => KNOWN_CLIENTS[keyOf(c)]?.shortName ?? c.name;
+export const shortName = (c: ClientOption) => KNOWN_CLIENTS[keyOf(c)]?.shortName ?? c.name;
 const letters = (c: ClientOption) =>
   (KNOWN_CLIENTS[keyOf(c)]?.tag ?? c.name)
     .replace(/[^A-Za-zÀ-ÿ ]/g, "")
@@ -34,7 +34,7 @@ const letters = (c: ClientOption) =>
     .slice(0, 3)
     .toUpperCase();
 
-function Mark({ client, i, className }: { client: ClientOption; i: number; className?: string }) {
+export function Mark({ client, i, className }: { client: ClientOption; i: number; className?: string }) {
   return (
     <span
       className={cn(
@@ -48,8 +48,11 @@ function Mark({ client, i, className }: { client: ClientOption; i: number; class
   );
 }
 
-/** The client workspace picker in the top bar: colour mark and short name, Alt+1…9 to switch without the menu. */
-export function ClientPicker({ clients, customerId: clientId }: { clients: ClientOption[]; customerId: string }) {
+/**
+ * The client workspace picker in the top bar: colour mark and short name, Alt+1…9 to switch without the menu.
+ * `phone`: on a wider screen the client tabs do this, with the same keys.
+ */
+export function ClientPicker({ clients, customerId: clientId, phone }: { clients: ClientOption[]; customerId: string; phone?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const at = Math.max(
@@ -69,12 +72,14 @@ export function ClientPicker({ clients, customerId: clientId }: { clients: Clien
   };
 
   useEffect(() => {
+    if (phone) return;
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
       const n = Number(e.key);
-      if (n >= 1 && n <= clients.length) {
+      const c = e.key.trim() && Number.isInteger(n) ? clients[n - 1] : undefined;
+      if (c) {
         e.preventDefault();
-        go(clients[n - 1]!);
+        go(c);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -89,7 +94,7 @@ export function ClientPicker({ clients, customerId: clientId }: { clients: Clien
           variant="outline"
           aria-label="Client workspace"
           disabled={pending}
-          className="h-8 max-w-56 min-w-0 shrink gap-2 px-2 text-sm font-medium"
+          className={cn("h-8 max-w-56 min-w-0 shrink gap-2 px-2 text-sm font-medium", phone && "md:hidden")}
         >
           <Mark client={current} i={at} className="size-5" />
           <span className="truncate">{shortName(current)}</span>
@@ -106,7 +111,7 @@ export function ClientPicker({ clients, customerId: clientId }: { clients: Clien
             {c.id === clientId ? (
               <Check className="size-4" />
             ) : (
-              i < 9 && <DropdownMenuShortcut>Alt+{i + 1}</DropdownMenuShortcut>
+              !phone && i < 9 && <DropdownMenuShortcut>Alt+{i + 1}</DropdownMenuShortcut>
             )}
           </DropdownMenuItem>
         ))}

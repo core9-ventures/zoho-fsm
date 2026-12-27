@@ -3,28 +3,51 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { runAction } from "@/lib/ds/action";
+import { ConflictError } from "@/lib/ds/errors";
+import { idempotency } from "@/lib/ds/idempotency";
 import { canWriteRecords, isPortalAdmin } from "@/lib/ds/permissions";
 import { loadFleet } from "@/modules/ds/fleet";
 import { recordsService } from "./records.service";
-import { reasonSchema, recordSchema, type RecordInput } from "./records.schema";
+import { reasonSchema, recordSchema, startSchema, type RecordInput, type StartInput } from "./records.schema";
+import type { Fix } from "@/lib/geo";
 
 const done = <T>(r: T) => {
   revalidatePath("/ds", "layout");
   return r;
 };
 
-/** Save a record (new when `code` is null). Returns its code. */
-export async function saveRecordAction(code: string | null, input: RecordInput) {
+const saveSchema = z.object({
+  code: z.string().nullable(),
+  data: recordSchema,
+  begin: startSchema.optional(),
+  key: z.string().uuid().optional(),
+});
+
+/**
+ * Save a record (new when `code` is null). Returns its code. `begin`: the technician starts work on it. `key`: made on
+ * the phone for a new visit, so one whose answer was lost on the way and is sent again stays one visit.
+ */
+export async function saveRecordAction(code: string | null, input: RecordInput, begin?: StartInput, key?: string) {
   return done(
-    await runAction(
-      { access: canWriteRecords, input: z.object({ code: z.string().nullable(), data: recordSchema }) },
-      { code, data: input },
-      async ({ db, user, input }) => {
-        const fleet = await loadFleet(user);
-        const r = await recordsService.save(db, user, fleet, input.code, input.data);
+    await runAction({ access: canWriteRecords, input: saveSchema }, { code, data: input, begin, key }, async ({ db, user, input }) => {
+      const fleet = await loadFleet(user);
+      const save = async (code: string | null) => {
+        const r = await recordsService.save(db, user, fleet, code, input.data, undefined, input.begin);
         return { code: r.code };
-      },
-    ),
+      };
+      if (input.code || !input.key) return save(input.code);
+      const claim = await idempotency.begin(user.id, input.key, "POST", "visit");
+      if (claim.kind === "replay") return save(claim.answer.body);
+      if (claim.kind !== "run") throw new ConflictError("This visit is still being saved. Try again in a moment.");
+      try {
+        const made = await save(null);
+        await idempotency.finish(user.id, input.key, { status: 200, body: made.code });
+        return made;
+      } catch (e) {
+        await idempotency.release(user.id, input.key).catch(() => undefined);
+        throw e;
+      }
+    }),
   );
 }
 
@@ -35,10 +58,13 @@ export async function checkRecordAction(code: string) {
   );
 }
 
-export async function submitRecordAction(code: string) {
+/** `at`: the phone's time, for a visit submitted without a signal and sent later. */
+export async function submitRecordAction(code: string, fix: Fix | null = null, at?: string) {
   return done(
-    await runAction({ access: canWriteRecords, input: z.string() }, code, async ({ db, user, input }) =>
-      recordsService.submit(db, user, await loadFleet(user), input),
+    await runAction(
+      { access: canWriteRecords, input: startSchema.extend({ code: z.string() }) },
+      { code, fix, at },
+      async ({ db, user, input }) => recordsService.submit(db, user, await loadFleet(user), input.code, input.fix, input.at),
     ),
   );
 }

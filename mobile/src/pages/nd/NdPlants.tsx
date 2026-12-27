@@ -16,7 +16,7 @@ export function NdPlants() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="ND chat" subtitle="Gate staff, the Core9 team and the bot, one chat per plant." />
+      <PageHeader title="ND chat" subtitle="ND technicians, the Core9 team and the bot, one chat per plant." />
       {data.error && <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">{data.error}</p>}
       {data.sites.length === 0 ? (
         <p className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">No plants to show.</p>

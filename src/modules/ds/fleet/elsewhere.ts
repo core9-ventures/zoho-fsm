@@ -11,7 +11,7 @@ export async function otherClientWith(
   kind: "vehicle" | "device",
   key: string,
 ): Promise<ClientRef | null> {
-  if (!user.core9 || !key) return null;
+  if (!user.core9 || !key || user.client.ids) return null;
   const others = user.clients.filter((c) => c.id !== user.client.id).map((c) => c.id);
   if (!others.length) return null;
   const db = systemDb("find-other-client", user.id);

@@ -6,6 +6,7 @@ import { getCurrentUser as getDsUser } from "@/lib/ds/auth";
 import { photoFileName } from "@/lib/ds/photo-label";
 import { assertMine } from "@/modules/field";
 import { installationsService } from "@/modules/installations";
+import { pictureLabel } from "@/modules/ds/records/visit-photos";
 import { ndService } from "@/modules/nd";
 import { workOrdersService } from "@/modules/work-orders";
 
@@ -60,7 +61,7 @@ export const GET = route({ roles: ROLES }, async ({ db, user, params, req }) => 
           select: { plate: true, type: true, date: true },
         })
       : null;
-  const fileName = visit ? photoFileName(visit, meta.category, meta.fileName) : meta.fileName;
+  const fileName = visit ? photoFileName(visit, pictureLabel(meta.category, meta.slot), meta.fileName) : meta.fileName;
   const type = isThumb ? "image/jpeg" : (meta.contentType ?? "application/octet-stream");
   const inline = req.nextUrl.searchParams.get("inline") === "1" && INLINE_TYPES.has(type);
   const headers: Record<string, string> = {

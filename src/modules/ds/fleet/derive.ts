@@ -284,6 +284,8 @@ export type TamperCase = {
 export type FleetStatus = "Active" | "Pending Installation" | "Not in register" | "Removed";
 
 export type DerivedVehicle = VehicleIn & {
+  /** The client's name, only while looking at all clients. */
+  client?: string;
   region: string;
   hw: HwMap;
   profile: string;

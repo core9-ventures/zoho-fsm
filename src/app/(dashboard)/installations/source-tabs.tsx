@@ -6,7 +6,7 @@ import Link from "next/link";
  */
 export function SourceTabs({ current }: { current: "fsm" | "ds" }) {
   const tabs = [
-    { key: "fsm", label: "FieldServe", href: "/installations" },
+    { key: "fsm", label: "Technician app", href: "/installations" },
     { key: "ds", label: "DriveSense clients", href: "/installations/drivesense" },
   ] as const;
   return (

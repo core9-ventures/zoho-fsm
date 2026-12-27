@@ -1,96 +1,296 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
-  ChevronDown,
-  ClipboardList,
-  Cpu,
-  LayoutDashboard,
-  RadioTower,
-  Receipt,
-  Route,
-  Settings,
-  Truck,
-  type LucideIcon,
+  Bell, Boxes, Building2, CalendarRange, Camera, ChartColumn, ChevronDown, CircleCheck, ClipboardCheck, ClipboardList, ClipboardPen, Contact, Cpu, FileInput,
+  FilePen, FileText, Gauge, HeartPulse, History, House, Inbox, KeyRound, LayoutGrid, ListChecks, Map as MapIcon, MapPin, MessagesSquare, Package, PackageOpen,
+  PanelLeftClose, PanelLeftOpen, Plug, Plus, RadioTower, Receipt, Repeat, Route, Settings, ShieldAlert, Smartphone, SlidersHorizontal, Tag, Truck, Undo2, UserCheck,
+  Users, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { HoverCard } from "radix-ui";
+import { Button } from "@/components/ui/button";
 import { placeOf, type MenuModule, type ModuleIcon } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<ModuleIcon, LucideIcon> = {
-  dashboard: LayoutDashboard,
-  work: ClipboardList,
+  home: House,
+  work: CalendarRange,
   vehicles: Truck,
   tower: RadioTower,
   devices: Cpu,
   nd: Route,
+  chat: MessagesSquare,
   billing: Receipt,
   settings: Settings,
 };
 
-const moduleClass = (on: boolean) =>
-  cn(
-    "flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-    on ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-  );
+/** The sign of each screen, also when the side menu is folded. */
+const SCREEN_ICONS: Record<string, LucideIcon> = {
+  "/home": ListChecks,
+  "/dashboard": ChartColumn,
+  "/ds/dashboard": Gauge,
+  "/tower/health": HeartPulse,
+  "/tower/safety": ShieldAlert,
+  "/nd/tamper": Bell,
+  "/nd/entries": ClipboardCheck,
+  "/nd/redo": Undo2,
+  "/nd/chat": MessagesSquare,
+  "/nd/sites": MapPin,
+  "/nd/settings": SlidersHorizontal,
+  "/work-orders": ClipboardList,
+  "/requests": Inbox,
+  "/dispatch": LayoutGrid,
+  "/live-map": MapIcon,
+  "/live-map/jobs": MapPin,
+  "/maintenance": Repeat,
+  "/my-jobs": UserCheck,
+  "/ds/field": UserCheck,
+  "/ds/visit": ClipboardPen,
+  "/ds/records/paste": FileInput,
+  "/ds/ask": Plus,
+  "/ds/service": Wrench,
+  "/installations": Zap,
+  "/installations/drivesense": Building2,
+  "/ds/installation": CircleCheck,
+  "/ds/pictures": Camera,
+  "/ds/devices": Cpu,
+  "/ds/inventory": Package,
+  "/devices": Boxes,
+  "/ds/fleet": Truck,
+  "/assets": PackageOpen,
+  "/customers": Contact,
+  "/ds/invoicing": Receipt,
+  "/estimates": FilePen,
+  "/invoices": FileText,
+  "/catalog": Tag,
+  "/ds/reports": Gauge,
+  "/reports": ChartColumn,
+  "/ds/activity": History,
+  "/users": Users,
+  "/roles": KeyRound,
+  "/ds/users": UserCheck,
+  "/ds/admin": Plug,
+  "/settings": Building2,
+  "/checklists": ListChecks,
+  "/companies": Building2,
+  "/mobile-app": Smartphone,
+};
+/** A page this list does not know, such as one made for a single client. */
+const iconOf = (href: string) => SCREEN_ICONS[href] ?? FileText;
 
-/** The modules across the top (computer and tablet). A module with one page is a plain link. */
-export function ModuleBar({ menu, pathname }: { menu: MenuModule[]; pathname: string }) {
+const homeOf = (m: MenuModule) => m.pages[0].tabs[0].href;
+
+/** One module in the bar. Pointing at it, or reaching it with the keyboard, names the screens inside. */
+function ModuleButton({ module: m, on, pathname }: { module: MenuModule; on: boolean; pathname: string }) {
+  const [shown, setShown] = useState(false);
+  const Icon = ICONS[m.icon];
+  const screens = m.pages.flatMap((p) => p.tabs).length;
+  const close = () => setShown(false);
+  const button = (
+    <Link
+      href={homeOf(m)}
+      onClick={close}
+      aria-current={on ? "true" : undefined}
+      data-module-on={on}
+      className={cn(
+        "focus-visible:ring-ring flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2",
+        on ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+      )}
+    >
+      <Icon className="size-4" />
+      {m.label}
+    </Link>
+  );
+  if (screens < 2) return button;
+  return (
+    <HoverCard.Root open={shown} onOpenChange={setShown} openDelay={150} closeDelay={150}>
+      <HoverCard.Trigger asChild>{button}</HoverCard.Trigger>
+      <HoverCard.Portal>
+        <HoverCard.Content
+          align="start"
+          sideOffset={6}
+          collisionPadding={12}
+          className={cn(
+            "bg-popover text-popover-foreground z-50 max-h-(--radix-hover-card-content-available-height) overflow-y-auto rounded-xl border p-3 shadow-lg",
+            screens > 8 ? "w-[34rem]" : "w-72",
+          )}
+        >
+          {m.hint && <p className="text-muted-foreground px-3 pb-2 text-xs">{m.hint}</p>}
+          <div className={cn(screens > 8 && "columns-2 gap-3 *:break-inside-avoid")}>
+            <ModuleScreens module={m} pathname={pathname} onNavigate={close} />
+          </div>
+        </HoverCard.Content>
+      </HoverCard.Portal>
+    </HoverCard.Root>
+  );
+}
+
+/** The modules across the top (computer and tablet; also on a phone with `phone`, for a menu of two). Each opens on its first screen; its own menu is on the left. Settings is the gear. */
+export function ModuleBar({ menu, pathname, phone }: { menu: MenuModule[]; pathname: string; phone?: boolean }) {
   const here = placeOf(menu, pathname);
   return (
-    <nav aria-label="Main" className="bg-background hidden shrink-0 gap-1 overflow-x-auto border-b px-4 py-1.5 md:flex">
-      {menu.map((m) => {
-        const Icon = ICONS[m.icon];
-        const on = here?.module.key === m.key;
-        if (m.pages.length === 1)
-          return (
-            <Link key={m.key} href={m.pages[0].tabs[0].href} aria-current={on ? "page" : undefined} data-module-on={on} className={moduleClass(on)}>
-              <Icon className="size-4" />
-              {m.label}
-            </Link>
-          );
-        return (
-          <DropdownMenu key={m.key} modal={false}>
-            <DropdownMenuTrigger data-module-on={on} className={moduleClass(on)}>
-              <Icon className="size-4" />
-              {m.label}
-              <ChevronDown className="size-3.5 opacity-60" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-80 p-1.5">
-              {m.pages.map((p) => (
-                <DropdownMenuItem key={p.label} asChild>
-                  <Link
-                    href={p.tabs[0].href}
-                    aria-current={on && here?.page.label === p.label ? "page" : undefined}
-                    className={cn(
-                      "flex cursor-pointer flex-col items-start gap-0.5 rounded-md px-3 py-2",
-                      on && here?.page.label === p.label && "bg-accent",
-                    )}
-                  >
-                    <span className="text-sm font-medium">{p.label}</span>
-                    <span className="text-muted-foreground text-xs">{p.hint}</span>
-                  </Link>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        );
-      })}
+    <nav
+      aria-label="Modules"
+      className={cn("bg-background shrink-0 gap-1 overflow-x-auto border-b px-4 py-1.5", phone ? "flex" : "hidden md:flex")}
+    >
+      {menu.filter((m) => m.key !== "settings").map((m) => (
+        <ModuleButton key={m.key} module={m} on={here?.module.key === m.key} pathname={pathname} />
+      ))}
     </nav>
   );
 }
 
-/** The tabs of the page you are on (left out when it has only one). */
+/** Settings, as a gear next to the account menu (computer and tablet). */
+export function SettingsGear({ menu, pathname }: { menu: MenuModule[]; pathname: string }) {
+  const settings = menu.find((m) => m.key === "settings");
+  if (!settings) return null;
+  const on = placeOf(menu, pathname)?.module.key === "settings";
+  return (
+    <Button asChild variant="ghost" size="icon" className={cn("hidden md:inline-flex", on && "bg-accent text-accent-foreground")}>
+      <Link href={homeOf(settings)} aria-label="Settings" title="Settings" aria-current={on ? "true" : undefined}>
+        <Settings className="size-4" />
+      </Link>
+    </Button>
+  );
+}
+
+/**
+ * The screens of one module, each with its own sign and what it is for. A page with several tabs is a section that folds
+ * on its own. `rail`: small, the name under the sign.
+ */
+function ModuleScreens({
+  module: m,
+  pathname,
+  rail,
+  onNavigate,
+}: {
+  module: MenuModule;
+  pathname: string;
+  rail?: boolean;
+  onNavigate?: () => void;
+}) {
+  const current = placeOf([m], pathname)?.tab.href;
+  const link = (label: string, href: string, hint?: string) => {
+    const Icon = iconOf(href);
+    return (
+      <Link
+        key={href}
+        href={href}
+        title={rail ? hint : undefined}
+        onClick={onNavigate}
+        aria-current={current === href ? "page" : undefined}
+        className={cn(
+          "focus-visible:ring-ring flex rounded-md text-sm transition-colors outline-none focus-visible:ring-2",
+          rail ? "w-[4.75rem] flex-col items-center gap-1 px-1 py-2 text-center" : "items-start gap-2.5 px-3 py-2",
+          current === href
+            ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+            : "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+        )}
+      >
+        <Icon aria-hidden className={cn("size-4 shrink-0", !rail && "mt-0.5", current === href ? "text-primary" : "opacity-70")} />
+        {rail ? (
+          <span className="text-[11px] leading-tight">{label}</span>
+        ) : (
+          <span className="min-w-0">
+            <span className="block">{label}</span>
+            {hint && <span className="block text-xs font-normal opacity-60">{hint}</span>}
+          </span>
+        )}
+      </Link>
+    );
+  };
+  return m.pages.map((p) => {
+    if (p.tabs.length === 1) return link(p.label, p.tabs[0].href, p.hint);
+    const links = p.tabs.map((t) => link(t.label, t.href));
+    if (rail) return <div key={p.label} className="space-y-0.5 border-t pt-1 first:border-t-0 first:pt-0">{links}</div>;
+    if (m.pages.length === 1) return <div key={p.label}>{links}</div>;
+    return (
+      <details key={p.label} open className="group/section pt-1">
+        <summary
+          title={p.hint}
+          className="focus-visible:ring-ring flex cursor-pointer list-none items-center justify-between gap-2 rounded-md px-3 py-1.5 text-xs font-medium opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 [&::-webkit-details-marker]:hidden"
+        >
+          {p.label}
+          <ChevronDown aria-hidden className="size-3.5 -rotate-90 transition-transform group-open/section:rotate-0" />
+        </summary>
+        {links}
+      </details>
+    );
+  });
+}
+
+const CLOSED = "fieldserve.menu.closed";
+
+/** The open module's own menu, on the left (computer and tablet). It stays while the page scrolls, and folds to a narrow strip for more room. */
+export function SideMenu({ menu, pathname }: { menu: MenuModule[]; pathname: string }) {
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    try {
+      setClosed(localStorage.getItem(CLOSED) === "1");
+    } catch {
+      /* storage unavailable: keep it open */
+    }
+  }, []);
+  const toggle = () => {
+    setClosed(!closed);
+    try {
+      localStorage.setItem(CLOSED, closed ? "0" : "1");
+    } catch {
+      /* ignore */
+    }
+  };
+  const open = placeOf(menu, pathname)?.module;
+  if (!open || open.pages.flatMap((p) => p.tabs).length < 2) return null;
+  const Toggle = closed ? PanelLeftOpen : PanelLeftClose;
+  const button = (
+    <button
+      type="button"
+      aria-expanded={!closed}
+      aria-label={closed ? `Open the ${open.label} menu` : "Fold this menu"}
+      title={closed ? "Open the menu" : "Fold the menu"}
+      onClick={toggle}
+      className="hover:bg-sidebar-accent focus-visible:ring-ring shrink-0 rounded-md p-1.5 outline-none focus-visible:ring-2"
+    >
+      <Toggle className="size-4" />
+    </button>
+  );
+  return (
+    <aside
+      className={cn(
+        "bg-sidebar text-sidebar-foreground border-sidebar-border hidden shrink-0 flex-col border-r md:flex",
+        closed ? "w-[5.5rem]" : "w-60",
+      )}
+    >
+      <div className={cn("flex shrink-0 items-start gap-2 py-3", closed ? "justify-center" : "justify-between pr-2 pl-5")}>
+        {!closed && (
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{open.label}</p>
+            {open.hint && <p className="text-xs opacity-60">{open.hint}</p>}
+          </div>
+        )}
+        {button}
+      </div>
+      <nav
+        key={open.key}
+        aria-label={open.label}
+        className={cn("min-h-0 flex-1 [scrollbar-width:thin] space-y-0.5 overflow-y-auto pb-4", closed ? "flex flex-col items-center" : "px-2")}
+      >
+        <ModuleScreens module={open} pathname={pathname} rail={closed} />
+      </nav>
+    </aside>
+  );
+}
+
+/** The tabs of the page you are on, for a phone: on a wider screen the menu on the left lists them. */
 export function PageTabs({ menu, pathname }: { menu: MenuModule[]; pathname: string }) {
   const here = placeOf(menu, pathname);
   if (!here || here.page.tabs.length < 2) return null;
   return (
-    <nav aria-label={`${here.page.label} tabs`} className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b">
+    <nav
+      aria-label={`${here.page.label} tabs`}
+      className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b md:hidden"
+    >
       {here.page.tabs.map((t) => {
         const on = t.href === here.tab.href;
         return (
@@ -111,33 +311,39 @@ export function PageTabs({ menu, pathname }: { menu: MenuModule[]; pathname: str
   );
 }
 
-/** The same modules and pages in one list, for the phone menu. */
-export function PhoneMenu({ menu, pathname, onNavigate }: { menu: MenuModule[]; pathname: string; onNavigate: () => void }) {
-  const here = placeOf(menu, pathname);
+/** The same modules for the phone menu: the open one shows its screens, another opens on a tap. */
+export function PhoneMenu({
+  menu,
+  pathname,
+  onNavigate,
+}: {
+  menu: MenuModule[];
+  pathname: string;
+  onNavigate: () => void;
+}) {
+  const [open, setOpen] = useState(placeOf(menu, pathname)?.module.key);
   return (
-    <nav aria-label="Main" className="space-y-4 overflow-y-auto px-3 pb-6">
+    <nav aria-label="Main" className="space-y-1 overflow-y-auto px-3 pb-6">
       {menu.map((m) => {
         const Icon = ICONS[m.icon];
+        const shown = open === m.key;
         return (
           <div key={m.key}>
-            <p className="text-muted-foreground flex items-center gap-2 px-2 pb-1 text-xs font-medium">
-              <Icon className="size-3.5" />
-              {m.label}
-            </p>
-            {m.pages.map((p) => {
-              const on = here?.module.key === m.key && here.page.label === p.label;
-              return (
-                <Link
-                  key={p.label}
-                  href={p.tabs[0].href}
-                  onClick={onNavigate}
-                  aria-current={on ? "page" : undefined}
-                  className={cn("block rounded-md px-2 py-2 text-sm", on ? "bg-accent font-medium" : "hover:bg-accent")}
-                >
-                  {p.label}
-                </Link>
-              );
-            })}
+            <button
+              type="button"
+              aria-expanded={shown}
+              onClick={() => setOpen(shown ? undefined : m.key)}
+              className="hover:bg-accent flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left text-sm font-medium"
+            >
+              <Icon className="size-4" />
+              <span className="flex-1">{m.label}</span>
+              <ChevronDown className={cn("size-4 opacity-60 transition-transform", !shown && "-rotate-90")} />
+            </button>
+            {shown && (
+              <div className="ml-4 border-l pb-2 pl-2">
+                <ModuleScreens module={m} pathname={pathname} onNavigate={onNavigate} />
+              </div>
+            )}
           </div>
         );
       })}

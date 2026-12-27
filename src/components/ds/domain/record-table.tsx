@@ -6,7 +6,7 @@ import { facet, hrefWith, pageOf, type SP } from "@/components/ds/domain/list-to
 import { PeriodPicker } from "@/components/ds/domain/period-picker";
 import { RoleBadge, TypeBadge } from "@/components/ds/domain/record-bits";
 import { RecordAllBox, RecordBox, RecordSelection } from "@/components/ds/domain/record-selection";
-import { StatusBadge } from "@/components/ds/domain/widgets";
+import { ClientName, StatusBadge } from "@/components/ds/domain/widgets";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDay } from "@/lib/ds/format";
@@ -136,6 +136,7 @@ export function RecordTable({
                         >
                           {r.plate || "—"}
                         </Link>
+                        <ClientName of={v} />
                       </TableCell>
                       {showType && (
                         <TableCell className="space-x-1">

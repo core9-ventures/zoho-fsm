@@ -17,6 +17,13 @@ export const newVehicleSchema = z.object({
   fleet: z.enum(["Primary", "Secondary"]).optional(),
 });
 
+/** Where a technician's phone was, as on the installation form of the technician app. */
+export const fixSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracy: z.number().min(0).max(1_000_000),
+});
+
 /** The record form (legacy forms.js:15-150 readForm). */
 export const recordSchema = z.object({
   type: z.enum(ALL_TYPES as [string, ...string[]]),
@@ -67,6 +74,10 @@ export const recordSchema = z.object({
     .optional(),
 });
 export type RecordInput = z.infer<typeof recordSchema>;
+
+/** "Start work" on a visit: `fix` is null when the phone's location is off, `at` is the phone's time (it may be sent later). */
+export const startSchema = z.object({ fix: fixSchema.nullable(), at: z.string().datetime().optional() });
+export type StartInput = z.infer<typeof startSchema>;
 
 export const reasonSchema = z.object({
   code: z.string().min(1),

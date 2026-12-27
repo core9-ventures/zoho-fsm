@@ -6,8 +6,11 @@ import { dbFor, type CurrentUser } from "@/lib/ds/auth";
 import { isAdminRole } from "@/lib/ds/roles";
 import { todayIn } from "@/lib/ds/tz";
 import { hiddenFromViewer, isOtherCustomer } from "./access";
+import { apart } from "./all-clients";
 import { fieldHidden } from "@/lib/ds/permissions";
-import { NO_FLEET } from "@/lib/ds/client-access";
+import { fleetLabel, NO_FLEET } from "@/lib/ds/client-access";
+import { fleetTypeOf } from "@/lib/ds/fleet-types";
+import { clientShortName } from "@/lib/ds/clients";
 import { toDsDevice } from "@/lib/ds/devices-map";
 
 /**
@@ -23,6 +26,7 @@ export const loadFleet = cache(async (user: CurrentUser) => {
     db.serviceRecord.findMany({
       select: {
         id: true,
+        customerId: true,
         code: true,
         type: true,
         vid: true,
@@ -66,15 +70,28 @@ export const loadFleet = cache(async (user: CurrentUser) => {
 
   // Another customer's vehicles (Wall's, Magnum) are not part of this client's portal at all.
   // The fleet box: looking at one fleet leaves the others' vehicles out the same way (stock devices stay).
+  const clientOf = new Map(user.clients.map((c) => [c.id, c]));
+  // A tick is a fleet, or a type that stands for all of its fleets.
+  const ticked = (v: (typeof allVehicles)[number]) => {
+    const c = clientOf.get(v.customerId) ?? user.client;
+    const names = v.fleet ? [v.fleet, fleetTypeOf(c, v.fleet)] : [NO_FLEET];
+    return names.some((n) => user.viewFleets.includes(user.client.ids ? fleetLabel(c, n) : n));
+  };
   const outside = (v: (typeof allVehicles)[number]) =>
-    isOtherCustomer(user.client.key, v.transporter) ||
-    (user.viewFleets.length > 0 && !user.viewFleets.includes(v.fleet || NO_FLEET));
-  const foreign = new Set(allVehicles.filter(outside).map((v) => v.code));
-  const vehicles = allVehicles.filter((v) => !foreign.has(v.code));
-  const records = allRecords.filter((r) => !r.vid || !foreign.has(r.vid));
-  const tickets = allTickets.filter((t) => !t.vid || !foreign.has(t.vid));
-  // A customer does not see Core9's own stock or repair list.
-  const devices = allDevices.filter((dv) => !(dv.vid && foreign.has(dv.vid)) && !(!user.core9 && hiddenFromViewer(dv)));
+    isOtherCustomer(clientOf.get(v.customerId)?.key ?? user.client.key, v.transporter) ||
+    (user.viewFleets.length > 0 && !ticked(v));
+  // By client and code: on "All clients" the same plate can stand in two clients.
+  const at = (row: { customerId: string | null }, code: string) => `${row.customerId}:${code}`;
+  const foreign = new Set(allVehicles.filter(outside).map((v) => at(v, v.code)));
+  const kept = {
+    vehicles: allVehicles.filter((v) => !foreign.has(at(v, v.code))),
+    records: allRecords.filter((r) => !r.vid || !foreign.has(at(r, r.vid))),
+    tickets: allTickets.filter((t) => !t.vid || !foreign.has(at(t, t.vid))),
+    // A customer does not see Core9's own stock or repair list.
+    devices: allDevices.filter((dv) => !(dv.vid && foreign.has(at(dv, dv.vid))) && !(!user.core9 && hiddenFromViewer(dv))),
+  };
+  const many = !!user.client.ids;
+  const { vehicles, records, tickets, devices } = many ? apart(kept, (id) => clientOf.get(id)?.key ?? id) : kept;
 
   const codeById = new Map(records.map((r) => [r.id, r.code]));
   const evidenceByRecord = new Map<string, number>();
@@ -98,6 +115,14 @@ export const loadFleet = cache(async (user: CurrentUser) => {
     }),
   );
 
+  // "All clients": every vehicle carries its client's name, and the lists show it.
+  const nameOf = (customerId: string | null | undefined) => {
+    const c = clientOf.get(customerId ?? "");
+    return c ? clientShortName(c) : "";
+  };
+  if (many) for (const v of vehicles) if (d.vmap[v.code]) d.vmap[v.code].client = nameOf(v.customerId);
+  const deviceClient = new Map(devices.map((dv) => [dv.serial, nameOf(dv.customerId)]));
+
   // Extra record fields pages show (derive only carries what it needs).
   const recordExtra = new Map(records.map((r) => [r.code, r]));
 
@@ -114,7 +139,7 @@ export const loadFleet = cache(async (user: CurrentUser) => {
   const fCases = fieldHidden(user, "tamper") ? [] : d.cases.filter((c) => vOk(c.vid));
   const fDevices = d.devices.filter((dv) => !scope.length || (dv.vid && vOk(dv.vid)));
 
-  return { ...d, today, scope, vOk, fVehicles, fRecords, fCases, fDevices, recordExtra };
+  return { ...d, today, scope, vOk, fVehicles, fRecords, fCases, fDevices, recordExtra, many, nameOf, deviceClient };
 });
 
 export type Fleet = Awaited<ReturnType<typeof loadFleet>>;

@@ -40,7 +40,7 @@ export const devicesService = {
       throw new ConflictError(
         exists.customerId === user.client.id
           ? `Device ${input.serial} is already registered.`
-          : `Device ${input.serial} is already registered in FieldServe's stock or for another client.`,
+          : `Device ${input.serial} is already registered in the installation stock or for another client.`,
         { serial: ["Already registered"] },
       );
     return withAuditNote(

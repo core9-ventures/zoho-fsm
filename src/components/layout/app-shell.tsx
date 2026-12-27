@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
 import { LoadingBar } from "./loading-bar";
-import { ModuleBar, PageTabs, PhoneMenu } from "./module-menu";
+import { Logo } from "./logo";
+import { ModuleBar, PageTabs, PhoneMenu, SettingsGear, SideMenu } from "./module-menu";
 import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu, type MenuUser } from "./user-menu";
@@ -13,19 +14,27 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { AskPanel } from "@/components/ds/layout/ask-panel";
 import { ClientPicker } from "@/components/ds/layout/client-picker";
+import { ClientTabs } from "@/components/ds/layout/client-tabs";
 import { FleetPicker } from "@/components/ds/layout/fleet-picker";
 import { GlobalSearch } from "@/components/ds/layout/global-search";
+import { LocationSharing, PwaRegister } from "@/app/(tech)/field-runtime";
+import { AppInstall } from "@/components/ds/layout/app-install";
+import { WaitingVisits } from "@/components/ds/layout/waiting-visits";
 import { LiveUpdates } from "@/components/ds/layout/live-updates";
-import { ViewSwitch } from "@/components/ds/layout/view-switch";
+import { BackToOffice } from "@/components/ds/layout/view-switch";
+import { APP_NAME } from "@/lib/app-name";
 import type { Design } from "@/lib/ds/design";
 import type { DsShell } from "@/lib/ds/shell";
 import { WidgetFrame } from "@/components/overview/screen-widgets";
-import { menuOf, widgetsFor } from "@/lib/menu";
+import { menuOf, menuOfClient, widgetsFor } from "@/lib/menu";
+import { ExcelLink } from "@/components/overview/excel-link";
+import { exportFor } from "@/lib/page-export";
 
 /**
- * The one frame for all of FieldServe, DriveSense service included: a top bar, the modules under it, and the tabs of the open page.
- * For people with DriveSense access the top bar also carries its client and fleet pickers, plate search, Tech/Admin
- * view, Live and Ask (on every page); on a phone, DriveSense pages get their bottom bar.
+ * The one frame for the whole app, DriveSense service included: a top bar, the modules
+ * under it, and on the left the menu of the open module.
+ * For people with DriveSense access the top bar also carries its client and fleet pickers, plate search, Live and Ask
+ * (on every page); on a phone, DriveSense pages get their bottom bar. Technicians get none of those extras.
  */
 export function AppShell({
   user,
@@ -42,29 +51,39 @@ export function AppShell({
   const pathname = usePathname();
   const onDs = !!ds && (pathname === "/ds" || pathname.startsWith("/ds/"));
   const hasDsMenu = !!ds && ds.nav.length > 0;
-  const menu = useMemo(() => menuOf(user, ds), [user, ds]);
+  const tools = hasDsMenu && !ds.field;
+  const menu = useMemo(() => menuOfClient(menuOf(user, ds), ds, pathname), [user, ds, pathname]);
+  const clientTabs = tools && ds.clients.length > 1;
+  const excel = exportFor(user, ds, menu, pathname);
   const frame = useMemo(
-    () => ({ menu, on: widgetsFor(user, ds), scope: [user.email, ds?.customerId, ...(ds?.fleet ?? [])].join("|") }),
-    [menu, user, ds],
+    () => ({ menu, on: widgetsFor(user, ds), scope: [user.email, ds?.customerId, ...(ds?.fleet ?? [])].join("|"), excel: excel?.inPage ? pathname : undefined }),
+    [menu, user, ds, excel, pathname],
   );
+
 
   return (
     <div className="flex h-svh overflow-hidden">
       <LoadingBar />
+      <PwaRegister />
+      {ds && <AppInstall />}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent side="left" className="w-72 gap-0 p-0">
           <SheetHeader>
-            <SheetTitle>FieldServe</SheetTitle>
+            <SheetTitle>{APP_NAME}</SheetTitle>
           </SheetHeader>
-          {ds?.view && hasDsMenu && (
-            <div className="px-3 pb-3">
-              <ViewSwitch view={ds.view} />
-            </div>
-          )}
           <PhoneMenu menu={menu} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>
       <div className="flex h-svh min-w-0 flex-1 flex-col">
+        {clientTabs && (
+          <ClientTabs
+            clients={ds.clients}
+            customerId={ds.customerId}
+            userId={ds.userId}
+            home={ds.home}
+            addHref={ds.addsClients && ds.nav.some((n) => n.key === "admin") ? "/ds/admin?tab=clients" : undefined}
+          />
+        )}
         {/* On a phone the fleet box and the search get a line of their own, so nothing is squeezed or overlaps. */}
         <header className="bg-background z-20 flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 md:h-14 md:flex-nowrap md:py-0">
           <Button
@@ -77,45 +96,59 @@ export function AppShell({
             <Menu className="size-5" />
           </Button>
           <Link href={menu[0]?.pages[0].tabs[0].href ?? "/account"} className="mr-2 hidden shrink-0 items-center gap-2 md:flex">
-            <span className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md">
-              <Wrench className="size-4" />
-            </span>
-            <span className="ds-num hidden font-semibold lg:inline">FieldServe</span>
+            <Logo className="size-8 rounded-md text-sm" />
+            <span className="ds-num hidden font-semibold lg:inline">{APP_NAME}</span>
           </Link>
           {/* These shrink on narrow screens so the right-hand buttons always fit. */}
-          <div className={`flex min-w-0 flex-1 items-center gap-2 ${hasDsMenu ? "md:flex-initial" : ""}`}>
+          <div className={`flex min-w-0 flex-1 items-center gap-2 ${tools ? "md:flex-initial" : ""}`}>
             {ds && ds.clients.length > 1 ? (
-              <ClientPicker clients={ds.clients} customerId={ds.customerId} />
+              <ClientPicker clients={ds.clients} customerId={ds.customerId} phone={clientTabs} />
             ) : (
               <div className="text-muted-foreground min-w-0 shrink truncate text-sm">
                 {ds
                   ? (ds.clients.find((c) => c.id === ds.customerId)?.name ?? user.companyName)
-                  : (user.companyName ?? "FieldServe platform")}
+                  : (user.companyName ?? `${APP_NAME} platform`)}
               </div>
             )}
           </div>
-          {hasDsMenu && (
+          {/* A fleet still ticked hides vehicles, so then the box stays for technicians too. */}
+          {(tools || !!ds?.fleet.length) && (
             <div className="order-last flex min-w-0 basis-full items-center gap-2 md:order-none md:flex-1 md:basis-0">
-              {ds.fleets.length > 1 && <FleetPicker key={ds.customerId} fleets={ds.fleets} picked={ds.fleet} />}
-              <div className="min-w-24 flex-1 md:max-w-72">
-                <GlobalSearch />
-              </div>
+              {(ds.fleets.length > 1 || (ds.fleets[0]?.types.length ?? 0) > 1) && (
+                <FleetPicker key={ds.customerId} tree={ds.fleets} picked={ds.fleet} />
+              )}
+              {tools && (
+                <div className="min-w-24 flex-1 md:max-w-72">
+                  <GlobalSearch />
+                </div>
+              )}
             </div>
           )}
           <div className="flex shrink-0 items-center gap-1">
-            {hasDsMenu && ds.view && <ViewSwitch view={ds.view} className="hidden lg:flex" />}
-            {hasDsMenu && <LiveUpdates />}
-            {hasDsMenu && <AskPanel />}
+            {ds?.view === "tech" && <BackToOffice />}
+            {tools && <LiveUpdates />}
+            {tools && <AskPanel />}
+            {ds?.sharesPlace && <LocationSharing />}
             <NotificationBell />
             <ThemeToggle />
-            <UserMenu user={user} design={design} help={!!ds} />
+            <SettingsGear menu={menu} pathname={pathname} />
+            <UserMenu user={user} design={design} help={!!ds} view={ds?.view} />
           </div>
         </header>
-        <ModuleBar menu={menu} pathname={pathname} />
-        <main className={`min-h-0 flex-1 overflow-y-auto p-4 md:p-6 ${onDs && hasDsMenu ? "pb-24" : ""}`}>
-          <PageTabs menu={menu} pathname={pathname} />
-          <WidgetFrame value={frame}>{children}</WidgetFrame>
-        </main>
+        <ModuleBar menu={menu} pathname={pathname} phone={user.role === "GATE_STAFF"} />
+        {ds?.canCreate && <WaitingVisits owner={ds.userId} customer={ds.customerId} field={ds.field} />}
+        <div className="flex min-h-0 flex-1">
+          <SideMenu menu={menu} pathname={pathname} />
+          <main className={`min-w-0 flex-1 overflow-y-auto p-4 md:p-6 ${onDs && hasDsMenu ? "pb-24" : ""}`}>
+            <PageTabs menu={menu} pathname={pathname} />
+            {excel && !excel.inPage && (
+              <div className="mb-3 flex justify-end">
+                <ExcelLink page={pathname} />
+              </div>
+            )}
+            <WidgetFrame value={frame}>{children}</WidgetFrame>
+          </main>
+        </div>
         {onDs && hasDsMenu && <MobileNav ds={ds} />}
       </div>
     </div>
@@ -127,9 +160,10 @@ function MobileNav({ ds }: { ds: DsShell }) {
   const pathname = usePathname();
   const allowed = new Set(ds.nav.map((n) => n.key));
   const items = [
-    { href: ds.home, label: "Home", icon: Home, show: true },
+    { href: ds.home, label: ds.field ? "My work" : "Home", icon: Home, show: true },
+    { href: "/ds/ask", label: "Ask", icon: Plus, show: ds.customer, primary: true },
     { href: "/ds/fleet", label: "Fleet", icon: Truck, show: allowed.has("fleet") },
-    { href: "/ds/visit", label: "Log visit", icon: Plus, show: ds.canCreate, primary: true },
+    { href: "/ds/visit", label: "Log visit", icon: Plus, show: ds.canCreate && !ds.customer, primary: true },
     { href: "/ds/service", label: "Service", icon: Wrench, show: allowed.has("service") },
     { href: "/ds/installation", label: "Install", icon: Zap, show: allowed.has("installation") },
   ].filter((i) => i.show);

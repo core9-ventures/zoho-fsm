@@ -4,7 +4,7 @@ import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { UrlSelect } from "@/components/data-table/url-select";
 import { Chips, facet, norm, pageOf, sortRows, SortHead, sp, type SP } from "@/components/ds/domain/list-tools";
-import { HBars, Kpi, LinkTabs, PageHeader, Panel, StatusBadge, urlWith } from "@/components/ds/domain/widgets";
+import { ClientName, HBars, Kpi, LinkTabs, PageHeader, Panel, StatusBadge, urlWith } from "@/components/ds/domain/widgets";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -204,6 +204,7 @@ function Registry({
                     <Link href={`/ds/devices/${encodeURIComponent(d.serial)}`} className="font-mono hover:underline">
                       {d.serial}
                     </Link>
+                    {fleet.many && <ClientName of={{ client: fleet.deviceClient.get(d.serial) }} />}
                   </TableCell>
                   <TableCell>{d.type}</TableCell>
                   <TableCell className="text-muted-foreground">{(d.model as string) || "Not recorded"}</TableCell>

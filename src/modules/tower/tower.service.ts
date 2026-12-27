@@ -10,6 +10,7 @@ import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
 import {
   CAMERA_TYPE,
   CASE_STAGES,
+  DRIVER_KEYS,
   healthOf,
   pointsOf,
   SAFETY_KEYS,
@@ -127,10 +128,19 @@ async function read(db: AppDb, companyId: string): Promise<TowerRead> {
   return sum;
 }
 
-type Filter = { customerId?: string; search?: string };
+/** `keep`: which vehicles of that client belong to the view (tower.scope.ts). */
+export type TowerFilter = { customerId?: string; search?: string; keep?: (v: { fleet: string | null; transporter: string | null }) => boolean };
+
+/** The followed vehicles of a view, for the tables that only know the vehicle. */
+async function vehiclesOf(db: AppDb, user: CurrentUser, f: TowerFilter) {
+  const where = { ...following(companyOf(user)), ...(f.customerId && { customerId: f.customerId }) };
+  if (!f.keep) return where;
+  const all = await db.vehicle.findMany({ where, select: { id: true, fleet: true, transporter: true } });
+  return { ...where, id: { in: all.filter(f.keep).map((v) => v.id) } };
+}
 
 /** Every followed vehicle with its state and the camera blocks of the last 48 hours of readings. */
-async function health(db: AppDb, user: CurrentUser, f: Filter = {}) {
+async function health(db: AppDb, user: CurrentUser, f: TowerFilter = {}) {
   const companyId = companyOf(user);
   const [vehicles, blocks] = await Promise.all([
     db.vehicle.findMany({
@@ -148,7 +158,7 @@ async function health(db: AppDb, user: CurrentUser, f: Filter = {}) {
   const blocked = new Map(blocks.map((b) => [b.vehicleId, b]));
   const words = (f.search ?? "").trim().toLowerCase();
   return vehicles
-    .filter((v) => vehicleKey(v.plate))
+    .filter((v) => vehicleKey(v.plate) && (!f.keep || f.keep(v)))
     .filter((v) => !words || [v.plate, v.transporter, v.fleet, v.customer.name, v.tower?.deviceId].some((x) => x?.toLowerCase().includes(words)))
     .map((v) => {
       const state: HealthState = healthOf(v.tower);
@@ -176,15 +186,14 @@ export const towerService = {
     }),
 
   /** Driving alerts, newest first, and how many match. */
-  async alerts(db: AppDb, user: CurrentUser, f: Filter & { types?: string[]; status?: string; take: number }) {
+  async alerts(db: AppDb, user: CurrentUser, f: TowerFilter & { types?: string[]; status?: string; take: number }) {
     const words = (f.search ?? "").trim();
     const where = {
       type: { in: f.types ?? SAFETY_KEYS },
       ...(f.status && { status: f.status }),
       at: { gte: new Date(Date.now() - SCORE_DAYS * 24 * HOUR) },
       vehicle: {
-        ...following(companyOf(user)),
-        ...(f.customerId && { customerId: f.customerId }),
+        ...(await vehiclesOf(db, user, f)),
         ...(words && {
           AND: [
             {
@@ -211,12 +220,13 @@ export const towerService = {
       where: { type: { in: SAFETY_KEYS }, status: { not: "FALSE" }, at: { gte: new Date(Date.now() - SCORE_DAYS * 24 * HOUR) } },
       _count: true,
     });
-    const out = new Map<string, { points: number; alerts: number; high: number }>();
+    const out = new Map<string, { points: number; alerts: number; high: number; driver: number }>();
     for (const g of groups) {
-      const p = out.get(g.vehicleId) ?? { points: 0, alerts: 0, high: 0 };
+      const p = out.get(g.vehicleId) ?? { points: 0, alerts: 0, high: 0, driver: 0 };
       p.points += pointsOf(g.type) * g._count;
       p.alerts += g._count;
       if (SAFETY_TYPES[g.type].severity === "HIGH") p.high += g._count;
+      if (DRIVER_KEYS.includes(g.type)) p.driver += g._count;
       out.set(g.vehicleId, p);
     }
     return out;
@@ -227,10 +237,10 @@ export const towerService = {
    * per vehicle, and per type and per Pakistan day over `days`, false ones left out. One query for all of it: there are
    * hundreds of thousands of alerts.
    */
-  async alertCounts(db: AppDb, user: CurrentUser, days: string[]) {
+  async alertCounts(db: AppDb, user: CurrentUser, days: string[], f: TowerFilter = {}) {
     const companyId = companyOf(user);
     const [vehicles, all] = await Promise.all([
-      db.vehicle.findMany({ where: following(companyId), select: { id: true } }),
+      db.vehicle.findMany({ where: await vehiclesOf(db, user, f), select: { id: true } }),
       db.$rawInContext(
         (tx) => tx.$queryRaw<{ vehicleId: string; type: string; status: string; day: Date; count: number }[]>`
           SELECT "vehicleId", "type", "status", ("at" AT TIME ZONE 'Asia/Karachi')::date AS "day", count(*)::int AS "count"
@@ -243,6 +253,7 @@ export const towerService = {
     const perDay = new Map(days.map((d) => [d, 0]));
     const types = new Map<string, number>();
     const points = new Map<string, number>();
+    const serious = new Map<string, { high: number; driver: number }>();
     let total = 0;
     let highNew = 0;
     for (const r of all) {
@@ -252,17 +263,23 @@ export const towerService = {
       if (kind.severity === "HIGH" && r.status === "NEW") highNew += r.count;
       if (r.status === "FALSE") continue;
       points.set(r.vehicleId, (points.get(r.vehicleId) ?? 0) + pointsOf(r.type) * r.count);
+      if (kind.severity === "HIGH") {
+        const s = serious.get(r.vehicleId) ?? { high: 0, driver: 0 };
+        s.high += r.count;
+        if (DRIVER_KEYS.includes(r.type)) s.driver += r.count;
+        serious.set(r.vehicleId, s);
+      }
       const day = r.day.toISOString().slice(0, 10);
       if (!perDay.has(day)) continue;
       perDay.set(day, perDay.get(day)! + r.count);
       types.set(r.type, (types.get(r.type) ?? 0) + r.count);
     }
-    return { types: [...types].map(([type, count]) => ({ type, count })), perDay: [...perDay.values()], total, highNew, points };
+    return { types: [...types].map(([type, count]) => ({ type, count })), perDay: [...perDay.values()], total, highNew, points, serious };
   },
 
-  cases: (db: AppDb, user: CurrentUser, f: Filter = {}) =>
+  cases: async (db: AppDb, user: CurrentUser, f: TowerFilter = {}) =>
     db.towerCase.findMany({
-      where: { vehicle: { ...following(companyOf(user)), ...(f.customerId && { customerId: f.customerId }) } },
+      where: { vehicle: await vehiclesOf(db, user, f) },
       include: { vehicle: { select: vehicleSelect } },
       orderBy: [{ closedAt: { sort: "desc", nulls: "first" } }, { openedAt: "asc" }],
       take: 500,

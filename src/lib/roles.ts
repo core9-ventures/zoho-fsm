@@ -10,7 +10,7 @@ export const ROLE_LABEL: Record<AppRole, string> = {
   DISPATCHER: "Dispatcher",
   TECHNICIAN: "Technician",
   CUSTOMER: "Customer",
-  GATE_STAFF: "Gate staff (ND)",
+  GATE_STAFF: "ND technician",
   MASTER_ADMIN: "Master Admin (DriveSense)",
   STANDARD_USER: "Standard User (DriveSense)",
   VIEWER: "Viewer (DriveSense)",
@@ -19,22 +19,21 @@ export const ROLE_LABEL: Record<AppRole, string> = {
 /** The DriveSense service (ds-job) roles: they use only the /ds pages. */
 export const DS_ONLY: AppRole[] = ["MASTER_ADMIN", "STANDARD_USER", "VIEWER"];
 
+/** The office and the clients' own people start on Home; people in the field start on their work. */
+export const HOME_ROLES: AppRole[] = ["SUPER_ADMIN", "ADMIN", "DISPATCHER", "MASTER_ADMIN", "VIEWER"];
+
 /** Where each role lands after sign-in. */
 export function homeFor(role: AppRole): string {
   switch (role) {
-    case "SUPER_ADMIN":
-      return "/companies";
     case "TECHNICIAN":
       return "/my-jobs";
     case "CUSTOMER":
       return "/portal";
     case "GATE_STAFF":
       return "/nd/chat";
-    case "MASTER_ADMIN":
     case "STANDARD_USER":
-    case "VIEWER":
       return "/ds";
     default:
-      return "/dashboard";
+      return "/home";
   }
 }

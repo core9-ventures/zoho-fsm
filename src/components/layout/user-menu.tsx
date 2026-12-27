@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { CircleHelp, KeyRound, LogOut, Palette } from "lucide-react";
+import { CircleHelp, HardHat, KeyRound, LogOut, Palette, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useView } from "@/components/ds/layout/view-switch";
+import type { View } from "@/lib/ds/roles";
 import { DESIGNS, type Design } from "@/lib/ds/design";
 import { setMyDesignAction } from "@/lib/ds/design.actions";
 import { ROLE_LABEL, type AppRole } from "@/lib/roles";
@@ -44,9 +46,10 @@ const initials = (name: string) =>
     .join("") || "?";
 
 /** Account menu: Help (DriveSense), Design (Classic / Modern, light or dark with the theme button), password, sign out. */
-export function UserMenu({ user, design, help = false }: { user: MenuUser; design: Design; help?: boolean }) {
+export function UserMenu({ user, design, help = false, view = null }: { user: MenuUser; design: Design; help?: boolean; view?: View | null }) {
   const router = useRouter();
   const [, start] = useTransition();
+  const office = useView();
   const pick = (d: string) =>
     start(async () => {
       const res = await setMyDesignAction(d);
@@ -78,6 +81,11 @@ export function UserMenu({ user, design, help = false }: { user: MenuUser; desig
             <Link href="/ds/help">
               <CircleHelp /> Help
             </Link>
+          </DropdownMenuItem>
+        )}
+        {view && (
+          <DropdownMenuItem disabled={office.pending} onSelect={() => office.pick(view === "tech" ? "admin" : "tech")}>
+            {view === "tech" ? <Undo2 /> : <HardHat />} {view === "tech" ? "Back to the office view" : "See the technician view"}
           </DropdownMenuItem>
         )}
         <DropdownMenuSub>

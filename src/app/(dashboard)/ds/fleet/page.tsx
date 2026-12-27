@@ -4,7 +4,7 @@ import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { UrlSelect } from "@/components/data-table/url-select";
 import { Chips, facet, norm, pageOf, sortRows, SortHead, sp, type SP } from "@/components/ds/domain/list-tools";
-import { Kpi, LinkTabs, PageHeader, RagBadge, RAG_BADGE, StatusBadge, urlWith } from "@/components/ds/domain/widgets";
+import { ClientName, Kpi, LinkTabs, PageHeader, RagBadge, RAG_BADGE, StatusBadge, urlWith } from "@/components/ds/domain/widgets";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -281,6 +281,7 @@ function Vehicles({
                     <Link href={`/ds/fleet/${encodeURIComponent(v.id)}`} className="font-mono font-medium hover:underline">
                       {v.plate}
                     </Link>
+                    <ClientName of={v} />
                   </TableCell>
                   <TableCell>{v.fleet || "—"}</TableCell>
                   <TableCell>{v.transporter || "—"}</TableCell>

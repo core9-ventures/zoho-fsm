@@ -358,7 +358,7 @@ export function NdChatRoom() {
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{siteName}</p>
           <p className="text-muted-foreground truncate text-xs">
-            Gate staff, Core9 team and ND Bot · Plant {siteCode ?? site}
+            ND technicians, Core9 team and ND Bot · Plant {siteCode ?? site}
           </p>
         </div>
         <button

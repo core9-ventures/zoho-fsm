@@ -33,7 +33,7 @@ const FSM_ROLE_OF: Record<Exclude<AppRole, "SUPER_ADMIN">, FsmRole> = {
 const FSM_STAFF: FsmRole[] = ["ADMIN", "DISPATCHER"];
 const fsmRoleOf = (role: AppRole): FsmRole => {
   if (role === "SUPER_ADMIN")
-    throw new BadRequestError("Super Admin is a FieldServe platform role and cannot be given here.", {
+    throw new BadRequestError("Super Admin is a platform role and cannot be given here.", {
       role: ["Pick Master Admin, Standard User or Viewer"],
     });
   return FSM_ROLE_OF[role];
@@ -168,8 +168,8 @@ export const usersService = {
     const ex = id ? await findPerson(u, id) : null;
     const staff = !!ex && FSM_STAFF.includes(ex.role as FsmRole);
     if (staff && dsRoleOf(ex.role as FsmRole) !== input.role)
-      throw new BadRequestError("This person is FieldServe staff: change their role on FieldServe's Users page.", {
-        role: ["Change it on FieldServe's Users page"],
+      throw new BadRequestError("This person is Core9 staff: change their role on the Users page in Settings.", {
+        role: ["Change it on the Users page in Settings"],
       });
     const role = staff ? (ex.role as FsmRole) : fsmRoleOf(input.role);
     if (ex) assertReach(u, toDsPerson(ex));

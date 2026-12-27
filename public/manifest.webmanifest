@@ -1,6 +1,6 @@
 {
-  "name": "FieldServe Technician",
-  "short_name": "FieldServe",
+  "name": "Core9 Technician",
+  "short_name": "Core9",
   "description": "Your jobs, checklist, photos and signatures in the field.",
   "start_url": "/my-jobs",
   "scope": "/",

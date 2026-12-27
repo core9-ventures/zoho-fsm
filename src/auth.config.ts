@@ -58,10 +58,11 @@ export const authConfig = {
       if (role === "GATE_STAFF" && !pathname.startsWith("/nd/") && !pathname.startsWith("/account")) {
         return Response.redirect(home);
       }
-      // DriveSense service (ds-job) roles only use the /ds pages.
+      // DriveSense service (ds-job) roles only use Home and the /ds pages.
       if (
         DS_ONLY.includes(role) &&
         !pathname.startsWith("/ds") &&
+        pathname !== "/home" &&
         !pathname.startsWith("/account")
       ) {
         return Response.redirect(home);

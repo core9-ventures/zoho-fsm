@@ -64,7 +64,7 @@ const ROLE_LABEL: Record<StaffRole, string> = {
   ADMIN: "Admin",
   DISPATCHER: "Dispatcher",
   TECHNICIAN: "Technician",
-  GATE_STAFF: "Gate staff",
+  GATE_STAFF: "ND technician",
 };
 const DAY_OF: Record<string, WeekDay> = Object.fromEntries(
   WEEK_DAYS.flatMap((d) => {

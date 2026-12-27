@@ -40,7 +40,7 @@ export function Pagination({
               <ChevronLeft /> Prev
             </Link>
           ) : (
-            <span>
+            <span className="inline-flex items-center gap-1">
               <ChevronLeft /> Prev
             </span>
           )}
@@ -54,7 +54,7 @@ export function Pagination({
               Next <ChevronRight />
             </Link>
           ) : (
-            <span>
+            <span className="inline-flex items-center gap-1">
               Next <ChevronRight />
             </span>
           )}

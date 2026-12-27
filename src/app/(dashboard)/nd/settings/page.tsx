@@ -15,7 +15,7 @@ export default async function NdSettingsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Inspection rules</h1>
         <p className="text-muted-foreground text-sm">
-          Which checks the ND Bot runs on a vehicle, in what order, their limits, and the fix it tells the gate when one fails.
+          Which checks the ND Bot runs on a vehicle, in what order, their limits, and the fix it tells the technician when one fails.
           Changes apply to the next test.
         </p>
       </div>
