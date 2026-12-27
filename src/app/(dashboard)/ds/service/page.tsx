@@ -41,6 +41,7 @@ import { zohoTickets } from "@/modules/ds/integrations/zoho-tickets";
 import { dbFor } from "@/lib/ds/auth";
 import { periodLabel } from "@/modules/ds/fleet/period";
 import { loadFleet, sortEntries, type Fleet } from "@/modules/ds/fleet";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Service" };
 
@@ -208,6 +209,7 @@ function Cycle({ fleet, params, act }: { fleet: Fleet; params: SP; act: Fleet["f
           </p>
         </CardContent>
       </Card>
+      <ScreenWidgets counters={false} />
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="sm:w-80">
           <SearchInput placeholder="Search vehicle, fleet, transporter or region" />

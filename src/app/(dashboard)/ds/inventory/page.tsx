@@ -17,6 +17,7 @@ import { INV_CATS, STAGES } from "@/modules/ds/fleet/derive";
 import { ZohoTickets } from "./_components/zoho-tickets";
 import { zohoTickets } from "@/modules/ds/integrations/zoho-tickets";
 import { loadFleet } from "@/modules/ds/fleet";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Inventory" };
 
@@ -118,6 +119,7 @@ async function Stock({
           );
         })}
       </div>
+      <ScreenWidgets counters={false} />
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="sm:w-72">
           <SearchInput placeholder="Search serial, vehicle or location" />

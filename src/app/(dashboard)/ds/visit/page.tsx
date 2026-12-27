@@ -4,6 +4,7 @@ import { VisitPicker } from "@/components/ds/domain/visit-picker";
 import { requireUser } from "@/lib/ds/auth";
 import { canWriteRecords } from "@/lib/ds/permissions";
 import { loadFleet } from "@/modules/ds/fleet";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Log a visit" };
 
@@ -27,6 +28,7 @@ export default async function VisitPage() {
         <p className="text-muted-foreground text-sm">Pick the vehicle, then what you did.</p>
       </div>
       <VisitPicker vehicles={vehicles} />
+      <ScreenWidgets />
     </div>
   );
 }

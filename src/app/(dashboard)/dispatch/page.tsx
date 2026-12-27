@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DispatchBoard } from "./dispatch-board";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { boardQuerySchema, schedulingService } from "@/modules/scheduling";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Dispatch board" };
 
@@ -24,6 +25,8 @@ export default async function DispatchPage({ searchParams }: { searchParams: Sea
           Times are in {board.timeZone}.
         </p>
       </div>
+
+      <ScreenWidgets />
       <DispatchBoard board={board} />
     </div>
   );

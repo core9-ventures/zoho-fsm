@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SitesForm } from "./sites-form";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { DriveSenseError, ndService, ndSourceIsLive } from "@/modules/nd";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Tracked sites · ND" };
 export const dynamic = "force-dynamic";
@@ -23,6 +24,8 @@ export default async function NdSitesPage() {
           checked at every plant.{!ndSourceIsLive() && " Sample plants: DriveSense is not connected here."}
         </p>
       </div>
+
+      <ScreenWidgets />
       {data ? (
         <SitesForm key={data.tracked.join()} sites={data.sites} tracked={data.tracked} />
       ) : (

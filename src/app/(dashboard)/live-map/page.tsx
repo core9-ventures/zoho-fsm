@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { LiveMap } from "./live-map-client";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { fieldService } from "@/modules/field";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Live map" };
 
@@ -20,6 +21,8 @@ export default async function LiveMapPage() {
           is on; faded pins are older than 15 minutes.
         </p>
       </div>
+
+      <ScreenWidgets />
       <LiveMap technicians={technicians} />
     </div>
   );

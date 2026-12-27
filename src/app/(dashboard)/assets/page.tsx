@@ -26,6 +26,7 @@ import type { AssetDto } from "@/modules/assets/assets.schema";
 import { customersService } from "@/modules/customers";
 import { DEVICE_STATUS_LABEL, DEVICE_STATUSES, deviceListQuerySchema, devicesService } from "@/modules/devices";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Assets" };
 
@@ -63,6 +64,8 @@ export default async function AssetsPage({ searchParams }: { searchParams: Searc
           <NewAssetButton customers={customers} />
         </div>
       </div>
+
+      <ScreenWidgets />
 
       <ViewTabs view="vehicles" />
 

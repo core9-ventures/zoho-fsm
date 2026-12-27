@@ -7,6 +7,7 @@ import { checklistsService } from "@/modules/checklists";
 import { z } from "zod";
 import { dateRangeFields } from "@/lib/date-range";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Checklist templates" };
 
@@ -30,6 +31,8 @@ export default async function ChecklistsPage({ searchParams }: { searchParams: S
         </div>
         <NewTemplateButton />
       </div>
+
+      <ScreenWidgets />
 
       <DateRangeFilter label="Created" />
 

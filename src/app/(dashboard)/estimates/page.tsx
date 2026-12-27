@@ -21,6 +21,7 @@ import {
 } from "@/modules/estimates";
 import { requestsService } from "@/modules/requests";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Estimates" };
 
@@ -63,6 +64,8 @@ export default async function EstimatesPage({ searchParams }: { searchParams: Se
           <NewEstimateButton customers={customers} requests={requests} openForRequest={fromRequest} />
         </div>
       </div>
+
+      <ScreenWidgets />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search number or customer" />

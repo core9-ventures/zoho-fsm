@@ -24,6 +24,7 @@ import { ZohoTickets } from "../../inventory/_components/zoho-tickets";
 import { zohoTickets } from "@/modules/ds/integrations/zoho-tickets";
 import { periodLabel } from "@/modules/ds/fleet/period";
 import { loadFleet, sortEntries } from "@/modules/ds/fleet";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 const TABS: [string, string, string[] | null][] = [
   ["new", "New Installation", ["New Installation"]],
@@ -79,6 +80,7 @@ export async function InstallationView({
         />
       )}
       <InstallCounters fleet={fleet} path={PATH} />
+      <ScreenWidgets counters={false} />
       <LinkTabs
         tabs={TABS.map(([k, l]) => ({ key: k, label: l }))}
         current={key}

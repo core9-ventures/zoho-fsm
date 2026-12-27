@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { HBars, Kpi, Panel } from "@/components/ds/domain/widgets";
 import { cn } from "@/lib/utils";
-import type { Chart, Counter, List, Tone } from "@/modules/overview";
+import type { Chart, Counter, List, Tone } from "@/modules/overview/overview.types";
 
 const FILL: Record<Tone, string> = {
   g: "bg-emerald-500",
@@ -10,10 +10,10 @@ const FILL: Record<Tone, string> = {
   "": "bg-slate-400 dark:bg-slate-500",
 };
 
-export function CounterGrid({ items, small }: { items: Counter[]; small?: boolean }) {
+export function CounterGrid({ items }: { items: Counter[] }) {
   if (!items.length) return null;
   return (
-    <div className={cn("grid grid-cols-2 gap-3", !small && (items.length > 4 ? "md:grid-cols-3 xl:grid-cols-6" : "lg:grid-cols-4"))}>
+    <div className={cn("grid grid-cols-2 gap-3", items.length > 4 ? "@xl:grid-cols-3 @5xl:grid-cols-[repeat(var(--counters),minmax(0,1fr))]" : "@2xl:grid-cols-[repeat(var(--counters),minmax(0,1fr))]")} style={{ "--counters": items.length > 6 ? 4 : items.length } as React.CSSProperties}>
       {items.map((c) => (
         <Kpi
           key={c.label}
@@ -39,7 +39,7 @@ export function ChartView({ chart }: { chart: Chart }) {
 }
 
 export const ChartPanel = ({ chart }: { chart: Chart }) => (
-  <Panel title={chart.title}>
+  <Panel title={chart.title} className="h-full">
     <ChartView chart={chart} />
   </Panel>
 );
@@ -137,6 +137,7 @@ const percent = (n: number, total: number) => {
 export function ListPanel({ list }: { list: List }) {
   return (
     <Panel
+      className="h-full"
       title={list.title}
       extra={
         list.more && list.rows.length > 0 ? (

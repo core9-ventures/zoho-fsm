@@ -21,6 +21,7 @@ import { ROLE_LABEL } from "@/lib/ds/roles";
 import { ROLE_LABEL as FSM_ROLE_LABEL } from "@/lib/roles"; // ds-port: keep (FSM's role names)
 import { formatIn } from "@/lib/ds/tz";
 import { usersService, withinReach } from "@/modules/ds/users";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Users" };
 
@@ -129,6 +130,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           tone={pending.length ? "a" : ""}
         />
       </div>
+      <ScreenWidgets counters={false} />
 
       {tab === "people" && (
         <Card className="py-0">

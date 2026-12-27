@@ -9,7 +9,7 @@ export type ModuleIcon = "dashboard" | "work" | "vehicles" | "tower" | "devices"
 type Gate = { fsm: string } | { ds: string } | { visits: true };
 
 export type MenuTab = { label: string; href: string; gate: Gate; /** Other paths that belong to this tab. */ also?: string[] };
-/** `key`: the page has its own dashboard, its first tab (/overview/<module>/<key>). */
+/** `key`: the page has counters and charts on its own screens (components/overview, modules/overview). */
 export type MenuPage = { key?: string; label: string; hint: string; tabs: MenuTab[] };
 export type MenuModule = { key: string; label: string; icon: ModuleIcon; pages: MenuPage[] };
 
@@ -184,8 +184,6 @@ export type MenuAccess = {
   ds: readonly { key: string; href: string; label: string }[];
   /** May log visits. */
   visits: boolean;
-  /** Gets the module dashboards (office people; not the field, gate staff or the Tech view). */
-  overview?: boolean;
 };
 
 /** Every DriveSense key and FieldServe page the menu places somewhere. */
@@ -206,24 +204,7 @@ export function menuFor(access: MenuAccess): MenuModule[] {
     pages: [...m.pages, ...(m.key === "dashboard" ? extra : [])]
       .map((p) => ({ ...p, tabs: p.tabs.filter((t) => open(t.gate)) }))
       .filter((p) => p.tabs.length > 0),
-  }))
-    .filter((m) => m.pages.length > 0)
-    .map((m) => (access.overview ? withDashboards(m) : m));
-}
-
-export const overviewHref = (module: string, page?: string) => `/overview/${module}${page ? `/${page}` : ""}`;
-
-/** A dashboard as the first tab of each page, and one for the whole module when it has more than one of them. */
-function withDashboards(m: MenuModule): MenuModule {
-  const own = m.pages.filter((p) => p.key);
-  const dashboard = (label: string, page?: string): MenuTab => {
-    const href = overviewHref(m.key, page);
-    return { label, href, gate: { fsm: href } };
-  };
-  const pages = m.pages.map((p) => (p.key ? { ...p, tabs: [dashboard("Dashboard", p.key), ...p.tabs] } : p));
-  if (own.length < 2) return { ...m, pages };
-  const whole: MenuPage = { label: "Overview", hint: `Dashboard of ${m.label}`, tabs: [dashboard("Overview")] };
-  return { ...m, pages: [whole, ...pages] };
+  })).filter((m) => m.pages.length > 0);
 }
 
 const owns = (href: string, pathname: string) => pathname === href || pathname.startsWith(`${href}/`);

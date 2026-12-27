@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { dbFor, requireBuiltinRole, requireUser } from "@/lib/auth";
 import { rolesService } from "@/modules/roles";
 import { RolesManager } from "./roles-manager";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Role management" };
 
@@ -21,6 +22,8 @@ export default async function RolesPage() {
           </p>
         </div>
       </div>
+
+      <ScreenWidgets />
       <Card className="p-5">
         <RolesManager roles={roles} />
       </Card>

@@ -20,6 +20,7 @@ import {
   type NdSite,
   type NdVehicle,
 } from "@/modules/nd";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Vehicle entries · ND" };
 
@@ -111,6 +112,7 @@ export default async function NdEntriesPage({ searchParams }: { searchParams: Se
           </Link>
         ))}
       </div>
+      <ScreenWidgets counters={false} />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search vehicle, transporter, device" />

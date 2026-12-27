@@ -2,52 +2,42 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { menuOf } from "@/lib/menu";
+import { menuOf, widgetsFor } from "@/lib/menu";
 import { MODULES, placeOf } from "@/lib/modules";
 import type { AppRole } from "@/lib/roles";
+import { DASH_KEYS } from "@/modules/overview";
 import { lastDays, perDay, tally, top } from "@/modules/overview/overview.time";
 
 const person = (role: AppRole) => ({ role, customRoleId: null, permissions: [] });
 const nav = (...keys: string[]) => keys.map((key) => ({ key, href: `/ds/${key}`, label: key, icon: "fleet" as const }));
 const hrefs = (menu: ReturnType<typeof menuOf>) => menu.flatMap((m) => m.pages.flatMap((p) => p.tabs.map((t) => t.href)));
-const dashboards = (menu: ReturnType<typeof menuOf>) => hrefs(menu).filter((h) => h.startsWith("/overview"));
 
-describe("module dashboards in the menu", () => {
+describe("counters and charts on the screens", () => {
   const admin = menuOf(person("ADMIN"), { nav: nav("dashboard", "fleet", "service", "pictures", "devices", "inventory", "invoicing", "reports", "activity", "users", "admin"), canCreate: true, view: "admin" });
 
-  it("gives an admin one for every module and every keyed page", () => {
-    const keyed = MODULES.flatMap((m) => m.pages.filter((p) => p.key).map((p) => `/overview/${m.key}/${p.key}`));
-    const whole = ["work", "vehicles", "tower", "devices", "nd", "billing", "settings"].map((k) => `/overview/${k}`);
-    expect(dashboards(admin).sort()).toEqual([...keyed, ...whole].sort());
+  it("has numbers for every sub-module that asks for them, and no others", () => {
+    const keyed = MODULES.flatMap((m) => m.pages.filter((p) => p.key).map((p) => `${m.key}/${p.key}`));
+    expect([...DASH_KEYS].sort()).toEqual(keyed.sort());
   });
 
-  it("opens a page on its dashboard and keeps its other tabs", () => {
-    const jobs = admin.find((m) => m.key === "work")!.pages.find((p) => p.key === "jobs")!;
-    expect(jobs.tabs.slice(0, 2).map((t) => t.href)).toEqual(["/overview/work/jobs", "/work-orders"]);
+  it("adds no page or tab of its own to the menu", () => {
+    expect(hrefs(admin).filter((h) => h.startsWith("/overview"))).toEqual([]);
+    expect(admin.flatMap((m) => m.pages.map((p) => p.label))).not.toContain("Overview");
+    expect(admin.find((m) => m.key === "work")!.pages[0].tabs[0].href).toBe("/work-orders");
   });
 
-  it("finds the module page and the sub-module page by address", () => {
-    expect(placeOf(admin, "/overview/work")?.page.label).toBe("Overview");
-    expect(placeOf(admin, "/overview/work/jobs")?.page.key).toBe("jobs");
+  it("finds the sub-module of a screen", () => {
+    expect(placeOf(admin, "/work-orders")?.page.key).toBe("jobs");
     expect(placeOf(admin, "/work-orders/abc")?.tab.href).toBe("/work-orders");
   });
 
-  it("gives none to technicians, gate staff, field staff and the Tech view", () => {
-    expect(dashboards(menuOf(person("TECHNICIAN"), null))).toEqual([]);
-    expect(dashboards(menuOf(person("GATE_STAFF"), null))).toEqual([]);
-    expect(dashboards(menuOf(person("STANDARD_USER"), { nav: nav("field", "fleet"), canCreate: true, view: null }))).toEqual([]);
-    expect(dashboards(menuOf(person("ADMIN"), { nav: nav("field", "fleet"), canCreate: true, view: "tech" }))).toEqual([]);
-  });
-
-  it("gives a viewer only the pages of their own menu", () => {
-    const menu = menuOf(person("VIEWER"), { nav: nav("dashboard", "fleet", "reports"), canCreate: false, view: null });
-    // One keyed page in a module: no separate module overview.
-    expect(dashboards(menu)).toEqual(["/overview/vehicles/register", "/overview/billing/reports"]);
-  });
-
-  it("follows the permissions of a custom role", () => {
-    const menu = menuOf({ role: "DISPATCHER", customRoleId: "r", permissions: ["tower:view"] }, null);
-    expect(dashboards(menu)).toEqual(["/overview/tower", "/overview/tower/health", "/overview/tower/safety"]);
+  it("leaves the screens of technicians, gate staff, field staff and the Tech view plain", () => {
+    expect(widgetsFor(person("TECHNICIAN"), null)).toBe(false);
+    expect(widgetsFor(person("GATE_STAFF"), null)).toBe(false);
+    expect(widgetsFor(person("STANDARD_USER"), { view: null })).toBe(false);
+    expect(widgetsFor(person("ADMIN"), { view: "tech" })).toBe(false);
+    expect(widgetsFor(person("ADMIN"), { view: "admin" })).toBe(true);
+    expect(widgetsFor(person("VIEWER"), { view: null })).toBe(true);
   });
 });
 

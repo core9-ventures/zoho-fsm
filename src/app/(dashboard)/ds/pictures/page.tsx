@@ -12,6 +12,7 @@ import { loadFleet } from "@/modules/ds/fleet";
 import { EV_CATS } from "@/modules/ds/fleet/derive";
 import { picturesService } from "@/modules/ds/pictures/pictures.service";
 import { PictureCard } from "./_components/picture-card";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Pictures" };
 
@@ -54,6 +55,8 @@ export default async function PicturesPage({ searchParams }: { searchParams: Pro
         title="Pictures"
         note="Every picture of the visits. Photos are turned upright by themselves; use the turn buttons for one that is still on its side."
       />
+
+      <ScreenWidgets />
       <form className="flex flex-wrap items-center gap-2" action={PATH}>
         <div className="relative">
           <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />

@@ -18,6 +18,7 @@ import {
 } from "@/modules/catalog";
 import { companiesService } from "@/modules/companies";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Service catalog" };
 
@@ -50,6 +51,8 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
           <NewItemButton currency={company.currency} defaultTaxPercent={company.taxPercent} />
         </div>
       </div>
+
+      <ScreenWidgets />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search name or SKU" />

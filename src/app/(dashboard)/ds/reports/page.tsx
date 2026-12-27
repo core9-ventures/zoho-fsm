@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/ds/auth";
 import { can } from "@/lib/ds/permissions";
 import { cn } from "@/lib/ds/utils";
 import { buildReport, REPORTS, type ReportKey } from "@/modules/ds/reports";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -45,6 +46,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           ) : undefined
         }
       />
+
+      <ScreenWidgets />
       <div className="flex flex-wrap gap-1.5">
         {REPORTS.map(([k, l]) => (
           <Link

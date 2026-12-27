@@ -7,7 +7,7 @@ import type { AppRole } from "./roles";
 
 type Person = { role: AppRole; customRoleId: string | null; permissions: readonly AppPermission[] };
 
-/** The menu of this person. The frame draws it and the module dashboards check themselves against it. */
+/** The menu of this person. The frame draws it and the counters on the screens check themselves against it. */
 export function menuOf(user: Person, ds: Pick<DsShell, "nav" | "canCreate" | "view"> | null): MenuModule[] {
   const fsm = navFor(user.role).filter((item) => {
     if (!user.customRoleId) return true;
@@ -19,6 +19,8 @@ export function menuOf(user: Person, ds: Pick<DsShell, "nav" | "canCreate" | "vi
     fsm: fsm.map((n) => n.href),
     ds: ds?.nav ?? [],
     visits: !!ds?.canCreate,
-    overview: !plainFor(user.role, ds?.view),
   });
 }
+
+/** Office people get counters and charts on the screens; the field, gate staff and the Tech view keep plain screens. */
+export const widgetsFor = (user: Pick<Person, "role">, ds: Pick<DsShell, "view"> | null) => !plainFor(user.role, ds?.view);

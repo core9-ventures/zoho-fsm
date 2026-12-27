@@ -4,6 +4,7 @@ import { PasteReader } from "@/app/(dashboard)/ds/records/_components/paste-read
 import { PageHeader } from "@/components/ds/domain/widgets";
 import { requireUser } from "@/lib/ds/auth";
 import { canWriteRecords } from "@/lib/ds/permissions";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Paste a field message" };
 
@@ -14,6 +15,7 @@ export default async function PastePage() {
     <div className="space-y-4">
       <PageHeader eyebrow="Field work" title="Paste a field message" />
       <PasteReader />
+      <ScreenWidgets />
     </div>
   );
 }

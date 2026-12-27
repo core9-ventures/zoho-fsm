@@ -23,6 +23,7 @@ import {
   type NdSilentTrip,
   type NdSite,
 } from "@/modules/nd";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Tamper watch · ND" };
 export const dynamic = "force-dynamic";
@@ -142,6 +143,8 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
         <AutoRefresh everySeconds={REFRESH_SECONDS} checkedAt={new Date().toISOString()} />
       </div>
 
+      <ScreenWidgets counters={tab !== "trips"} />
+
       <p className="text-muted-foreground text-sm">
         Tamper alerts:{" "}
         <span className="text-foreground font-medium">{ND_TAMPER_TYPES.map((t) => alarmLabel(t)).join(" and ")}</span>.
@@ -156,7 +159,7 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
         </p>
       )}
 
-      <nav aria-label="Tamper watch tabs" className="flex gap-1 border-b">
+      <nav aria-label="Tamper watch tabs" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b">
         {[
           { key: "warnings", label: "Warnings", count: withAlerts.length, icon: TriangleAlert },
           { key: "zero", label: "Zero alerts", count: silent.silent.length, icon: BellOff },

@@ -15,6 +15,7 @@ import { STAFF_ROLES, userListQuerySchema, usersService } from "@/modules/users"
 import { rolesService } from "@/modules/roles";
 import { ndSource } from "@/modules/nd";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Users & technicians" };
 
@@ -55,6 +56,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
           <AddUserButton currency={company.currency} customRoles={availableRoles} ndSites={ndSites} />
         </div>
       </div>
+
+      <ScreenWidgets />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search name, email, phone" />

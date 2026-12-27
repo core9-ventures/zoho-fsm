@@ -22,7 +22,7 @@ import { canSeeMoney, reportsService } from "@/modules/reports";
 import { inHealthTab, SAFETY_TYPES, SCORE_DAYS, TOWER_HOURS, towerService, type HealthTab } from "@/modules/tower";
 
 /**
- * The numbers of the module dashboards. Read only. Each number uses the same rule as the page it opens, and is left out
+ * The counters and charts on the screens of each sub-module. Read only. Each number uses the same rule as the page it opens, and is left out
  * when that page is not in the person's own menu (`open`), so a dashboard never shows more than the pages do.
  */
 export type OverviewContext = {
@@ -214,15 +214,6 @@ async function service(c: OverviewContext): Promise<Dash> {
   const charts: Chart[] = [];
   if (tracked) {
     charts.push(
-      {
-        kind: "share",
-        title: "Vehicles due this quarter",
-        parts: [
-          { label: "Serviced", value: k.serviced.length, tone: "g", href: `${page}?tab=cycle&rag=g` },
-          { label: "To do", value: k.toDo.length, tone: "a", href: `${page}?tab=cycle&rag=a` },
-          { label: "Missed", value: k.missed.length, tone: "r", href: `${page}?tab=cycle&rag=r` },
-        ],
-      },
       months(fleet, SERVICE_TYPES, "Service visits per month"),
       bars("Still to service, by transporter", tally([...k.toDo, ...k.missed], (v) => v.transporter)),
     );
@@ -328,16 +319,6 @@ async function health(c: OverviewContext): Promise<Dash> {
     counters: n.list,
     whole: true,
     charts: [
-      {
-        kind: "share",
-        title: "State of the vehicles",
-        parts: [
-          { label: "Working", value: rows.filter((r) => r.state === "WORKING").length, tone: "g", href: `${page}?tab=online` },
-          { label: "Not alerting", value: count("silent"), tone: "a", href: `${page}?tab=silent` },
-          { label: "Offline", value: offline.length, tone: "r", href: `${page}?tab=offline` },
-          { label: "Not known", value: count("missing") + count("waiting") + count("out"), tone: "" },
-        ],
-      },
       bars("Offline by client", tally(offline, (r) => r.customer.shortName ?? r.customer.name)),
       bars("Offline by transporter", tally(offline, (r) => r.transporter)),
     ],
@@ -508,16 +489,6 @@ async function testing(c: OverviewContext): Promise<Dash> {
     whole: ND,
     charts: [
       { kind: "columns", title: "Vehicle entries, last 14 days", rows: made },
-      {
-        kind: "share",
-        title: "Test results",
-        parts: [
-          { label: ND_STATUS_LABEL.OK, value: k.OK, tone: "g", href: `${page}?status=OK` },
-          { label: ND_STATUS_LABEL.ESCALATED, value: k.ESCALATED, tone: "a", href: `${page}?status=ESCALATED` },
-          { label: ND_STATUS_LABEL.NOT_OK, value: k.NOT_OK, tone: "r", href: `${page}?status=NOT_OK` },
-          { label: ND_STATUS_LABEL.WAITING, value: k.WAITING, tone: "", href: `${page}?status=WAITING` },
-        ],
-      },
       bars("Entries by plant, last 30 days", top(sites.map((s) => ({ label: siteName(s.site), value: s._count, href: `${page}?${new URLSearchParams({ site: s.site })}` })))),
     ],
     list: {

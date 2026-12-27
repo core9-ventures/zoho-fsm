@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { formatCurrency } from "@/lib/format";
 import { canSeeMoney, REPORT_LABEL, REPORT_TYPES, reportQuerySchema, reportsService } from "@/modules/reports";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -51,6 +52,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
           </a>
         </Button>
       </div>
+
+      <ScreenWidgets />
 
       <div className="flex flex-wrap gap-2">
         {types.map((t) => (

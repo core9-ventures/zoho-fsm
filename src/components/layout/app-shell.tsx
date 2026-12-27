@@ -18,7 +18,8 @@ import { LiveUpdates } from "@/components/ds/layout/live-updates";
 import { ViewSwitch } from "@/components/ds/layout/view-switch";
 import type { Design } from "@/lib/ds/design";
 import type { DsShell } from "@/lib/ds/shell";
-import { menuOf } from "@/lib/menu";
+import { WidgetFrame } from "@/components/overview/screen-widgets";
+import { menuOf, widgetsFor } from "@/lib/menu";
 
 /**
  * The one frame for all of FieldServe, DriveSense service included: a top bar, the modules under it, and the tabs of the open page.
@@ -41,6 +42,10 @@ export function AppShell({
   const onDs = !!ds && (pathname === "/ds" || pathname.startsWith("/ds/"));
   const hasDsMenu = !!ds && ds.nav.length > 0;
   const menu = useMemo(() => menuOf(user, ds), [user, ds]);
+  const frame = useMemo(
+    () => ({ menu, on: widgetsFor(user, ds), scope: [user.email, ds?.customerId, ...(ds?.fleet ?? [])].join("|") }),
+    [menu, user, ds],
+  );
 
   return (
     <div className="flex h-svh overflow-hidden">
@@ -107,7 +112,7 @@ export function AppShell({
         <ModuleBar menu={menu} pathname={pathname} />
         <main className={`min-h-0 flex-1 overflow-y-auto p-4 md:p-6 ${onDs && hasDsMenu ? "pb-24" : ""}`}>
           <PageTabs menu={menu} pathname={pathname} />
-          {children}
+          <WidgetFrame value={frame}>{children}</WidgetFrame>
         </main>
         {onDs && hasDsMenu && <MobileNav ds={ds} />}
       </div>

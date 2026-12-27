@@ -14,6 +14,7 @@ import { requireUser } from "@/lib/ds/auth";
 import { canWriteRecords, fieldHidden } from "@/lib/ds/permissions";
 import { REGIONS, type DerivedVehicle } from "@/modules/ds/fleet/derive";
 import { loadFleet } from "@/modules/ds/fleet";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Fleet" };
 
@@ -84,6 +85,7 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
           href="/ds/service?tab=tampering"
         />
       </div>
+      <ScreenWidgets counters={false} />
       <LinkTabs tabs={tabs} current={tab} hrefFor={(k) => urlWith(PATH, { tab: k === "vehicles" ? "" : k })} />
       {tab === "transporters" ? (
         <Transporters vs={vs} />

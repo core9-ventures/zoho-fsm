@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { CUSTOMER_TYPE_LABEL, CUSTOMER_TYPES, customerListQuerySchema, customersService } from "@/modules/customers";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -44,6 +45,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
           <NewCustomerButton />
         </div>
       </div>
+
+      <ScreenWidgets />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <SearchInput placeholder="Search name, project, phone, email, address" />

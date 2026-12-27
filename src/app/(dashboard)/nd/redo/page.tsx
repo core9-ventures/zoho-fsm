@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { ndFixedService, ndSourceIsLive, offlineDays, siteName, vehicleKey } from "@/modules/nd";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Redo and removal · ND" };
 export const dynamic = "force-dynamic";
@@ -115,6 +116,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
           </Link>
         ))}
       </div>
+      <ScreenWidgets counters={false} />
 
       <div className="flex flex-wrap items-end justify-between gap-2 border-b">
         <nav aria-label="Redo and removal lists" className="flex max-w-full gap-1 overflow-x-auto overflow-y-hidden">

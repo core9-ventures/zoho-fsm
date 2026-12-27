@@ -13,6 +13,7 @@ import { describeSchedule, maintenanceService } from "@/modules/maintenance";
 import { z } from "zod";
 import { dateRangeFields } from "@/lib/date-range";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Maintenance plans" };
 
@@ -39,12 +40,14 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
             Recurring service. A work order is created automatically before each due date, once.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <ExportButton exportUrl="/api/v1/maintenance/export" />
           <RunNowButton />
           <NewPlanButton customers={customers} templates={templates} />
         </div>
       </div>
+
+      <ScreenWidgets />
 
       <DateRangeFilter label="Next due" />
 

@@ -19,6 +19,7 @@ import {
   type Severity,
   type TowerVehicleRow,
 } from "@/modules/tower";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Safety · Control tower" };
 export const dynamic = "force-dynamic";
@@ -105,6 +106,7 @@ export default async function TowerSafetyPage({ searchParams }: { searchParams: 
           { label: "Open follow-ups", value: cases.filter((c) => !c.closedAt).length, hint: "One per vehicle", href: go("cases") },
         ]}
       />
+      <ScreenWidgets counters={false} />
       <Tabs
         label="Safety lists"
         current={tab}

@@ -16,6 +16,7 @@ import { canSeeBilling, isPortalAdmin } from "@/lib/ds/permissions";
 import { todayIn } from "@/lib/ds/tz";
 import { BILLING_ACTS, billingPack, qLabel, type BillingAct } from "@/modules/ds/dnotes";
 import { quarterOf } from "@/modules/ds/fleet/derive";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Invoicing" };
 
@@ -104,6 +105,7 @@ export default async function InvoicingPage({ searchParams }: { searchParams: Pr
           hint={stamped ? `of ${all.length} in this list` : "Not stamped yet"}
         />
       </div>
+      <ScreenWidgets counters={false} />
       {missing.length > 0 && (
         <Panel title={`Missing a delivery challan (${missing.length})`}>
           <p className="text-muted-foreground mb-2 text-xs">

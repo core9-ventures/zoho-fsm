@@ -24,6 +24,7 @@ import { applyLayout, NAV } from "@/lib/ds/nav";
 import { can, isPortalAdmin } from "@/lib/ds/permissions";
 import { formatIn } from "@/lib/ds/tz";
 import { DATASETS, getBrand, getLayout, staffNames } from "@/modules/ds/admin";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -310,6 +311,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-4">
       <PageHeader eyebrow="Administration" title="Admin" />
+
+      <ScreenWidgets />
       <LinkTabs tabs={tabs} current={tab} hrefFor={(k) => urlWith(PATH, { tab: k === "export" ? "" : k })} />
       {body}
     </div>

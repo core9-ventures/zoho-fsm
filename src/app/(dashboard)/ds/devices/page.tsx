@@ -14,6 +14,7 @@ import { ownershipOptions, type ClientKey } from "@/lib/ds/clients";
 import { canWriteDevices } from "@/lib/ds/permissions";
 import { STAGES } from "@/modules/ds/fleet/derive";
 import { loadFleet, sortEntries } from "@/modules/ds/fleet";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Devices" };
 
@@ -43,6 +44,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
         }
       />
       <StageCounters devices={fleet.fDevices} href={(s) => urlWith(PATH, { stage: s })} />
+      <ScreenWidgets counters={false} />
       <LinkTabs
         tabs={[
           { key: "registry", label: "Hardware registry" },

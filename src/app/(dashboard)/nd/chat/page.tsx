@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { NdChat } from "./nd-chat";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { ndService } from "@/modules/nd";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "ND chat" };
 
@@ -26,6 +27,7 @@ export default async function NdChatPage({ searchParams }: { searchParams: Searc
     // The chat fills the whole area under the top bar, edge to edge, so more messages fit (like WhatsApp Web).
     <div className="-m-4 flex h-[calc(100svh-3.5rem)] flex-col md:-m-6">
       <h1 className="sr-only">ND chat</h1>
+      <ScreenWidgets line />
       <NdChat
         key={site}
         sites={sites}

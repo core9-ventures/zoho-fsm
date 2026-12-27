@@ -26,6 +26,7 @@ import { CompleteHeldButton } from "./complete-held-button";
 import { deviceOptionsService } from "@/modules/device-options";
 import { SourceTabs } from "./source-tabs";
 import { getCurrentUser as getDsUser } from "@/lib/ds/auth";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Installations" };
 
@@ -116,8 +117,9 @@ export default async function InstallationsPage({ searchParams }: { searchParams
           </Link>
         ))}
       </div>
+      <ScreenWidgets counters={false} />
 
-      <nav aria-label="Record type" className="flex gap-1 border-b">
+      <nav aria-label="Record type" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b">
         {INSTALLATION_KINDS.map((k) => (
           <Link
             key={k}

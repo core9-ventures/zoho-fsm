@@ -11,6 +11,7 @@ import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/au
 import { hasPermission } from "@/lib/permissions";
 import { ndSourceIsLive } from "@/modules/nd";
 import { HEALTH_TABS, inHealthTab, TOWER_HOURS, towerService, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Vehicle health · Control tower" };
 export const dynamic = "force-dynamic";
@@ -71,6 +72,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
           { label: "Not in DriveSense", value: count("missing"), hint: "Number not known there", href: link({ tab: "missing" }) },
         ]}
       />
+      <ScreenWidgets counters={false} />
       <Tabs label="Vehicle health lists" current={tab} tabs={HEALTH_TABS.map((t) => ({ ...t, count: count(t.key), href: link({ tab: t.key }) }))} />
       <Card className="overflow-hidden p-0">
         <Table>

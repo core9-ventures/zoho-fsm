@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requireRole, requireUser } from "@/lib/auth";
 import { companiesService } from "@/modules/companies";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Companies" };
 
@@ -27,6 +28,8 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
         </div>
         <NewCompanyButton />
       </div>
+
+      <ScreenWidgets />
 
       <SearchInput placeholder="Search companies" />
 

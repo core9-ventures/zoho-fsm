@@ -14,6 +14,7 @@ import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/au
 import { deviceOptionsService } from "@/modules/device-options";
 import { deviceListQuerySchema, devicesService } from "@/modules/devices";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Device stock" };
 
@@ -44,6 +45,8 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
         </div>
         <DeviceOptionsManager options={options} />
       </div>
+
+      <ScreenWidgets />
 
       <DeviceImport />
 

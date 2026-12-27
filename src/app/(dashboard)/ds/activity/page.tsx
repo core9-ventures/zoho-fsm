@@ -13,6 +13,7 @@ import { systemDb } from "@/lib/ds/db";
 import { formatIn } from "@/lib/ds/tz";
 import { addDays } from "@/modules/ds/fleet/derive";
 import { toActivity, type ActivityItem } from "@/modules/ds/audit";
+import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Activity log" };
 
@@ -94,6 +95,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         />
         <Kpi label="All changes" value={all.length} hint="Since the portal started" href={PATH} />
       </div>
+      <ScreenWidgets counters={false} />
       <LinkTabs
         tabs={[
           { key: "recent", label: "Recent activity" },
