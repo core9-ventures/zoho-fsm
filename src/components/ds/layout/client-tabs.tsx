@@ -23,7 +23,7 @@ import { switchClientAction } from "@/modules/ds/auth/auth.actions";
 const SEARCH_FROM = 8;
 
 /**
- * The open clients as tabs, like a browser (computer and tablet): × closes one (and can be undone), + opens another, Alt+1…9 switches.
+ * The open clients as one bar of slots (computer and tablet): the client on screen has its lamp lit and its card raised. × closes one (and can be undone), + opens another, Alt+1…9 switches.
  * With none open, the Clients page shows them all.
  * Each tab goes back to the page it was left on. The browser remembers the tabs of each person.
  */
@@ -48,12 +48,16 @@ export function ClientTabs({
   const [pending, start] = useTransition();
   const [tabs, setTabs] = useState<ClientTabsState>({ open: onClients ? [] : [customerId], at: {} });
   const latest = useRef(tabs);
+  /** The tab being opened: its client is picked a moment before its page shows. */
+  const going = useRef<string | null>(null);
   const [find, setFind] = useState("");
   const key = `core9.clients.${userId}`;
   const ids = clients.map((c) => c.id).join();
 
   // Also when the client was changed elsewhere, such as from a link: the client on screen always has a tab.
   useEffect(() => {
+    if (going.current && going.current !== customerId && !onClients) return;
+    going.current = null;
     let saved: string | null = null;
     try {
       saved = localStorage.getItem(key);
@@ -76,12 +80,15 @@ export function ClientTabs({
 
   const go = (id: string, next: ClientTabsState) =>
     start(async () => {
-      if (!(await switchClientAction(id)).ok) {
+      const tab = clients.find((c) => c.id === id);
+      going.current = id;
+      if (!(await switchClientAction(tab?.clientId ?? id)).ok) {
+        going.current = null;
         toast.error("Could not open this client.");
         return;
       }
       save(next);
-      router.push(next.at[id] ?? home);
+      router.push(next.at[id] ?? tab?.home ?? home);
       router.refresh();
     });
 
@@ -146,16 +153,20 @@ export function ClientTabs({
   const listed = closed.filter((c) => `${c.name} ${shortName(c)}`.toLowerCase().includes(find.trim().toLowerCase()));
   const colour = (c: ClientOption) => clients.indexOf(c);
   const button = "focus-visible:ring-ring rounded-md outline-none focus-visible:ring-2";
+  // The bar is one piece: each part draws only its own top, bottom and right edge.
+  const plate = "bg-sidebar border-sidebar-border flex h-10 items-center border-y border-r text-sm transition-colors";
+  const quiet = "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 
   return (
-    <nav aria-label="Open clients" aria-busy={pending} className="bg-muted hidden shrink-0 items-end gap-1 overflow-x-auto px-3 pt-1.5 md:flex">
+    <nav aria-label="Open clients" aria-busy={pending} className="bg-muted hidden shrink-0 items-end overflow-x-auto px-3 pt-1.5 pb-1.5 md:flex">
       <Link
         href={CLIENTS_PAGE}
         onClick={() => !onClients && save({ ...tabs, at: { ...tabs.at, [customerId]: location.pathname + location.search } })}
         aria-current={onClients ? "page" : undefined}
         className={cn(
-          "focus-visible:ring-ring flex h-9 shrink-0 items-center gap-2 rounded-t-lg px-3 text-sm transition-colors outline-none focus-visible:ring-2",
-          onClients ? "bg-background text-foreground font-medium" : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
+          plate,
+          "focus-visible:ring-ring shrink-0 gap-2 rounded-l-lg border-l px-3 outline-none focus-visible:ring-2 focus-visible:ring-inset",
+          onClients ? "text-sidebar-accent-foreground bg-sidebar-accent font-medium" : quiet,
         )}
       >
         <LayoutGrid className="size-4" />
@@ -166,25 +177,37 @@ export function ClientTabs({
         if (!c) return null;
         const on = id === customerId && !onClients;
         return (
-          <div
-            key={id}
-            onAuxClick={(e) => e.button === 1 && close(id)}
-            className={cn(
-              "flex h-9 max-w-56 min-w-28 items-center gap-1 rounded-t-lg pr-1.5 pl-1 text-sm transition-colors",
-              on ? "bg-background text-foreground font-medium" : "text-muted-foreground hover:bg-background/60",
-            )}
-          >
+          <div key={id} onAuxClick={(e) => e.button === 1 && close(id)} className="relative w-40 min-w-28 shrink">
             <button
               type="button"
               aria-current={on ? "true" : undefined}
               title={i < 9 ? `${c.name} (Alt+${i + 1})` : c.name}
               onClick={() => show(id)}
-              className={cn(button, "flex h-7 min-w-0 flex-1 items-center gap-2 px-1.5 text-left")}
+              className="group/slot focus-visible:ring-ring block w-full rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset"
             >
-              <Mark client={c} i={colour(c)} className="size-5" />
-              <span className="truncate">{shortName(c)}</span>
+              {/* The card in its slot: only its edge shows until its client is open. */}
+              <span aria-hidden className="block px-2">
+                <Mark
+                  client={c}
+                  i={colour(c)}
+                  className={cn(
+                    "w-full rounded-t-md rounded-b-none transition-[height,opacity] duration-200 motion-reduce:transition-none",
+                    on ? "h-6 text-xs" : "h-1.5 text-[0px] opacity-45 group-hover/slot:h-2.5 group-hover/slot:opacity-80",
+                  )}
+                />
+              </span>
+              <span className={cn(plate, "flex-col justify-center gap-1 px-7", on ? "text-sidebar-accent-foreground bg-sidebar-accent font-medium" : quiet)}>
+                <span aria-hidden data-lamp={on ? "on" : "off"} className={cn("h-1 w-8 shrink-0 rounded-full", on ? "bg-sidebar-ring" : "bg-sidebar-foreground/25")} />
+                <span className="max-w-full truncate leading-tight">{shortName(c)}</span>
+              </span>
             </button>
-            <button type="button" aria-label={`Close ${c.name}`} title="Close" onClick={() => close(id)} className={cn(button, "hover:bg-accent p-1")}>
+            <button
+              type="button"
+              aria-label={`Close ${c.name}`}
+              title="Close"
+              onClick={() => close(id)}
+              className={cn(button, "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute right-1 bottom-2 p-1")}
+            >
               <X className="size-3.5" />
             </button>
           </div>
@@ -195,7 +218,7 @@ export function ClientTabs({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className={cn(button, "text-muted-foreground hover:bg-background/60 hover:text-foreground mb-1 flex h-7 shrink-0 items-center gap-1.5 px-2 text-sm")}
+              className={cn(plate, quiet, "focus-visible:ring-ring shrink-0 gap-1.5 rounded-r-lg px-3 outline-none focus-visible:ring-2 focus-visible:ring-inset")}
             >
               <Plus className="size-4" />
               Open client

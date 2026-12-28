@@ -4,11 +4,13 @@ import { Home, Menu, Plus, Truck, Wrench, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
+import { BackBar, KeepPlace } from "./keep-place";
 import { LoadingBar } from "./loading-bar";
 import { Logo } from "./logo";
 import { ModuleBar, PageTabs, PhoneMenu, SettingsGear, SideMenu } from "./module-menu";
 import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
+import { Guide, HELP_SLOT } from "@/components/guide";
 import { UserMenu, type MenuUser } from "./user-menu";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -27,7 +29,7 @@ import { CLIENTS_PAGE } from "@/lib/ds/client-tabs";
 import type { Design } from "@/lib/ds/design";
 import type { DsShell } from "@/lib/ds/shell";
 import { WidgetFrame } from "@/components/overview/screen-widgets";
-import { menuOf, menuOfClient, widgetsFor } from "@/lib/menu";
+import { menuOf, menuOfClient, ndTabOf, tabOnScreen, widgetsFor } from "@/lib/menu";
 import { ExcelLink } from "@/components/overview/excel-link";
 import { exportFor } from "@/lib/page-export";
 
@@ -53,12 +55,19 @@ export function AppShell({
   const onDs = !!ds && (pathname === "/ds" || pathname.startsWith("/ds/"));
   const hasDsMenu = !!ds && ds.nav.length > 0;
   const office = hasDsMenu && !ds.field;
-  const clientTabs = office && (ds.clients.length > 1 || ds.addsClients);
+  const whole = useMemo(() => menuOf(user, ds), [user, ds]);
+  const ndTab = useMemo(() => ndTabOf(whole, ds), [whole, ds]);
+  // ND has a tab of its own, next to the clients.
+  const tabs = useMemo(() => [...(ds?.clients ?? []), ...(ndTab ? [ndTab] : [])], [ds, ndTab]);
+  const openTab = tabOnScreen(ndTab, ds?.customerId ?? "", pathname);
+  const clientTabs = office && (tabs.length > 1 || ds.addsClients);
   // The Clients page belongs to no client, so nothing of the last one is shown around it.
   const onClients = clientTabs && pathname === CLIENTS_PAGE;
   const tools = office && !onClients;
-  const menu = useMemo(() => menuOfClient(menuOf(user, ds), ds, pathname), [user, ds, pathname]);
+  const menu = useMemo(() => menuOfClient(whole, ds, pathname), [whole, ds, pathname]);
   const modules = onClients ? [] : menu;
+  // Client people and the office get tasks for the screens in their own menu.
+  const hrefs = useMemo(() => menu.flatMap((m) => m.pages.flatMap((p) => p.tabs.map((t) => t.href))), [menu]);
   const excel = exportFor(user, ds, menu, pathname);
   const frame = useMemo(
     () => ({ menu, on: widgetsFor(user, ds), scope: [user.email, ds?.customerId, ...(ds?.fleet ?? [])].join("|"), excel: excel?.inPage ? pathname : undefined }),
@@ -82,8 +91,8 @@ export function AppShell({
       <div className="flex h-svh min-w-0 flex-1 flex-col">
         {clientTabs && (
           <ClientTabs
-            clients={ds.clients}
-            customerId={ds.customerId}
+            clients={tabs}
+            customerId={openTab}
             userId={ds.userId}
             home={ds.home}
             onClients={onClients}
@@ -109,8 +118,8 @@ export function AppShell({
           <div className={`flex min-w-0 flex-1 items-center gap-2 ${tools ? "md:flex-initial" : ""}`}>
             {onClients ? (
               <span className="text-sm font-medium md:hidden">{APP_NAME}</span>
-            ) : ds && ds.clients.length > 1 ? (
-              <ClientPicker clients={ds.clients} customerId={ds.customerId} phone={clientTabs} />
+            ) : ds && tabs.length > 1 ? (
+              <ClientPicker clients={tabs} customerId={openTab} home={ds.home} phone={clientTabs} />
             ) : (
               <div className="text-muted-foreground min-w-0 shrink truncate text-sm">
                 {ds
@@ -122,7 +131,8 @@ export function AppShell({
           {/* A fleet still ticked hides vehicles, so then the box stays for technicians too. */}
           {(tools || (!!ds?.fleet.length && !onClients)) && (
             <div className="order-last flex min-w-0 basis-full items-center gap-2 md:order-none md:flex-1 md:basis-0">
-              {(ds.fleets.length > 1 || (ds.fleets[0]?.types.length ?? 0) > 1) && (
+              {/* ND has its own plants and does not follow the fleet box. */}
+              {openTab !== ndTab?.id && (ds.fleets.length > 1 || (ds.fleets[0]?.types.length ?? 0) > 1) && (
                 <FleetPicker key={ds.customerId} tree={ds.fleets} picked={ds.fleet} />
               )}
               {tools && (
@@ -137,6 +147,7 @@ export function AppShell({
             {tools && <LiveUpdates />}
             {tools && <AskPanel />}
             {ds?.sharesPlace && <LocationSharing />}
+            <Guide hrefs={hrefs} />
             <NotificationBell />
             <ThemeToggle />
             <SettingsGear menu={menu} pathname={pathname} />
@@ -149,6 +160,7 @@ export function AppShell({
           <SideMenu menu={modules} pathname={pathname} />
           <main className={`min-w-0 flex-1 overflow-y-auto p-4 md:p-6 ${onDs && hasDsMenu ? "pb-24" : ""}`}>
             <PageTabs menu={modules} pathname={pathname} />
+            <BackBar menu={modules} pathname={pathname} />
             {excel && !excel.inPage && (
               // Next to the page's own title, without a line of its own.
               <div className="relative float-right mb-2 ml-3">
@@ -156,7 +168,10 @@ export function AppShell({
               </div>
             )}
             <WidgetFrame value={frame}>{children}</WidgetFrame>
+            <KeepPlace />
           </main>
+          {/* The Help column goes here (components/guide.tsx). */}
+          <div id={HELP_SLOT} className="contents" />
         </div>
         {onDs && hasDsMenu && !onClients && <MobileNav ds={ds} />}
       </div>

@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { plain } from "@/lib/ds/labels";
+import { explain } from "@/lib/explain";
 import { cn } from "@/lib/ds/utils";
 
 const TYPE_CLASS: Record<string, string> = {
@@ -18,14 +19,18 @@ const TYPE_CLASS: Record<string, string> = {
 export function TypeBadge({ type, role }: { type: string; role?: string | null }) {
   const shown =
     (type === "Service" || type === "Redo Service") && role ? (role === "Redo" ? "Redo Service" : "Service") : type;
-  return <Badge className={cn("border-0", TYPE_CLASS[shown] ?? "bg-muted text-foreground")}>{plain(shown)}</Badge>;
+  return (
+    <Badge className={cn("border-0", TYPE_CLASS[shown] ?? "bg-muted text-foreground")} {...explain("visit", shown)}>
+      {plain(shown)}
+    </Badge>
+  );
 }
 
 /** "Service" / "Redo" role of a service visit in its quarter (old portal: roleTag). */
 export function RoleBadge({ role }: { role?: string | null }) {
   if (!role) return null;
   return (
-    <Badge variant="outline" className="text-xs">
+    <Badge variant="outline" className="text-xs" {...explain("visit", role === "Redo" ? "Redo Service" : "Service")}>
       {role === "Redo" ? "Extra visit" : "Quarterly service"}
     </Badge>
   );

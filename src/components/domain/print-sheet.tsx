@@ -19,7 +19,7 @@ export function PrintSheet({
   kind: "Estimate" | "Invoice";
   number: string;
   status: string;
-  company: { name: string; address: string | null; email: string | null; phone: string | null };
+  company: { name: string; logoUrl?: string | null; address: string | null; email: string | null; phone: string | null };
   billTo: { name: string; lines: (string | null | undefined)[] };
   meta: [string, string][];
   lines: DocLine[];
@@ -35,6 +35,10 @@ export function PrintSheet({
     <article className="mx-auto max-w-3xl bg-white p-8 text-sm text-neutral-900 print:p-0">
       <header className="flex items-start justify-between gap-6">
         <div>
+          {company.logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element -- our own signed-in address, or an older link
+            <img src={company.logoUrl} alt="" className="mb-3 max-h-16 max-w-52 object-contain object-left" />
+          )}
           <h1 className="text-xl font-semibold">{company.name}</h1>
           <div className="mt-1 space-y-0.5 text-neutral-600">
             {company.address && <p>{company.address}</p>}

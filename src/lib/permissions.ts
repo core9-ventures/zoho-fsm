@@ -11,6 +11,7 @@ export const PERMISSION_RESOURCES = [
   { key: "devices", label: "Device stock" },
   { key: "dispatch", label: "Dispatch board" },
   { key: "liveMap", label: "Live map" },
+  { key: "attendance", label: "Attendance" },
   { key: "tower", label: "Monitoring" },
   { key: "nd", label: "Non Dedicated (ND)" },
   { key: "customers", label: "Customers" },
@@ -81,6 +82,7 @@ const API_RESOURCES: Record<string, PermissionResource> = {
   roles: "users",
   field: "field",
   nd: "nd",
+  attendance: "attendance",
   tower: "tower",
   ds: "ds",
 };
@@ -107,7 +109,7 @@ export function permissionForApi(pathname: string, method: string): PermissionRu
   if (/^nd\/messages\/[^/]+$/.test(path) && method === "DELETE") return "nd:create";
   // Files of a job are shown to the office (work orders) and to the technician it is assigned to (field).
   if (resource === "workOrders" && /^attachments\//.test(path) && method === "GET")
-    return ["workOrders:view", "installations:view", "field:view", "nd:view"];
+    return ["workOrders:view", "installations:view", "field:view", "nd:view", "attendance:view"];
   const segments = path.split("/").filter(Boolean);
   const hasRecordId = segments.length > 1 && segments[1] !== "summary" && segments[1] !== "board";
   const action: PermissionAction =
@@ -131,6 +133,8 @@ export function permissionForPage(pathname: string): AppPermission | null {
     "/devices": "devices",
     "/new-installation": "field",
     "/my-installations": "field",
+    "/my-attendance": "field",
+    "/attendance": "attendance",
     "/dispatch": "dispatch",
     "/live-map": "liveMap",
     "/nd": "nd",

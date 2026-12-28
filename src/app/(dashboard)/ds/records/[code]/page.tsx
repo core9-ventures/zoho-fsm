@@ -67,7 +67,7 @@ export default async function RecordPage({ params }: { params: Promise<{ code: s
           <span className="font-mono">{r.plate || "No vehicle"}</span> · {r.type}
         </h1>
         <div className="flex flex-wrap gap-1.5">
-          <StatusBadge status={r.status} />
+          <StatusBadge status={r.status} of="record" />
           <TypeBadge type={r.type} role={d?.svcRole} />
           <RoleBadge role={d?.svcRole} />
           {r.importedAt && <Badge variant="secondary">Old portal</Badge>}

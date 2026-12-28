@@ -145,7 +145,7 @@ export function RecordTable({
                         </TableCell>
                       )}
                       <TableCell>
-                        <StatusBadge status={r.status} />
+                        <StatusBadge status={r.status} of="record" />
                       </TableCell>
                       <TableCell className="text-muted-foreground">{v?.fleet || "—"}</TableCell>
                       <TableCell className="text-muted-foreground">{v?.transporter || "—"}</TableCell>

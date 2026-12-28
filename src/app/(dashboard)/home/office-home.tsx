@@ -48,7 +48,7 @@ export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
           </div>
         </section>
       ) : (
-        !failed.length && <p className="text-muted-foreground text-sm">Nothing waits for this client.</p>
+        !failed.length && <p className="text-muted-foreground text-sm">Nothing waits right now.</p>
       )}
       {shared.length > 0 && (
         <section className="space-y-3">

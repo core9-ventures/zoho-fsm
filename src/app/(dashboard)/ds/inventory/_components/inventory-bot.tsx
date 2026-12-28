@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { BotSteps } from "@/components/bots/bot-steps";
+import { explained } from "@/lib/explain";
 import type { ActionResult } from "@/lib/ds/action-result";
 import type { PlanRow } from "@/modules/ds/bots";
 import { approveDeviceListAction, decideDevicesAction, readDeviceListAction, reserveSpareAction, sortRemovedAction } from "@/modules/ds/bots/inventory.actions";
@@ -23,6 +25,16 @@ type State = {
   longRepair: number;
 };
 const n = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/** For each task: what you can do, and what happens next. */
+const STEPS: Record<string, readonly [string, string]> = {
+  ready: ["Look through the list, then press Approve.", "The devices move to the client's own stock and no longer count as Core9 stock."],
+  off: ["Press Approve if these are really not in use. For one that is, press Still in use.", "The devices come off their vehicles in the records and go to the store."],
+  ask: ["Choose for each device: Still in use, or Not in use. If you are not sure, ask the client.", "Still in use stays on its vehicle. Not in use goes to the store."],
+  check: ["Read the reason in the last column and correct the device first, or take it off the list.", "Upload the list again once they are corrected."],
+  removed: ["Test each device, then choose: keep as spare, or send to repair.", "A spare is ready for the next vehicle. The others go to the repair list."],
+  match: ["Press Reserve to set the spare aside for this vehicle.", "Plan the installation. The device shows as installed after the visit."],
+};
 
 /** The Inventory bot: what it found, and one button for each piece of work. */
 export function InventoryBot({ state: s, repairHref }: { state: State; repairHref: string }) {
@@ -47,7 +59,7 @@ export function InventoryBot({ state: s, repairHref }: { state: State; repairHre
   const task = (key: string, title: string, rows: { key: string; cells: string[]; action?: React.ReactNode }[], buttons: React.ReactNode, hint: string) => (
     <li className="space-y-2 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-56 flex-1">
+        <div className="min-w-56 flex-1" {...explained(hint, STEPS[key], title)}>
           <p className="text-sm font-medium">{title}</p>
           <p className="text-muted-foreground text-xs">{hint}</p>
         </div>
@@ -56,12 +68,13 @@ export function InventoryBot({ state: s, repairHref }: { state: State; repairHre
         </Button>
         {buttons}
       </div>
+      {open === key && <BotSteps steps={STEPS[key]} />}
       {open === key && (
         <div className="max-h-72 overflow-auto rounded-md border">
           <table className="w-full text-sm">
             <tbody>
               {rows.map((r) => (
-                <tr key={r.key} className="border-b last:border-0">
+                <tr key={r.key} className="hover:bg-accent/40 border-b last:border-0" {...explained(hint, STEPS[key], r.cells[0])}>
                   {r.cells.map((c, i) => (
                     <td key={i} className={i === 0 ? "px-3 py-1.5 font-mono" : "text-muted-foreground px-3 py-1.5"}>
                       {c}

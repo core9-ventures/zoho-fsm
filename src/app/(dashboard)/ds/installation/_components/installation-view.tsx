@@ -269,7 +269,7 @@ async function Backlog({ fleet, user }: { fleet: Awaited<ReturnType<typeof loadF
                       {r.type} · {formatDay(r.date ?? null)}
                     </div>
                   </div>
-                  <StatusBadge status={r.status} />
+                  <StatusBadge status={r.status} of="record" />
                 </Link>
               </li>
             ))}

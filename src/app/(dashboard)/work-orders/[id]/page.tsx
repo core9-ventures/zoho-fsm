@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarClock, ChevronLeft, ExternalLink, Inbox, MapPin, Phone, Wrench } from "lucide-react";
+import { CalendarClock, ExternalLink, Inbox, MapPin, Phone, Wrench } from "lucide-react";
 import { AttachmentsSection, ChecklistSection, LinesSection, NotesSection, StatusActions } from "./work-order-client";
 import { EvidencePanel } from "./evidence-panel";
 import { InvoiceLink } from "./invoice-link";
@@ -53,13 +53,6 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <Link
-        href="/work-orders"
-        className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline"
-      >
-        <ChevronLeft className="size-4" /> Work orders
-      </Link>
-
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">

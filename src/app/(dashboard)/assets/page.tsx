@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import { formatDay } from "@/lib/format";
 import { formatIn } from "@/lib/tz";
 import {
@@ -40,7 +41,7 @@ export default async function AssetsPage({ searchParams }: { searchParams: Searc
   const db = dbFor(user);
   const view = sp.view === "devices" ? "devices" : "vehicles";
   if (view === "devices") return <DevicesView sp={sp} db={db} />;
-  const q = assetListQuerySchema.parse(sp);
+  const q = soFar(assetListQuerySchema.parse(sp));
   const { timeZone } = await companiesService.getSettings(db, user);
   const [result, customers] = await Promise.all([assetsService.list(db, q, timeZone), customersService.options(db)]);
 
@@ -198,7 +199,7 @@ function ViewTabs({ view }: { view: "vehicles" | "devices" }) {
 
 /** Every device of the company: Device ID, type, SIM, IMEI, status, the vehicle it is on and its customer. */
 async function DevicesView({ sp, db }: { sp: Record<string, string | string[] | undefined>; db: ReturnType<typeof dbFor> }) {
-  const q = deviceListQuerySchema.catch({ page: 1, pageSize: 20 }).parse(sp);
+  const q = soFar(deviceListQuerySchema.catch({ page: 1, pageSize: 20 }).parse(sp));
   const [result, counts] = await Promise.all([devicesService.list(db, q), devicesService.counts(db)]);
   return (
     <div className="mx-auto max-w-6xl space-y-4">

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
 import { AssetHeaderActions } from "../assets-client";
 import { AssetStatusBadge, WarrantyBadge } from "@/components/domain/badges";
 import { WorkHistoryTable } from "@/components/domain/work-history-table";
@@ -62,10 +61,6 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <Link href="/assets" className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
-        <ChevronLeft className="size-4" /> Assets
-      </Link>
-
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight">{asset.name}</h1>

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { ReadOnlyPhotos } from "./read-only-photos";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BackLink } from "@/components/layout/keep-place";
 import { dbFor, requirePermission, requireRole, requireUser } from "@/lib/auth";
 import { NotFoundError } from "@/lib/errors";
 import { formatDay } from "@/lib/format";
+import { photoChangesService } from "@/modules/photo-changes";
 import { KIND_LABEL, installationsService, kindOf, type InstallationDetail } from "@/modules/installations";
 
 export const metadata: Metadata = { title: "Installation" };
@@ -42,9 +42,7 @@ export default async function MyInstallationPage({ params }: { params: Promise<{
 
   return (
     <div className="space-y-4">
-      <Link href="/my-jobs" className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
-        <ArrowLeft className="size-4" /> My jobs
-      </Link>
+      <BackLink href="/my-jobs" label="My jobs" from={[{ href: "/my-installations", label: "Completed jobs" }]} />
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{i.vehicleNo}</h1>
         <p className="text-muted-foreground text-sm">
@@ -102,7 +100,8 @@ export default async function MyInstallationPage({ params }: { params: Promise<{
         </CardContent>
       </Card>
 
-      <ReadOnlyPhotos kind={i.kind} files={i.files} photos={i.photos} />
+      <p className="text-muted-foreground text-sm">Is a picture wrong? Tap Edit on it. An admin approves the new one.</p>
+      <ReadOnlyPhotos kind={i.kind} files={i.files} photos={i.photos} changes={await photoChangesService.states(dbFor(user), "INSTALLATION", id)} />
     </div>
   );
 }

@@ -30,6 +30,7 @@ export function CameraCapture({
   title,
   mode,
   room,
+  front = false,
   onShot,
 }: {
   open: boolean;
@@ -37,12 +38,14 @@ export function CameraCapture({
   title: string;
   mode: "single" | "multi";
   room?: number;
+  /** Opens the camera on the side of the screen (a picture of yourself). */
+  front?: boolean;
   onShot: (file: File) => Promise<boolean>;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const fallback = useRef<HTMLInputElement>(null);
-  const [facing, setFacing] = useState<"environment" | "user">("environment");
+  const [facing, setFacing] = useState<"environment" | "user">(front ? "user" : "environment");
   const [cameras, setCameras] = useState(0);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -189,7 +192,7 @@ export function CameraCapture({
               ref={fallback}
               type="file"
               accept="image/*"
-              capture="environment"
+              capture={front ? "user" : "environment"}
               className="hidden"
               onChange={async (e) => {
                 const f = e.target.files?.[0];

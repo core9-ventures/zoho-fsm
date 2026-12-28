@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, FileText, MessagesSquare } from "lucide-react";
+import { FileText, MessagesSquare } from "lucide-react";
 import { RetestButton } from "./retest-button";
 import { CheckIcon, NdStatusBadge, fileUrl, whenIn } from "../../nd-shared";
 import { Button } from "@/components/ui/button";
@@ -28,9 +28,6 @@ export default async function NdEntryPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <Link href="/nd/entries" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm">
-        <ArrowLeft className="size-4" /> Pre-trip inspection
-      </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">

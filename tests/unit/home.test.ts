@@ -6,7 +6,7 @@ vi.mock("@/lib/auth", () => ({ dbFor: () => ({}) }));
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn() } }));
 vi.mock("@/modules/overview/overview.service", () => ({ dashOf: mocks.dashOf, fleetOf: mocks.fleetOf }));
 vi.mock("@/modules/tower", async () => ({ ...(await import("@/modules/tower/tower.rules")), towerScope: () => ({}), towerService: mocks }));
-const { clientCards, homeOf, weekNote } = await import("@/modules/overview/home");
+const { clientCards, homeOf, ndHomeOf, weekNote } = await import("@/modules/overview/home");
 
 const at = new Date("2026-12-20T10:00:00Z");
 const car = (plate: string, state: string, daysAway = 0, blocked = 0) => ({
@@ -44,11 +44,24 @@ describe("Home for the office", () => {
     expect(jobs.office.map((j) => j.action)).toEqual(["Check the camera setting", "repair", "Test the device"]);
   });
 
-  it("keeps what all clients share apart, and reads ND for Nestlé only", async () => {
+  it("keeps what all clients share apart, and leaves ND to its own home", async () => {
     expect((await homeOf(modules, context("ul"))).shared.map((j) => j.action)).toEqual(["faulty"]);
     expect(mocks.dashOf.mock.calls.map(([k]) => k)).not.toContain("nd/trips");
     await homeOf(modules, context("ne"));
-    expect(mocks.dashOf.mock.calls.map(([k]) => k)).toContain("nd/trips");
+    expect(mocks.dashOf.mock.calls.map(([k]) => k)).not.toContain("nd/trips");
+  });
+
+  it("shows ND its own figures and work, and names what could not be read", async () => {
+    const nd = [{ key: "nd-trips", label: "Trips", icon: "nd", pages: [page("nd/trips"), page("nd/chat"), page("nd/sites")] }, ...modules] as unknown as Args[0];
+    mocks.dashOf.mockImplementation(async (key: string) => {
+      if (key === "nd/chat") throw new Error("down");
+      return { counters: [counter("on the road", { todo: undefined }), counter("warned", { who: "call" })], charts: [], whole: "Nestlé Dedicated" };
+    });
+    const view = await ndHomeOf(nd, context("ne"));
+    mocks.dashOf.mockReset();
+    expect(view.facts.map((f) => [f.label, f.value])).toEqual([["on the road", "5"]]);
+    expect(view.jobs.call.map((j) => j.action)).toEqual(["warned"]);
+    expect([view.shared, view.failed]).toEqual([[], ["nd/chat"]]);
   });
 
   it("says how the client is doing, and never shows an unknown service share as zero", async () => {

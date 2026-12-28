@@ -60,6 +60,8 @@ export type EvidenceApi = {
   refresh?: () => void;
   /** Optional: where to show a stored file (defaults to the attachments endpoint). */
   fileUrl?: (id: string, thumb: boolean) => string;
+  /** Optional, on a closed record: what to put on a picture (the technician's Edit button, sent to an admin). */
+  onPicture?: (photo: { id: string; label: string }) => React.ReactNode;
 };
 
 export type UploadFields = { phase?: string; slot?: string; issueId?: string };
@@ -228,6 +230,7 @@ function MediaSlot({
                   <Trash2 />
                 </Button>
               )}
+              {c.closed && m.kind === "PHOTO" && c.api.onPicture?.({ id: m.id, label: `${PHASE_LABEL[phase]} photo` })}
             </figure>
           ))}
         </div>
@@ -445,6 +448,7 @@ function SlotCell({
               {removeBtn}
             </div>
           )}
+          {c.closed && kind === "PHOTO" && c.api.onPicture?.({ id: item.id, label: name })}
         </div>
       ) : c.closed ? (
         <div className={cn(CELL, "rounded-md border border-dashed")} aria-label={`No ${name}`} />
@@ -587,6 +591,7 @@ function OtherPhotos({
                   <Trash2 className="size-3.5" />
                 </button>
               )}
+              {c.closed && c.api.onPicture?.({ id: p.id, label: title === "Other photos" ? "Other photo" : title })}
             </div>
           ))}
         </div>
@@ -937,7 +942,7 @@ export function PhotosCard({
         <CardTitle className="flex items-center gap-2 text-base">
           <Camera className="size-4" /> {title}
         </CardTitle>
-        <p className="text-muted-foreground text-xs">Tap a box to add a photo. Retake replaces it.</p>
+        {!c.closed && <p className="text-muted-foreground text-xs">Tap a box to add a photo. Retake replaces it.</p>}
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="bg-muted/40 flex items-center gap-3 rounded-md px-3 py-2">
@@ -1069,7 +1074,7 @@ export function SlotListCard({
             {done}/{all.length}
           </span>
         </CardTitle>
-        <p className="text-muted-foreground text-xs">Tap a box to add a photo. Retake replaces it.</p>
+        {!c.closed && <p className="text-muted-foreground text-xs">Tap a box to add a photo. Retake replaces it.</p>}
       </CardHeader>
       <CardContent className="space-y-4">
         {header}

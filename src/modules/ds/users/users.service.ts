@@ -211,6 +211,25 @@ export const usersService = {
     return { user, password };
   },
 
+  assertEmail: assertDomain,
+
+  /** Gives someone who already has an account the open client too, with these fleets. What they had stays. */
+  async addClient(u: CurrentUser, email: string, fleets: string[]) {
+    const ex = await db(u).user.findFirst({ where: { email, ...peopleWhere(u) } });
+    if (!ex) throw new ConflictError("Has an account that is managed on the Users page in Settings.");
+    assertReach(u, toDsPerson(ex));
+    return withAuditNote({ action: "Updated user", label: ex.fullName, byName: u.fullName }, () =>
+      db(u).user.update({
+        where: { id: ex.id },
+        data: {
+          clients: [...new Set([...ex.clients, u.client.key])],
+          fleets: [...new Set([...ex.fleets, ...fleets.filter((f) => f.startsWith(`${u.client.key}:`))])],
+          updatedById: u.id,
+        },
+      }),
+    );
+  },
+
   /** Switch access on/off (legacy users.js:123-126): never your own, and keep one active Admin. */
   async setActive(u: CurrentUser, id: string, on: boolean) {
     if (!on && id === u.id) throw new ConflictError("You can't switch off your own access.");

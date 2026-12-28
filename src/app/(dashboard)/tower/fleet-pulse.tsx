@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CounterLink } from "@/components/domain/counter-link";
 import { cn } from "@/lib/utils";
 import { inHealthTab, OFFLINE_AGES, offlineAge, TOWER_HOURS, type HealthState, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
 
@@ -72,22 +73,22 @@ export function FleetPulse({ rows, client, age, link }: {
         <StateBar rows={rows} className="h-4" />
         <div className="grid gap-2 sm:grid-cols-3">
           {PARTS.map((p) => (
-            <Link key={p.state} href={link({ tab: p.tab, age: "" })} className={cn(ROW, "flex items-start gap-2.5 py-1.5")}>
+            <CounterLink key={p.state} href={link({ tab: p.tab, age: "" })} className={cn(ROW, "flex items-start gap-2.5 py-1.5")}>
               <span className={cn("mt-2 size-2.5 shrink-0 rounded-full", p.color)} aria-hidden />
               <span>
                 <span className="ds-num text-xl font-semibold tabular-nums">{countOf(rows, p.state).toLocaleString()}</span>
                 <span className="ml-2 text-sm font-medium">{p.label}</span>
                 <span className="text-muted-foreground block text-xs">{p.hint}</span>
               </span>
-            </Link>
+            </CounterLink>
           ))}
         </div>
         {aside.length > 0 && (
-          <p className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <p className="text-muted-foreground flex flex-wrap gap-1 text-sm">
             {aside.map((a) => (
-              <Link key={a.tab} href={link({ tab: a.tab, age: "" })} className="hover:text-foreground hover:underline">
+              <CounterLink key={a.tab} href={link({ tab: a.tab, age: "" })} className="hover:text-foreground hover:bg-accent rounded-full px-2.5 py-1">
                 {a.label} <b className="text-foreground tabular-nums">{a.n.toLocaleString()}</b>
-              </Link>
+              </CounterLink>
             ))}
           </p>
         )}

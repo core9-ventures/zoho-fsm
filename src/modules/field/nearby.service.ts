@@ -1,7 +1,7 @@
 import "server-only";
 import type { CurrentUser } from "@/lib/auth";
 import type { AppDb } from "@/lib/db";
-import { dbFor as dsDbFor, type CurrentUser as DsUser } from "@/lib/ds/auth";
+import type { CurrentUser as DsUser } from "@/lib/ds/auth";
 import { isCore9Email } from "@/lib/ds/client-access";
 import { env } from "@/lib/ds/env";
 import { canWriteRecords } from "@/lib/ds/permissions";
@@ -10,10 +10,10 @@ import { alertPosition, distanceKm, mapLink } from "@/lib/geo";
 import { formatIn, todayIn } from "@/lib/tz";
 import { loadFleet } from "@/modules/ds/fleet";
 import { inScope } from "@/modules/ds/fleet/derive";
-import { recordsService } from "@/modules/ds/records/records.service";
 import { vehicleKey } from "@/modules/nd/nd.source";
 import { schedulingService } from "@/modules/scheduling";
 import { towerScope, towerService } from "@/modules/tower";
+import { logPlannedVisit } from "@/modules/visits";
 import { workOrdersService } from "@/modules/work-orders";
 import { NEARBY_KM, NEARBY_LABEL, type AssignNearbyInput, type NearbyKind, type NearbyVehicle } from "./field.schema";
 
@@ -148,34 +148,8 @@ export async function planVisit(
   note: string,
 ) {
   if (!canWriteRecords(one)) throw new ForbiddenError("You cannot plan visits for this client.");
-  await recordsService.save(
-    dsDbFor(one),
-    one,
-    fleet,
-    null,
-    {
-      type: kind === "REMOVAL" ? "Device Removal" : kind === "REDO" ? "Redo Service" : "Service",
-      vid: v.code,
-      date: todayIn(one.client.timeZone),
-      time: "",
-      status: "Scheduled",
-      techName: tech.fullName,
-      po: "",
-      device: "",
-      newDevice: "",
-      deviceOwner: "",
-      removeTo: "",
-      leaving: false,
-      tampering: [],
-      checks: {},
-      hwCheck: {},
-      notes: note,
-      location: "",
-      gps: null,
-      sig: null,
-    },
-    { extra: { assignedTo: { id: tech.id, name: tech.fullName } } },
-  );
+  const type = kind === "REMOVAL" ? "Device Removal" : kind === "REDO" ? "Redo Service" : "Service";
+  await logPlannedVisit(one, fleet, { vehicle: v.code, type, date: todayIn(one.client.timeZone), note }, tech);
   await db.notification.createMany({
     data: [{ companyId: one.client.companyId, userId: tech.id, title: `${NEARBY_LABEL[kind]}: ${v.plate}`, body: note, link: "/ds/field" }],
   });

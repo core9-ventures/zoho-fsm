@@ -49,6 +49,12 @@ html.dark[data-ds-design="future"] {
   --chart-3: #34d399;
   --chart-4: #fbbf24;
   --chart-5: #ff6b7f;
+  --sidebar: #0a1024;
+  --sidebar-foreground: #c9d2ee;
+  --sidebar-accent: rgba(143, 131, 255, 0.16);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(125, 150, 230, 0.2);
+  --sidebar-ring: #2ee6ff;
 }
 html:not(.dark) .ds[data-design="future"],
 html:not(.dark)[data-ds-design="future"] {
@@ -78,6 +84,12 @@ html:not(.dark)[data-ds-design="future"] {
   --chart-3: #047857;
   --chart-4: #b45309;
   --chart-5: #cf2540;
+  --sidebar: #e7ecfa;
+  --sidebar-foreground: #2b3760;
+  --sidebar-accent: #d9defa;
+  --sidebar-accent-foreground: #0d1430;
+  --sidebar-border: rgba(40, 60, 130, 0.18);
+  --sidebar-ring: #5b4be0;
 }
 
 /* Light behind everything, with a fine grid that fades out towards the bottom */
@@ -103,6 +115,29 @@ html:not(.dark)[data-ds-design="future"] {
 }
 html:not(.dark) .ds[data-design="future"]::before {
   opacity: 0.45;
+}
+
+/* The menu on the left: the page's own navy with a soft light, the open screen lit on its edge */
+.ds[data-design="future"] [data-side-menu] {
+  background:
+    radial-gradient(320px 220px at 0% 0%, color-mix(in srgb, var(--glow-a) 16%, transparent), transparent 72%),
+    linear-gradient(180deg, var(--sidebar), color-mix(in srgb, var(--sidebar) 82%, var(--background)));
+}
+.ds[data-design="future"] [data-side-menu] a[aria-current="page"] {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--glow-a) 26%, transparent),
+    color-mix(in srgb, var(--glow-b) 9%, transparent)
+  );
+  box-shadow: inset 3px 0 0 var(--glow-b);
+}
+.ds[data-design="future"] [data-side-menu] a[aria-current="page"] svg {
+  color: var(--glow-b);
+}
+
+/* The client bar: the lamp of the open client glows */
+.ds[data-design="future"] [data-lamp="on"] {
+  box-shadow: 0 0 10px var(--glow-b);
 }
 
 /* Page frame: glass top bar and menu; the open module is lit */
@@ -226,6 +261,14 @@ html:not(.dark) .ds[data-design="future"] :is([data-slot="card"], a.bg-card, .to
 }
 .ds[data-design="future"] tbody [data-slot="table-row"]:hover > td:first-child {
   box-shadow: inset 2px 0 0 var(--glow-b);
+}
+
+/* Help column: glass with a lit edge towards the page */
+html[data-ds-design="future"] aside[data-help] {
+  border-color: var(--edge);
+  background:
+    radial-gradient(420px 260px at 100% 0%, color-mix(in srgb, var(--glow-a) 14%, transparent), transparent 70%),
+    var(--popover);
 }
 
 /* Menus and dialogs */

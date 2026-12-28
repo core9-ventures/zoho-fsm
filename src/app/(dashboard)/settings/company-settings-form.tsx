@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { CompanyLogo } from "./company-logo";
 import { updateCompanySettingsAction } from "@/modules/companies/companies.actions";
 import {
   companySettingsSchema,
@@ -28,16 +29,14 @@ export function CompanySettingsForm({ company }: { company: CompanyDto }) {
       email: company.email ?? "",
       phone: company.phone ?? "",
       address: company.address ?? "",
-      logoUrl: company.logoUrl ?? "",
       timeZone: company.timeZone,
       currency: company.currency,
       taxPercent: company.taxPercent,
       requireSignatureOnComplete: company.requireSignatureOnComplete,
     },
   });
-  const { register, control, handleSubmit, setError, watch, formState } = form;
+  const { register, control, handleSubmit, setError, formState } = form;
   const e = formState.errors;
-  const logoUrl = watch("logoUrl");
 
   const onSubmit = handleSubmit(async (v) => {
     const res = await updateCompanySettingsAction(v);
@@ -69,20 +68,7 @@ export function CompanySettingsForm({ company }: { company: CompanyDto }) {
           <Field label="Address" htmlFor="address" error={e.address?.message}>
             <Textarea id="address" rows={2} {...register("address")} />
           </Field>
-          <Field
-            label="Logo URL"
-            htmlFor="logoUrl"
-            error={e.logoUrl?.message}
-            hint="Link to a PNG or SVG. Logo upload arrives with file storage in Phase 3."
-          >
-            <div className="flex items-center gap-3">
-              <Input id="logoUrl" type="url" placeholder="https://…" {...register("logoUrl")} />
-              {logoUrl && /^https?:\/\//.test(logoUrl) && (
-                // eslint-disable-next-line @next/next/no-img-element -- arbitrary external logo URL
-                <img src={logoUrl} alt="Logo preview" className="size-9 rounded border object-contain" />
-              )}
-            </div>
-          </Field>
+          <CompanyLogo logoUrl={company.logoUrl} />
         </CardContent>
       </Card>
 

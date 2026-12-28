@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { isTopAdmin } from "@/lib/roles";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { InstallationEditor } from "./installation-editor";
 import { PutOnHoldButton } from "../put-on-hold-button";
 import { PlaceLine } from "@/components/domain/place-line";
@@ -14,6 +13,7 @@ import { formatIn } from "@/lib/tz";
 import { companiesService } from "@/modules/companies";
 import { deviceOptionsService } from "@/modules/device-options";
 import { installationsService, type CustomerChoice, type InstallationDetail } from "@/modules/installations";
+import { photoChangesService } from "@/modules/photo-changes";
 import { DeleteRecordButton } from "@/components/delete-record-button";
 import { deleteInstallationAction } from "@/modules/installations/installations.actions";
 import { CompleteHeldButton } from "../complete-held-button";
@@ -38,6 +38,7 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
     if (e instanceof NotFoundError) notFound();
     throw e;
   }
+  const waitingChanges = await photoChangesService.waiting(db, { type: "INSTALLATION", id });
   const map =
     i.latitude != null && i.longitude != null
       ? `https://www.openstreetmap.org/?mlat=${i.latitude}&mlon=${i.longitude}#map=17/${i.latitude}/${i.longitude}`
@@ -57,12 +58,6 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <Link
-        href="/installations"
-        className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline"
-      >
-        <ArrowLeft className="size-4" /> Installations
-      </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
@@ -124,6 +119,14 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
           )}
         </div>
       </div>
+      {waitingChanges > 0 && (
+        <p className="rounded-md border border-blue-500/60 px-3 py-2 text-sm">
+          {waitingChanges === 1 ? "A picture change waits" : `${waitingChanges} picture changes wait`} for approval.{" "}
+          <Link href="/installations/photo-changes" className="text-primary underline">
+            Compare and decide
+          </Link>
+        </p>
+      )}
       {i.fillHistory.map((h, n) => at(h, `Earlier fill-in ${n + 1}`))}
       {i.fill && at(i.fill, i.fillHistory.length > 0 ? "Latest fill-in" : "Filled in")}
       <InstallationEditor installation={i} customers={customers} deviceOptions={await deviceOptionsService.names(db, user)} />

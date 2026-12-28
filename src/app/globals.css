@@ -139,3 +139,62 @@
   from { transform: translateX(-100%); }
   to { transform: translateX(300%); }
 }
+
+/* Help (components/guide.tsx): on a smaller computer screen the left menu makes room for the column. */
+@media (max-width: 80rem) {
+  html[data-help-open] [data-side-menu] {
+    display: none;
+  }
+}
+/* The technician app on a computer: the page moves aside, so the column covers nothing. */
+@media (min-width: 48rem) {
+  html[data-help-open] [data-tech-frame] {
+    padding-right: 20rem;
+  }
+  html[data-help-open] [data-tech-frame] > nav {
+    right: 20rem;
+  }
+}
+/* The thing a help step is about: a thin line of light with a glow, nothing is covered or darkened. */
+.help-glow {
+  position: fixed;
+  z-index: 35;
+  pointer-events: none;
+  border-radius: 0.75rem;
+  border: 1.5px solid var(--glow-b, var(--primary));
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--glow-a, var(--primary)) 16%, transparent),
+    0 0 26px -2px color-mix(in srgb, var(--glow-b, var(--primary)) 65%, transparent);
+}
+.help-now {
+  box-shadow: 0 0 16px -1px color-mix(in srgb, var(--glow-a, var(--primary)) 75%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .help-glow {
+    animation: help-pulse 2.2s ease-in-out infinite;
+  }
+  aside[data-help] {
+    animation: help-in 0.22s ease-out;
+  }
+}
+@keyframes help-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes help-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+/* A label that explains itself (components/explain-layer.tsx). */
+[data-explain] {
+  cursor: help;
+}
+a [data-explain],
+a[data-explain],
+button [data-explain] {
+  cursor: pointer;
+}

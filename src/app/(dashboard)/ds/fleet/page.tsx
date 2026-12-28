@@ -310,7 +310,7 @@ function Vehicles({
                     )}
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status={v.fleetStatus} />
+                    <StatusBadge status={v.fleetStatus} of="vehicle" />
                     {!!v.archivedReason && (
                       <p className="text-muted-foreground max-w-56 truncate text-xs" title={String(v.archivedReason)}>
                         {String(v.archivedReason)}

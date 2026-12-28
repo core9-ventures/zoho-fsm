@@ -352,7 +352,8 @@ export function UserEditor({
   );
 }
 
-export function UserRowActions({ id, active }: { id: string; active: boolean }) {
+/** `fresh`: the person has no password yet. */
+export function UserRowActions({ id, active, fresh }: { id: string; active: boolean; fresh?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [shown, setShown] = useState<{ email: string; password: string } | null>(null);
@@ -384,7 +385,7 @@ export function UserRowActions({ id, active }: { id: string; active: boolean }) 
           })
         }
       >
-        <KeyRound /> Reset password
+        <KeyRound /> {fresh ? "Give password" : "Reset password"}
       </Button>
       {shown && <PasswordShown {...shown} onClose={() => setShown(null)} />}
     </span>

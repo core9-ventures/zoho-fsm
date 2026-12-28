@@ -5,6 +5,7 @@ import { fleetBot, installationsBot, serviceBot } from "./field.bots";
 import { billingBot, invoicesBot } from "./money.bots";
 import { ndBot } from "./nd.bot";
 import { healthBot, safetyBot } from "./tower.bots";
+import { visitsBot } from "./visit.bots";
 import { dispatchBot, requestsBot } from "./work.bots";
 import { ConflictError, ForbiddenError } from "@/lib/errors";
 
@@ -15,6 +16,7 @@ const BOTS: Record<BotKey, BotDef> = {
   requests: requestsBot,
   installations: installationsBot,
   service: serviceBot,
+  visits: visitsBot,
   fleet: fleetBot,
   billing: billingBot,
   invoices: invoicesBot,

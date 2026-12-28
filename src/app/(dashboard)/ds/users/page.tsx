@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { sp, type SP } from "@/components/ds/domain/list-tools";
+import { HetuPeople } from "./_components/hetu-people";
 import { RequestActions, UserEditor, UserRowActions } from "./_components/user-editor";
 import { Kpi, LinkTabs, PageHeader, urlWith } from "@/components/ds/domain/widgets";
 import { Pencil } from "lucide-react";
@@ -19,8 +20,9 @@ import { DASH_TILES } from "@/lib/ds/widgets";
 import { canManageUsers } from "@/lib/ds/permissions";
 import { ROLE_LABEL } from "@/lib/ds/roles";
 import { ROLE_LABEL as FSM_ROLE_LABEL } from "@/lib/roles"; // ds-port: keep (FSM's role names)
+import { AppError } from "@/lib/ds/errors";
 import { formatIn } from "@/lib/ds/tz";
-import { usersService, withinReach } from "@/modules/ds/users";
+import { canAddFromHetu, hetuPeopleService, usersService, withinReach, type PeopleOf } from "@/modules/ds/users";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Users" };
@@ -102,13 +104,14 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         tabs={[
           { key: "people", label: "People", count: people.length },
           { key: "requests", label: "Access requests", count: pending.length },
+          ...(canAddFromHetu(user) ? [{ key: "hetu", label: "Add from DriveSense" }] : []),
           { key: "log", label: "Sign-in log" },
         ]}
         current={tab}
         hrefFor={(k) => urlWith(PATH, { tab: k === "people" ? "" : k })}
       />
       <div className="num-strip">
-        <Kpi label="People" value={people.length} hint={`${on.length} can sign in`} href={PATH} />
+        <Kpi label="People" value={people.length} hint={`${on.filter((p) => p.passwordHash).length} can sign in`} href={PATH} />
         <Kpi label="Switched off" value={people.length - on.length} hint="Cannot sign in" />
         <Kpi
           label="Signed in, last 30 days"
@@ -244,7 +247,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                               }
                               triggerClassName={buttonVariants({ size: "sm", variant: "outline" })}
                             />
-                            <UserRowActions id={p.id} active={p.isActive} />
+                            <UserRowActions id={p.id} active={p.isActive} fresh={!p.passwordHash} />
                           </span>
                         )}
                       </TableCell>
@@ -290,12 +293,52 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           <p className="text-muted-foreground rounded-lg border p-6 text-sm">No access requests.</p>
         ))}
 
+      {tab === "hetu" && canAddFromHetu(user) && <FromHetu user={user} of={sp(params, "who") === "core9" ? "core9" : "client"} />}
       {tab === "log" && <SignInLog user={user} />}
     </div>
   );
 }
 
 type UserEditorPerms = NonNullable<Parameters<typeof UserEditor>[0]["initial"]["perms"]>;
+
+/** Hetu's own user list, for the open client or for Core9's people. */
+async function FromHetu({ user, of }: { user: Awaited<ReturnType<typeof requireUser>>; of: PeopleOf }) {
+  const name = of === "core9" ? "Core9" : user.client.name;
+  const found = await hetuPeopleService
+    .suggestions(user, of)
+    .catch((err) => (err instanceof AppError ? err.message : Promise.reject(err)));
+  return (
+    <div className="space-y-4">
+      <LinkTabs
+        tabs={[
+          { key: "client", label: `${user.client.name} people` },
+          { key: "core9", label: "Core9 people" },
+        ]}
+        current={of}
+        hrefFor={(k) => urlWith(PATH, { tab: "hetu", who: k === "core9" ? k : "" })}
+      />
+      <p className="text-muted-foreground max-w-3xl text-sm">
+        {of === "core9"
+          ? "Everyone with a Core9 email in DriveSense. They see every client. Nobody is made an admin here: raise a person's rights on the People tab."
+          : `Everyone who holds ${name}'s fleets in DriveSense. They see ${name} only, and only those fleets. Open another client at the top to do the next one.`}{" "}
+        A new account has no password and gets no email: press Give password on the People tab when the person should start.
+      </p>
+      {typeof found === "string" ? (
+        <p className="text-muted-foreground rounded-lg border p-6 text-sm">{found}</p>
+      ) : (
+        <>
+          {/* A new list (another client, or after adding) starts with its own ticks. */}
+          <HetuPeople key={`${of}:${user.client.id}`} of={of} name={name} list={found.list} />
+          {found.noEmail > 0 && (
+            <p className="text-muted-foreground text-xs">
+              {found.noEmail} DriveSense logins, of all clients, have no email address and are left out: an account here needs one.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
 async function SignInLog({ user }: { user: Awaited<ReturnType<typeof requireUser>> }) {
   const log = await usersService.loginLog(user);

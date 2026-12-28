@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarCheck, ChevronRight, MapPin } from "lucide-react";
+import { CalendarCheck, ChevronRight, MapPin, MapPinCheck } from "lucide-react";
 import { PriorityText, WorkOrderStatusBadge } from "@/components/domain/badges";
 import { Card, CardContent } from "@/components/ui/card";
 import { dbFor, requirePermission, requireRole, requireUser } from "@/lib/auth";
 import { InstallationCard } from "../installation-card";
+import { attendanceService } from "@/modules/attendance";
 import { fieldService, type FieldJob } from "@/modules/field";
 import { installationListQuerySchema, installationsService } from "@/modules/installations";
 
@@ -56,10 +57,11 @@ export default async function MyJobsPage() {
   requireRole(user, ["TECHNICIAN"]);
   requirePermission(user, "field:view");
   const db = dbFor(user);
-  const [{ today, jobs }, installs, held] = await Promise.all([
+  const [{ today, jobs }, installs, held, duty] = await Promise.all([
     fieldService.myJobs(db, user),
     installationsService.list(db, user, installationListQuerySchema.parse({ pageSize: 5, status: "COMPLETED" })),
     installationsService.list(db, user, installationListQuerySchema.parse({ pageSize: 50, status: "ON_HOLD" })),
+    attendanceService.current(db, user),
   ]);
 
   const finished = (j: FieldJob) => j.status === "COMPLETED" || j.status === "CLOSED" || j.status === "CANCELLED";
@@ -79,6 +81,12 @@ export default async function MyJobsPage() {
             : `${upcoming.filter((j) => j.day === today).length} today · ${open.length} open in total`}
         </p>
       </div>
+
+      <Link href="/my-attendance" className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-sm ${duty ? "border-emerald-500/60" : ""}`}>
+        <MapPinCheck className={`size-5 shrink-0 ${duty ? "text-emerald-600" : "text-muted-foreground"}`} />
+        <span className="min-w-0 flex-1">{duty ? `On duty at ${duty.place} since ${duty.start}` : "Not on duty. Tap to mark your attendance."}</span>
+        <ChevronRight className="text-muted-foreground size-5 shrink-0" />
+      </Link>
 
       {jobs.length === 0 && (
         <Card>

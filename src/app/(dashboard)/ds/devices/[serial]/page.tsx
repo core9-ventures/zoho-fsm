@@ -58,7 +58,7 @@ export default async function DevicePage({ params }: { params: Promise<{ serial:
         </p>
         <h1 className="font-mono text-2xl font-semibold">{d.serial}</h1>
         <div className="flex flex-wrap gap-1.5">
-          <StatusBadge status={d.stage} />
+          <StatusBadge status={d.stage} of="device" />
           {d.autoFrom && <Badge variant="outline">Installed by a submitted record</Badge>}
           {canWriteDevices(user) && (
             <Button size="sm" variant="outline" asChild>
@@ -136,7 +136,7 @@ export default async function DevicePage({ params }: { params: Promise<{ serial:
                 <span className="text-muted-foreground w-36 shrink-0">
                   {formatIn(new Date(m.at), user.client.timeZone)}
                 </span>
-                <StatusBadge status={m.from} /> → <StatusBadge status={m.to} />
+                <StatusBadge status={m.from} of="device" /> → <StatusBadge status={m.to} of="device" />
                 {m.vid && <span className="font-mono">{fleet.vmap[m.vid]?.plate ?? m.vid}</span>}
                 <span className="text-muted-foreground">
                   {[m.reason, m.vendor, m.byName].filter(Boolean).join(" · ")}

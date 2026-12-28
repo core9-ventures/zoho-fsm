@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import { formatCurrency, formatDay } from "@/lib/format";
 import { companiesService } from "@/modules/companies";
 import { customersService } from "@/modules/customers";
@@ -33,7 +34,7 @@ export default async function EstimatesPage({ searchParams }: { searchParams: Se
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/estimates");
   const db = dbFor(user);
-  const q = estimateListQuerySchema.parse(sp);
+  const q = soFar(estimateListQuerySchema.parse(sp));
   const fromRequest = typeof sp.request === "string" ? sp.request : "";
 
   const [result, customers, company, openRequests] = await Promise.all([

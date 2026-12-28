@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { afterClose, readTabs, reopen } from "@/lib/ds/client-tabs";
-import { menuOfClient } from "@/lib/menu";
+import { menuOfClient, ndTabOf, tabOnScreen } from "@/lib/menu";
 import { MODULES, openEntry } from "@/lib/modules";
 
 const clients = ["ul", "mg", "ne"];
@@ -15,20 +15,31 @@ describe("open client tabs", () => {
     expect(readTabs(saved, clients, "mg")).toEqual({ open: ["ne", "ul", "mg"], at: { ne: "/nd/chat" } });
   });
 
-  it("has ND with Nestlé only, and keeps it for people without Nestlé and on an ND page", () => {
+  it("gives ND a tab with only its own screens, and keeps it in the menu for people without Nestlé", () => {
     const people = (open: string, keys = clients) => ({ clients: keys.map((k) => ({ id: k, key: k, name: k })), customerId: open });
-    const hasNd = (...a: [ReturnType<typeof people> | null, string]) => menuOfClient(MODULES, ...a).some((m) => m.key.startsWith("nd-"));
-    expect(hasNd(people("ne"), "/home")).toBe(true);
-    expect(hasNd(people("ul"), "/home")).toBe(false);
-    expect(hasNd(people("ul"), "/nd/chat")).toBe(true);
-    expect(hasNd(people("ul", ["ul"]), "/home")).toBe(true);
-    expect(hasNd(null, "/home")).toBe(true);
+    const shown = (...a: [ReturnType<typeof people> | null, string]) => menuOfClient(MODULES, ...a).map((m) => m.key);
+    const hasNd = (keys: string[]) => keys.some((k) => k.startsWith("nd-"));
+    expect(hasNd(shown(people("ne"), "/home"))).toBe(false);
+    expect(hasNd(shown(people("ul"), "/home"))).toBe(false);
+    expect(shown(people("ul"), "/nd/chat")).toEqual(["nd-home", "nd-trips", "nd-inspections", "nd-recovery", "nd-chat", "settings"]);
+    expect(shown(people("ul", ["ul"]), "/home")).toEqual(MODULES.map((m) => m.key));
+    expect(shown(null, "/home")).toEqual(MODULES.map((m) => m.key));
+    const tab = ndTabOf(MODULES, people("ul"));
+    expect(tab).toMatchObject({ clientId: "ne", home: "/nd/home" });
+    expect([tabOnScreen(tab, "ne", "/nd/redo"), tabOnScreen(tab, "ne", "/home"), tabOnScreen(null, "ul", "/nd/redo")]).toEqual(["nd", "ne", "ul"]);
+    expect(ndTabOf(MODULES.filter((m) => m.key !== "nd-home"), people("ne"))).toBeNull();
+  });
+
+  it("remembers ND pages with the ND tab only", () => {
+    const saved = JSON.stringify({ open: ["ne", "nd"], at: { ne: "/nd/chat", nd: "/nd/redo" } });
+    expect(readTabs(saved, [...clients, "nd"], "ne")).toEqual({ open: ["ne", "nd"], at: { nd: "/nd/redo" } });
+    expect(readTabs(JSON.stringify({ open: ["nd"], at: { nd: "/home" } }), [...clients, "nd"], "nd").at).toEqual({});
   });
 
   it("gives every ND function a button of its own, and marks the open list", () => {
     const nd = MODULES.filter((m) => m.key.startsWith("nd-"));
-    expect(nd.map((m) => m.label)).toEqual(["Trips", "Inspections", "Device recovery", "ND team chat"]);
-    const open = (query: string) => openEntry(nd[2], "/nd/redo", new URLSearchParams(query));
+    expect(nd.map((m) => m.label)).toEqual(["ND home", "Trips", "Inspections", "Device recovery", "ND team chat"]);
+    const open = (query: string) => openEntry(nd[3], "/nd/redo", new URLSearchParams(query));
     expect([open(""), open("tab=removal"), open("tab=removal&search=x"), open("tab=other")]).toEqual(["/nd/redo", "/nd/redo?tab=removal", "/nd/redo?tab=removal", "/nd/redo"]);
   });
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { InvoiceActions, InvoiceLines, PaymentsSection } from "./invoice-client";
 import { InvoiceStatusBadge } from "@/components/domain/badges";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,10 +31,6 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <Link href="/invoices" className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
-        <ChevronLeft className="size-4" /> Invoices
-      </Link>
-
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="text-muted-foreground font-mono text-sm">{invoice.number}</p>

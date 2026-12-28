@@ -34,7 +34,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
         <h1 className="text-2xl font-semibold">
           <span className="font-mono">{c.plate || "Vehicle not named"}</span> · Tampering case
         </h1>
-        <StatusBadge status={c.status} />
+        <StatusBadge status={c.status} of="case" />
       </div>
       <Panel title="Case">
         <KV

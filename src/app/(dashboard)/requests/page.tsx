@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import { checklistsService } from "@/modules/checklists";
 import { customersService } from "@/modules/customers";
 import {
@@ -38,7 +39,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Sea
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/requests");
   const db = dbFor(user);
-  const q = requestListQuerySchema.parse(sp);
+  const q = soFar(requestListQuerySchema.parse(sp));
   const [result, customers, templates] = await Promise.all([
     requestsService.list(db, user, q),
     customersService.options(db),

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { CounterLink } from "@/components/domain/counter-link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { plain } from "@/lib/ds/labels";
+import { explain, type ExplainKind } from "@/lib/explain";
 import { cn } from "@/lib/ds/utils";
 
 export type Tone = "" | "g" | "a" | "r";
@@ -41,9 +43,9 @@ export function Kpi({
     </Card>
   );
   return href ? (
-    <Link href={href} className="block h-full">
+    <CounterLink href={href} className="block h-full rounded-xl">
       {body}
-    </Link>
+    </CounterLink>
   ) : (
     body
   );
@@ -130,11 +132,11 @@ export function RagStack({ g, a, r, href }: { g: number; a: number; r: number; h
   const legend = (label: string, n: number, rag: string) => {
     const link = to(rag);
     return link ? (
-      <Link href={link} className="hover:underline">
+      <Link href={link} className="hover:underline" {...explain("service", rag)}>
         ● {label} {n}
       </Link>
     ) : (
-      <span>
+      <span {...explain("service", rag)}>
         ● {label} {n}
       </span>
     );
@@ -155,10 +157,10 @@ export function RagStack({ g, a, r, href }: { g: number; a: number; r: number; h
   );
 }
 
-export const RAG_BADGE: Record<string, { label: string; className: string }> = {
-  g: { label: "Serviced", className: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300" },
-  a: { label: "To do", className: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
-  r: { label: "Missed", className: "bg-red-600/15 text-red-700 dark:text-red-300" },
+export const RAG_BADGE: Record<string, { label: string; full: string; className: string }> = {
+  g: { label: "Serviced", full: "Serviced", className: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300" },
+  a: { label: "To do", full: "Service due", className: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
+  r: { label: "Missed", full: "Service missed", className: "bg-red-600/15 text-red-700 dark:text-red-300" },
 };
 
 /** The client under a plate or serial number, only while looking at all clients. */
@@ -166,10 +168,15 @@ export function ClientName({ of }: { of: { client?: string } | undefined }) {
   return of?.client ? <div className="text-muted-foreground text-xs">{of.client}</div> : null;
 }
 
-export function RagBadge({ rag }: { rag: string }) {
+/** `full` names the service in the label, for places without a "Service" column above it. */
+export function RagBadge({ rag, full, more }: { rag: string; full?: boolean; more?: string }) {
   const b = RAG_BADGE[rag];
   if (!b) return <span className="text-muted-foreground text-xs">—</span>;
-  return <Badge className={cn("border-0", b.className)}>{b.label}</Badge>;
+  return (
+    <Badge className={cn("border-0", b.className)} tabIndex={full ? 0 : undefined} {...explain("service", rag, more)}>
+      {full ? b.full : b.label}
+    </Badge>
+  );
 }
 
 const STATUS_CLASS: Record<string, string> = {
@@ -187,9 +194,14 @@ const STATUS_CLASS: Record<string, string> = {
   Available: "bg-sky-600/15 text-sky-700 dark:text-sky-300",
 };
 
-export function StatusBadge({ status }: { status: string | null | undefined }) {
+/** `of` says what the status belongs to, so the label can explain itself ("Active" vehicle or "Active" client). */
+export function StatusBadge({ status, of }: { status: string | null | undefined; of?: ExplainKind }) {
   if (!status) return <span className="text-muted-foreground text-xs">—</span>;
-  return <Badge className={cn("border-0", STATUS_CLASS[status] ?? "bg-muted text-foreground")}>{plain(status)}</Badge>;
+  return (
+    <Badge className={cn("border-0", STATUS_CLASS[status] ?? "bg-muted text-foreground")} {...explain(of, status)}>
+      {plain(status)}
+    </Badge>
+  );
 }
 
 /** Tabs as links (?tab=…), so every tab has its own URL, like the old portal's hash routes. */

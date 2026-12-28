@@ -1,5 +1,6 @@
 import { CheckCircle2, CircleDashed, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { explain } from "@/lib/explain";
 import { ND_STATUS_LABEL, type NdCheck, type NdTestStatus } from "@/modules/nd/nd.schema";
 
 const TONE: Record<NdTestStatus, string> = {
@@ -11,7 +12,7 @@ const TONE: Record<NdTestStatus, string> = {
 
 export function NdStatusBadge({ status }: { status: NdTestStatus }) {
   return (
-    <Badge variant="outline" className={TONE[status]}>
+    <Badge variant="outline" className={TONE[status]} {...explain("test", status)}>
       {ND_STATUS_LABEL[status]}
     </Badge>
   );

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AddDevices, CheckNow, RuleSettings, TakeOff, TaskButtons } from "./redo-controls";
 import { SearchInput } from "@/components/data-table/search-input";
 import { Badge } from "@/components/ui/badge";
+import { explain } from "@/lib/explain";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
@@ -222,7 +223,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
                   <TableRow key={d.id}>
                     <VehicleCell d={d} />
                     <TableCell>
-                      <Badge variant="outline" className={tone}>
+                      <Badge variant="outline" className={tone} {...explain("fixedDevice", d.stage)}>
                         {label}
                       </Badge>
                       {d.checkError && <p className="text-muted-foreground mt-1 max-w-60 text-xs whitespace-normal">{d.checkError}</p>}

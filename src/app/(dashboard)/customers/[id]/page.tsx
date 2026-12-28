@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, Mail, Phone } from "lucide-react";
+import { Mail, Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CustomerHeaderActions } from "../customers-client";
 import { MoveAssetButton } from "./move-asset";
@@ -91,10 +91,6 @@ export default async function CustomerPage({
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <Link href="/customers" className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
-        <ChevronLeft className="size-4" /> Customers
-      </Link>
-
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
