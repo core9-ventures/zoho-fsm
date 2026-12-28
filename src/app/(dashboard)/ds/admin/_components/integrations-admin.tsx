@@ -62,7 +62,7 @@ export function IntegrationsAdmin({
 }: {
   clientName: string;
   tz: string;
-  hetu: { on: boolean; last: HeLast | null; everyMinutes: number };
+  hetu: { on: boolean; accounts: { name: string; on: boolean }[]; last: HeLast | null; everyMinutes: number };
   jobTracker: { companies: string[]; last: JtLast | null; auto: boolean; everyMinutes: number };
   zoho: {
     on: boolean;
@@ -89,11 +89,11 @@ export function IntegrationsAdmin({
     setBusy("hetu");
     try {
       const r = (await call("/api/v1/ds/admin/hetu", { method: "POST" })) as HeLast;
-      if (r.error) toast.error(`Hetu sync failed: ${r.error}`);
-      else toast.success(`Read ${r.vehiclesRead} vehicles from Hetu. ${heLine(r)}.`, { duration: 10_000 });
+      if (r.error) toast.error(`Not everything was read: ${r.error}`);
+      else toast.success(`Read ${r.vehiclesRead} vehicles from ADMS. ${heLine(r)}.`, { duration: 10_000 });
       router.refresh();
     } catch (err) {
-      toast.error(`Hetu sync failed: ${(err as Error).message}`);
+      toast.error(`ADMS sync failed: ${(err as Error).message}`);
     } finally {
       setBusy("");
     }
@@ -162,22 +162,27 @@ export function IntegrationsAdmin({
   return (
     <div className="space-y-4">
       <section className="rounded-xl border p-4">
-        <h3 className="font-semibold">Hetu (DriveSense) vehicle list</h3>
+        <h3 className="font-semibold">ADMS (DriveSense) vehicle lists</h3>
         <p className="text-muted-foreground mt-1 mb-3 text-sm">
-          The server reads Hetu&apos;s vehicle list with a read-only login and brings each vehicle&apos;s device and
-          status up to date, adding new installations. Same rules as uploading a Vehicle Information file. Nothing is
-          ever written to Hetu.
+          The server reads the vehicle lists with read-only logins and brings each vehicle&apos;s device and status up to
+          date, adding new installations. Vehicles removed or moved in the portal stay as they are. Nothing is ever
+          written to ADMS.
         </p>
         <div className="divide-y">
           <Row k="Link">
             {hetu.on
               ? `On, every ${hetu.everyMinutes} minutes`
-              : "Off. Set the read-only Hetu login in the server settings (HETU_SQL_*)."}
+              : "Off. Set the read-only logins in the server settings (HETU_SQL_*)."}
           </Row>
+          {hetu.accounts.map((a) => (
+            <Row key={a.name} k={a.name}>
+              {a.on ? "Connected in the server settings" : "No login set"}
+            </Row>
+          ))}
           <Row k="Last sync">
             {h
               ? h.error
-                ? `${when(h.at, tz)} · failed: ${h.error}`
+                ? `${when(h.at, tz)} · ${h.vehiclesRead ? `${h.vehiclesRead} vehicles read · ${heLine(h)} · ` : ""}failed: ${h.error}`
                 : `${when(h.at, tz)} · ${h.vehiclesRead} vehicles read · ${heLine(h)}`
               : "Not yet"}
           </Row>
@@ -185,7 +190,7 @@ export function IntegrationsAdmin({
         </div>
         {hetu.on && (
           <Button className="mt-3" variant="outline" disabled={!!busy} onClick={() => void syncHetuNow()}>
-            {busy === "hetu" ? <Loader2 className="animate-spin" /> : <RefreshCw />} Sync Hetu now
+            {busy === "hetu" ? <Loader2 className="animate-spin" /> : <RefreshCw />} Sync ADMS now
           </Button>
         )}
       </section>

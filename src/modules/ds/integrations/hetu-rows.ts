@@ -2,7 +2,7 @@
  * Hetu's vehicle list (dbo.VehicleList) → the rows of a DriveSense "Vehicle Information" export, so the scheduled
  * Hetu sync runs the very rules of the file upload (importer/fleet-export.ts). Pure, so it is unit-tested.
  */
-import type { ExportVehicle } from "@/modules/ds/importer/fleet-export";
+import type { Account, ExportVehicle } from "@/modules/ds/importer/fleet-export";
 import type { FleetReport } from "@/modules/ds/importer/vehicle-info";
 
 export type HetuVehicleRow = {
@@ -25,10 +25,11 @@ function isoDay(v: Date | string | null): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
 }
 
-export function hetuToExportRows(rows: HetuVehicleRow[]): ExportVehicle[] {
+export function hetuToExportRows(rows: HetuVehicleRow[], account?: Account): ExportVehicle[] {
   return rows
     .filter((r) => t(r.LicenseNum))
     .map((r) => ({
+      ...(account && { account }),
       plate: t(r.LicenseNum),
       group: t(r.MotorcadeName) || t(r.CompanyName),
       device: t(r.DeviceNum),

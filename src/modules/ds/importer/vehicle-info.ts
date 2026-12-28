@@ -89,7 +89,7 @@ async function companyClients(tx: Tx, companyId: string): Promise<Clients> {
 
 /**
  * Each vehicle's current device, SIM and active status, and the vehicles the portal lacks. Only groups that
- * `groupTarget` knows are loaded (Unilever's DriveSense account: Unilever, Allied, KKC, Haq); others are skipped.
+ * `groupTarget` knows are loaded (Unilever's account: Unilever, Allied, KKC, Haq, POC); others are skipped.
  * `companyId` is the FSM company that owns the DriveSense clients (Core9's).
  */
 export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVehicle[], dry: boolean) {
@@ -104,7 +104,7 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
   const nowAt = movedTo(all.map((v) => ({ ...v, client: clients.keyOf.get(v.customerId) ?? "" })).filter((v) => v.client));
   const byGroup = new Set<string>();
   for (const r of rows) {
-    const t = groupTarget(r.group);
+    const t = groupTarget(r.group, r.account);
     if (!t) skipped[r.group] = (skipped[r.group] ?? 0) + 1;
     else {
       const moved = nowAt(t.customerId, r.plate);
@@ -273,8 +273,9 @@ export async function applyDeviceClashes(tx: Tx, companyId: string, rows: Export
       },
       select: { customerId: true, deviceId: true, vid: true, installedOn: true },
     }),
-    tx.vehicle.findMany({ where: { companyId, deletedAt: null }, select: { customerId: true, code: true, plate: true } }),
+    tx.vehicle.findMany({ where: { companyId, deletedAt: null }, select: { customerId: true, code: true, plate: true, extra: true } }),
   ]);
+  const nowAt = movedTo(vehicles.map((v) => ({ ...v, client: clients.keyOf.get(v.customerId) ?? "" })).filter((v) => v.client));
   const plateOf = new Map(vehicles.map((v) => [`${v.customerId}|${v.code}`, v.plate]));
   const plan = planDeviceClashes(
     devices.map((d) => ({
@@ -284,7 +285,16 @@ export async function applyDeviceClashes(tx: Tx, companyId: string, rows: Export
       plate: plateOf.get(`${d.customerId}|${d.vid}`) ?? d.vid!,
       installedOn: d.installedOn ?? "",
     })),
-    rows.map((e) => ({ plate: e.plate, group: e.group, device: e.device, installedOn: e.installedOn })),
+    rows.map((e) => {
+      const client = groupTarget(e.group, e.account)?.customerId;
+      return {
+        plate: e.plate,
+        group: e.group,
+        device: e.device,
+        installedOn: e.installedOn,
+        client: client && (nowAt(client, e.plate) ?? client),
+      };
+    }),
   );
   let uninstalled = 0;
   if (!dry)
