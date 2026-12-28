@@ -1,9 +1,10 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { withAuditNote, type AppDb } from "@/lib/ds/db";
+import { createDb, systemDb, tenantContext, withAuditNote, type AppDb } from "@/lib/ds/db";
 import { BadRequestError } from "@/lib/ds/errors";
 import { logger } from "@/lib/ds/logger";
 import { readLast, saveLast, type JobsClient } from "./jobtracker";
+import { movedOutOf } from "./moved";
 import { zohoCreds } from "./zoho-connect";
 
 /**
@@ -224,10 +225,19 @@ const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 export async function syncZoho(db: AppDb, client: JobsClient): Promise<ZohoSummary> {
   const creds = await zohoCreds(db);
   if (!creds) throw new BadRequestError("Zoho is not connected yet. Connect it in Admin › Job Tracker & Zoho.");
-  const [vehicles, existing] = await Promise.all([
+  const moved = await movedOutOf(client);
+  const fields = { code: true, vid: true, kind: true, parent: true, status: true, closed: true, customerId: true } as const;
+  const [vehicles, ownTickets, movedTickets] = await Promise.all([
     db.vehicle.findMany({ select: { code: true } }),
-    db.ticket.findMany({ select: { code: true, vid: true, kind: true, parent: true, status: true, closed: true } }),
+    db.ticket.findMany({ select: fields }),
+    systemDb("tickets of vehicles moved to another client").ticket.findMany({
+      where: { customerId: { in: moved.clients.map((c) => c.id) }, vid: { in: moved.ids } },
+      select: fields,
+    }),
   ]);
+  const existing = [...movedTickets, ...ownTickets];
+  const mine = new Set(vehicles.map((v) => v.code));
+  const homeOf = (vid: string) => (mine.has(vid) ? client : moved.homeOf(vid));
   const prev = await readLast<ZohoSummary>(db, "zoho_last");
   const since =
     prev?.v === 2 && prev.at
@@ -249,26 +259,33 @@ export async function syncZoho(db: AppDb, client: JobsClient): Promise<ZohoSumma
   const { add, update } = reportsFrom(
     [...seen.values()],
     existing.map((t) => ({ ...t, closed: iso(t.closed) })),
-    new Set(vehicles.map((v) => v.code)),
+    new Set([...mine, ...moved.ids]),
   );
-  if (add.length || update.length)
+  // The client itself, then the clients its moved vehicles are at now.
+  const holder = new Map(existing.map((t) => [t.code, t.customerId]));
+  for (const c of [client, ...moved.clients]) {
+    const fresh = add.filter((r) => homeOf(r.vid).id === c.id);
+    const changed = update.filter((u) => holder.get(u.code) === c.id);
+    if (!fresh.length && !changed.length) continue;
+    const at = c.id === client.id ? db : createDb(tenantContext(c, null, null));
     await withAuditNote(
-      { action: "Synced tickets from Zoho", label: `${add.length} new, ${update.length} changed`, byName: "Zoho" },
+      { action: "Synced tickets from Zoho", label: `${fresh.length} new, ${changed.length} changed`, byName: "Zoho" },
       () =>
-        db.$withTx(async () => {
-          for (const r of add)
-            await db.ticket.create({
+        at.$withTx(async () => {
+          for (const r of fresh)
+            await at.ticket.create({
               data: {
                 ...r,
-                companyId: client.companyId,
-                customerId: client.id,
+                companyId: c.companyId,
+                customerId: c.id,
                 date: day(r.date)!, closed: day(r.closed), parent: r.parent || null },
             });
-          for (const u of update)
-            await db.ticket.updateMany({ where: { code: u.code }, data: { status: u.status, closed: day(u.closed) } });
+          for (const u of changed)
+            await at.ticket.updateMany({ where: { code: u.code }, data: { status: u.status, closed: day(u.closed) } });
           return null;
         }),
     );
+  }
   const summary: ZohoSummary = {
     added: add.length,
     updated: update.length,

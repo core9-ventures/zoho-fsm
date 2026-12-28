@@ -155,10 +155,25 @@ export const CITY_REQUIRED = "Select the city.";
 /** The one optional video of an installation is at most this long. */
 export const INSTALLATION_VIDEO_SECONDS = 30;
 
-/** An installation is COMPLETED, or ON_HOLD while the technician has not finished it. */
-export const INSTALLATION_STATUSES = ["COMPLETED", "ON_HOLD"] as const;
+/**
+ * An installation is COMPLETED, ON_HOLD while the technician has not finished it, or IN_APPROVAL: the office had put it
+ * on hold, the technician completed it again, and the office has not confirmed it yet.
+ */
+export const INSTALLATION_STATUSES = ["COMPLETED", "ON_HOLD", "IN_APPROVAL"] as const;
 export type InstallationStatus = (typeof INSTALLATION_STATUSES)[number];
-export const STATUS_LABEL: Record<InstallationStatus, string> = { COMPLETED: "Completed", ON_HOLD: "On hold" };
+export const STATUS_LABEL: Record<InstallationStatus, string> = {
+  COMPLETED: "Completed",
+  ON_HOLD: "On hold",
+  IN_APPROVAL: "Waiting for approval",
+};
+/** What a record becomes when the technician completes it: only one the office had put on hold needs the office again. */
+export const statusAfterTechnician = (holdBy: string | null | undefined): InstallationStatus =>
+  holdBy ? "IN_APPROVAL" : "COMPLETED";
+
+const TECHNICIAN_SAYS = "\nTechnician: ";
+/** The office's reason stays on the record when the technician saves it on hold again; their newest reason is added. */
+export const holdReasonWith = (office: string | null | undefined, technician: string) =>
+  `${(office ?? "").split(TECHNICIAN_SAYS)[0]}${TECHNICIAN_SAYS}${technician}`;
 
 /** SIM number (phone number or the longer SIM card serial): optional; when given, digits with spaces, + - ( ) allowed and 10 to 25 digits in all. */
 export const simNumber = optionalText(30)
@@ -445,6 +460,8 @@ export type InstallationSummary = {
   total: number;
   kinds: Record<InstallationKind, number>;
   onHold: number;
+  /** Put on hold by the office, completed again by the technician, not approved yet. */
+  inApproval: number;
   thisMonth: number;
   /** First day of this month in the company's zone, for the "This month" card's date filter. */
   monthStart: string;

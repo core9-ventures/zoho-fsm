@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isTopAdmin } from "@/lib/roles";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -71,9 +72,19 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
                 On hold
               </span>
             )}
+            {i.status === "IN_APPROVAL" && (
+              <span className="ml-3 rounded-md border border-blue-500/60 px-2 py-0.5 align-middle text-sm font-normal text-blue-600 dark:text-blue-400">
+                Waiting for approval
+              </span>
+            )}
           </h1>
+          {i.status === "IN_APPROVAL" && (
+            <p className="text-sm whitespace-pre-line text-blue-600 dark:text-blue-400">
+              The technician completed it again. {i.holdBy} had asked: {i.holdReason}
+            </p>
+          )}
           {i.status === "ON_HOLD" && i.holdReason && (
-            <p className="text-sm text-amber-600">
+            <p className="text-sm whitespace-pre-line text-amber-600">
               {i.holdBy
                 ? `Put on hold by ${i.holdBy}${i.holdAt ? ` on ${new Date(i.holdAt).toLocaleString()}` : ""}: `
                 : "On hold because: "}
@@ -95,7 +106,13 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
         </div>
         <div className="flex gap-2">
           {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
-          {i.status === "ON_HOLD" && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
+          {i.status === "ON_HOLD" && (!i.holdBy || isTopAdmin(user)) && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
+          {i.status === "IN_APPROVAL" && isTopAdmin(user) && (
+            <>
+              <CompleteHeldButton approve id={i.id} vehicleNo={i.vehicleNo} size="default" />
+              <PutOnHoldButton back id={i.id} vehicleNo={i.vehicleNo} size="default" />
+            </>
+          )}
           {user.role === "ADMIN" && (
             <DeleteRecordButton
               action={deleteInstallationAction.bind(null, i.id)}

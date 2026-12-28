@@ -32,6 +32,8 @@ const stamp = Date.now().toString(36).toUpperCase();
 let companyId: string;
 let customerId: string;
 let dispatcher: CurrentUser;
+/** A super admin: only they approve a record after an office hold. */
+let admin: CurrentUser;
 let techA: CurrentUser;
 let techB: CurrentUser;
 let db: AppDb;
@@ -93,6 +95,7 @@ beforeAll(async () => {
   const b = await owner.user.findFirstOrThrow({ where: { email: "tech2@demo.local" } });
   companyId = d.companyId!;
   dispatcher = asUser(d);
+  admin = { ...dispatcher, role: "ADMIN" };
   techA = asUser(a);
   techB = asUser(b);
   db = createDb(tenantContext(companyId, d.id));
@@ -505,18 +508,18 @@ describe("office puts a completed installation on hold", () => {
     const id = await make();
     await installationsService.putOnHold(db, dispatcher, id, "Check the photos");
     await expect(installationsService.completeByOffice(dbA, techA, id)).rejects.toBeInstanceOf(ForbiddenError);
-    await installationsService.completeByOffice(db, dispatcher, id);
+    await installationsService.completeByOffice(db, admin, id);
     expect(await installationsService.get(db, dispatcher, id)).toMatchObject({ status: "COMPLETED", holdReason: "", holdBy: "" });
-    await expect(installationsService.completeByOffice(db, dispatcher, id)).rejects.toBeInstanceOf(ConflictError);
+    await expect(installationsService.completeByOffice(db, admin, id)).rejects.toBeInstanceOf(ConflictError);
   });
 
   it("a held record with a required field still empty is refused until the office fills it in", async () => {
     const id = await make();
     await installationsService.putOnHold(db, dispatcher, id, "City missing");
     await installationsService.update(db, id, { ...input(), city: "" });
-    await expect(installationsService.completeByOffice(db, dispatcher, id)).rejects.toBeInstanceOf(BadRequestError);
+    await expect(installationsService.completeByOffice(db, admin, id)).rejects.toBeInstanceOf(BadRequestError);
     await installationsService.update(db, id, { ...input(), city: "Lahore" });
-    await installationsService.completeByOffice(db, dispatcher, id);
+    await installationsService.completeByOffice(db, admin, id);
     expect((await installationsService.get(db, dispatcher, id)).status).toBe("COMPLETED");
   });
 
@@ -527,7 +530,7 @@ describe("office puts a completed installation on hold", () => {
     await expect(installationsService.putOnHold(db, dispatcher, id, "again")).rejects.toBeInstanceOf(ConflictError);
   });
 
-  it("shows on the technician's On hold list with who and why, and clears it on completing again", async () => {
+  it("shows on the technician's On hold list with who and why; completed again, it waits for the office to approve it", async () => {
     const id = await make();
     await installationsService.putOnHold(db, dispatcher, id, "Wrong cabin photo");
     const held = await installationsService.get(dbA, techA, id);
@@ -536,8 +539,19 @@ describe("office puts a completed installation on hold", () => {
     expect(list.items.some((x) => x.id === id && x.holdBy === dispatcher.fullName)).toBe(true);
 
     await installationsService.completeHeld(dbA, techA, id, input({ fill: { lat: 31.6, lng: 74.4, accuracy: 8 } }));
-    const done = await installationsService.get(dbA, techA, id);
-    expect(done).toMatchObject({ status: "COMPLETED", holdReason: "", holdBy: "", holdAt: null });
+    expect(await installationsService.get(dbA, techA, id)).toMatchObject({ status: "IN_APPROVAL", holdBy: dispatcher.fullName });
+    // Finished for the technician, so it is in their list of completed records.
+    const mine = await installationsService.list(dbA, techA, installationListQuerySchema.parse({ status: "COMPLETED" }));
+    expect(mine.items.some((x) => x.id === id)).toBe(true);
+
+    await expect(installationsService.putOnHold(db, dispatcher, id, "No")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(installationsService.completeByOffice(db, dispatcher, id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(installationsService.completeByOffice(db, { ...admin, customRoleId: "x" }, id)).rejects.toBeInstanceOf(ForbiddenError);
+    await installationsService.putOnHold(db, admin, id, "Still the wrong photo");
+    expect(await installationsService.get(dbA, techA, id)).toMatchObject({ status: "ON_HOLD", holdReason: "Still the wrong photo" });
+    await installationsService.completeHeld(dbA, techA, id, input({ fill: { lat: 31.6, lng: 74.4, accuracy: 8 } }));
+    await installationsService.completeByOffice(db, admin, id);
+    expect(await installationsService.get(dbA, techA, id)).toMatchObject({ status: "COMPLETED", holdReason: "", holdBy: "", holdAt: null });
   });
 
   it("keeps the old position and the new one", async () => {

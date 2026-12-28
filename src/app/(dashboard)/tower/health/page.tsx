@@ -45,12 +45,12 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
         <div className="max-w-2xl">
           <h1 className="text-2xl font-semibold tracking-tight">Vehicle health</h1>
           <p className="text-muted-foreground text-sm">
-            Which vehicles are offline, send no alerts or have a blocked camera. Offline and not alerting mean more than {TOWER_HOURS} hours.
+            Which vehicles are offline, send no alerts, have a blocked camera or a device fault. Offline and not alerting mean more than {TOWER_HOURS} hours.
           </p>
         </div>
         <Button asChild size="sm" variant="outline">
           <a href={`/api/v1/tower/export?${query()}`}>
-            <Download /> Excel
+            <Download /> Export Excel
           </a>
         </Button>
       </div>
@@ -59,7 +59,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
         label="Client"
         items={clients.map((c) => ({ label: c.shortName ?? c.name, href: link({ customer: c.id }), on: client?.id === c.id }))}
       />
-      <FleetPulse rows={rows} client={client?.shortName ?? client?.name ?? "the fleet"} age={age} link={link} />
+      <FleetPulse rows={rows} client={client?.name ?? "the fleet"} age={age} link={link} />
       <ScreenWidgets counters={false} />
       <Tabs label="Vehicle health lists" current={tab} tabs={HEALTH_TABS.map((t) => ({ ...t, count: count(t.key), href: link({ tab: t.key, age: "" }) }))} />
       {age && (
@@ -77,8 +77,8 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
               <TableHead>Vehicle</TableHead>
               <TableHead>State</TableHead>
               <TableHead>{tab === "out" ? "Reason" : "Last online"}</TableHead>
-              <TableHead className="hidden md:table-cell">
-                {tab === "camera" ? "Camera blocked" : tab === "out" ? "Expected back" : "Last alert"}
+              <TableHead className={tab === "fault" ? "" : "hidden md:table-cell"}>
+                {tab === "camera" ? "Camera blocked" : tab === "fault" ? "Fault, last 48 hours" : tab === "out" ? "Expected back" : "Last alert"}
               </TableHead>
               <TableHead className="text-right">{edit ? "Action" : ""}</TableHead>
             </TableRow>
@@ -101,7 +101,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
                     <p className="text-muted-foreground mt-1 max-w-60 text-xs whitespace-normal">{v.tower.checkError}</p>
                   )}
                 </TableCell>
-                {tab === "out" ? <OutCells t={v.tower} /> : <SeenCells v={v} camera={tab === "camera"} />}
+                {tab === "out" ? <OutCells t={v.tower} /> : <SeenCells v={v} camera={tab === "camera"} fault={tab === "fault"} />}
                 <TableCell className="text-right">
                   {edit && (v.state === "OUT" ? <BackInUse vehicleId={v.id} plate={v.plate} /> : <OutOfUse vehicleId={v.id} plate={v.plate} />)}
                 </TableCell>
@@ -115,8 +115,24 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
   );
 }
 
-function SeenCells({ v, camera }: { v: TowerVehicleRow; camera: boolean }) {
+function SeenCells({ v, camera, fault }: { v: TowerVehicleRow; camera: boolean; fault: boolean }) {
   const t = v.tower;
+  if (fault)
+    return (
+      <>
+        <TableCell>{t?.lastSeenAt ? time(t.lastSeenAt) : "Not known"}</TableCell>
+        <TableCell className="whitespace-normal">
+          {v.faults.map((f) => (
+            <p key={f.type}>
+              {f.label}{" "}
+              <span className="text-muted-foreground text-xs">
+                {f.count.toLocaleString()} time{f.count === 1 ? "" : "s"}. {f.todo}.
+              </span>
+            </p>
+          ))}
+        </TableCell>
+      </>
+    );
   const lastAlert = t?.lastAlertAt ? time(t.lastAlertAt) : t?.alertsReadAt ? "None seen" : "Not known";
   return (
     <>

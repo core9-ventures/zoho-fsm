@@ -34,8 +34,9 @@ export default async function ContinueInstallationPage({ params }: { params: Pro
           This record is on hold. Finish it and press Add Record, or put it on hold again.
         </p>
         {held.holdBy && held.holdReason && (
-          <p className="mt-2 rounded-md border border-amber-500/60 px-3 py-2 text-sm text-amber-600">
+          <p className="mt-2 rounded-md border border-amber-500/60 px-3 py-2 text-sm whitespace-pre-line text-amber-600">
             Put on hold by {held.holdBy}: {held.holdReason}
+            <span className="mt-1 block">When you complete it, the office checks it before it is closed.</span>
           </p>
         )}
       </div>

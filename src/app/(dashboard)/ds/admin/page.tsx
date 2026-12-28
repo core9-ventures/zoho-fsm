@@ -310,7 +310,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow="Administration" title="Admin" />
+      <PageHeader title="Clients and integrations" />
 
       <ScreenWidgets />
       <LinkTabs tabs={tabs} current={tab} hrefFor={(k) => urlWith(PATH, { tab: k === "export" ? "" : k })} />

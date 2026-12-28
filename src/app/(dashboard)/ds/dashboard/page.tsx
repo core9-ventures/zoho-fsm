@@ -204,14 +204,13 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow={`Core9 Field Operations · ${user.client.name}`}
-        title="Dashboard"
+        title="Fleet performance"
         note="The numbers that matter this quarter. Every vehicle needs one service per quarter."
         actions={<VerifyButton n={toVerify(fleet).length} />}
       />
       <ScreenTabs boards={await listBoards(dbFor(user), user)} current="" canShare={canWrite(user)} />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">{main.map(tile)}</div>
+      <div className="num-strip">{main.map(tile)}</div>
       <p className="text-muted-foreground text-xs">
         Green = done, amber = still to do this quarter, red = missed. Click a number to see the vehicles behind it.
       </p>

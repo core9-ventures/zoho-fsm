@@ -32,7 +32,7 @@ export function UrlSelect({
 
   return (
     <Select value={current} onValueChange={onChange}>
-      <SelectTrigger className="w-full sm:w-40" aria-label={label}>
+      <SelectTrigger className="w-full sm:w-auto sm:min-w-40" aria-label={label}>
         <SelectValue placeholder={label} />
       </SelectTrigger>
       <SelectContent>

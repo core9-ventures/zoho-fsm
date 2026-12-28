@@ -24,7 +24,7 @@ export async function OldData({ user, gap }: { user: CurrentUser; gap: string })
         Everything of {user.client.name} that came from the old service portal.
         {data.lastImport && ` Last moved in on ${formatIn(data.lastImport, user.client.timeZone)}.`}
       </p>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="num-strip">
         {data.moved.map((m) => (
           <Kpi key={m.label} label={m.label} value={m.value.toLocaleString("en")} href={m.href} />
         ))}

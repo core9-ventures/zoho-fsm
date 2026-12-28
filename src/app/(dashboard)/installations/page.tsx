@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isTopAdmin } from "@/lib/roles";
 import Link from "next/link";
 import { ClickableRow } from "./clickable-row";
 import { PutOnHoldButton } from "./put-on-hold-button";
@@ -15,6 +16,7 @@ import { formatDay } from "@/lib/format";
 import {
   INSTALLATION_KINDS,
   KIND_LABEL,
+  STATUS_LABEL,
   installationListQuerySchema,
   installationsService,
   kindOf,
@@ -40,7 +42,9 @@ export default async function InstallationsPage({ searchParams }: { searchParams
   const db = dbFor(user);
   // One tab per record type: new installations (the default), uninstallations, tamperings and removals.
   const kind = kindOf(Array.isArray(sp.kind) ? sp.kind[0] : sp.kind);
-  const q = installationListQuerySchema.parse({ ...sp, kind });
+  // The On hold and Waiting for approval lists hold every type, unless a type is picked too.
+  const everyKind = !sp.kind && (sp.status === "ON_HOLD" || sp.status === "IN_APPROVAL");
+  const q = installationListQuerySchema.parse({ ...sp, kind: everyKind ? undefined : kind });
   const [result, customers, counts, options, ds] = await Promise.all([
     installationsService.list(db, user, q),
     installationsService.customerOptions(db),
@@ -72,12 +76,19 @@ export default async function InstallationsPage({ searchParams }: { searchParams
       label: KIND_LABEL[k],
       value: counts.kinds[k],
       href: linkWith({ kind: tabKind(k) }),
-      active: k === kind,
+      active: k === kind && !everyKind,
     })),
+    {
+      label: STATUS_LABEL.IN_APPROVAL,
+      value: counts.inApproval,
+      href: linkWith({ kind: undefined, status: "IN_APPROVAL" }),
+      active: q.status === "IN_APPROVAL",
+      tone: counts.inApproval > 0 ? "text-blue-600 dark:text-blue-400" : undefined,
+    },
     {
       label: "On hold",
       value: counts.onHold,
-      href: linkWith({ status: "ON_HOLD" }),
+      href: linkWith({ kind: undefined, status: "ON_HOLD" }),
       active: q.status === "ON_HOLD",
       tone: counts.onHold > 0 ? "text-amber-600" : undefined,
     },
@@ -98,12 +109,12 @@ export default async function InstallationsPage({ searchParams }: { searchParams
             Devices technicians installed, removed or found tampered on vehicles.
           </p>
         </div>
-        <ExportButton exportUrl="/api/v1/installations/export" extra={{ kind }} />
+        <ExportButton exportUrl="/api/v1/installations/export" extra={everyKind ? {} : { kind }} />
       </div>
 
       {ds && <SourceTabs current="fsm" />}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Counts">
+      <div className="num-strip" aria-label="Counts">
         {cards.map((c) => (
           <Link
             key={c.label}
@@ -124,9 +135,9 @@ export default async function InstallationsPage({ searchParams }: { searchParams
           <Link
             key={k}
             href={k === "INSTALLATION" ? "/installations" : `/installations?kind=${k}`}
-            aria-current={k === kind ? "page" : undefined}
+            aria-current={k === kind && !everyKind ? "page" : undefined}
             className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
-              k === kind
+              k === kind && !everyKind
                 ? "border-primary text-foreground"
                 : "text-muted-foreground hover:text-foreground border-transparent"
             }`}
@@ -156,6 +167,7 @@ export default async function InstallationsPage({ searchParams }: { searchParams
             options={[
               { value: "COMPLETED", label: "Completed" },
               { value: "ON_HOLD", label: "On hold" },
+              { value: "IN_APPROVAL", label: STATUS_LABEL.IN_APPROVAL },
             ]}
           />
         </div>
@@ -180,7 +192,11 @@ export default async function InstallationsPage({ searchParams }: { searchParams
             {result.items.length === 0 && (
               <TableRow>
                 <TableCell colSpan={9} className="text-muted-foreground py-10 text-center">
-                  No {KIND_LABEL[kind].toLowerCase()} records yet.
+                  {q.status === "IN_APPROVAL"
+                    ? "Nothing is waiting for approval."
+                    : q.status === "ON_HOLD"
+                      ? "Nothing is on hold."
+                      : `No ${KIND_LABEL[kind].toLowerCase()} records yet.`}
                 </TableCell>
               </TableRow>
             )}
@@ -190,6 +206,7 @@ export default async function InstallationsPage({ searchParams }: { searchParams
                   <Link href={`/installations/${i.id}`} className="font-medium hover:underline">
                     {i.vehicleNo || "(no vehicle no.)"}
                   </Link>
+                  {everyKind && <p className="text-muted-foreground text-xs">{KIND_LABEL[i.kind]}</p>}
                 </TableCell>
                 <TableCell className="text-sm">{i.customerName}</TableCell>
                 <TableCell className="hidden text-sm md:table-cell">
@@ -210,6 +227,13 @@ export default async function InstallationsPage({ searchParams }: { searchParams
                         On hold
                       </Badge>
                       {i.holdBy && <p className="text-muted-foreground mt-1 text-xs">by {i.holdBy}</p>}
+                    </div>
+                  ) : i.status === "IN_APPROVAL" ? (
+                    <div className="max-w-56 whitespace-normal">
+                      <Badge variant="outline" className="border-blue-500/60 text-blue-600 dark:text-blue-400">
+                        {STATUS_LABEL.IN_APPROVAL}
+                      </Badge>
+                      {i.holdReason && <p className="text-muted-foreground mt-1 text-xs whitespace-pre-line">Asked: {i.holdReason}</p>}
                     </div>
                   ) : (
                     <Badge variant="secondary">Completed</Badge>
@@ -238,7 +262,13 @@ export default async function InstallationsPage({ searchParams }: { searchParams
                 <TableCell>
                   <div className="flex items-center gap-1">
                     {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} />}
-                    {i.status === "ON_HOLD" && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} />}
+                    {i.status === "ON_HOLD" && (!i.holdBy || isTopAdmin(user)) && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} />}
+                    {i.status === "IN_APPROVAL" && isTopAdmin(user) && (
+                      <>
+                        <CompleteHeldButton approve id={i.id} vehicleNo={i.vehicleNo} />
+                        <PutOnHoldButton back id={i.id} vehicleNo={i.vehicleNo} />
+                      </>
+                    )}
                     {user.role === "ADMIN" && (
                       <DeleteRecordButton
                         action={deleteInstallationAction.bind(null, i.id)}

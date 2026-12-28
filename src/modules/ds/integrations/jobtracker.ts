@@ -3,11 +3,12 @@ import { createHash } from "node:crypto";
 import ExcelJS from "exceljs";
 import { Prisma } from "@prisma/client";
 import type { ClientRef } from "@/lib/ds/auth";
-import { systemDb, withAuditNote, type AppDb } from "@/lib/ds/db";
+import { createDb, systemDb, tenantContext, withAuditNote, type AppDb } from "@/lib/ds/db";
 import { newVehicleFleet, ownDevices } from "@/lib/ds/clients";
 import { BadRequestError } from "@/lib/ds/errors";
 import { recordRow } from "@/modules/ds/importer/legacy-map";
 import { planInstallBackfill, type InstallRecord } from "./install-sync";
+import { movedOutOf } from "./moved";
 
 /**
  * Job Tracker import (old portal server/lib/jobtracker.js, 10 Dec 2026 update): a "vehicle_job_tracker_export_*.xlsx"
@@ -273,10 +274,21 @@ export async function importJobTracker(
   by: string,
 ): Promise<JobTrackerSummary> {
   const parsed = await readExport(buf);
-  const [vehicles, records] = await Promise.all([
+  const moved = await movedOutOf(client);
+  const fields = { code: true, vid: true, date: true, module: true, src: true, voided: true, customerId: true } as const;
+  const [ownVehicles, ownRecords, movedRecords] = await Promise.all([
     db.vehicle.findMany({ select: { code: true, plate: true, device: true, inRegister: true } }),
-    db.serviceRecord.findMany({ select: { code: true, vid: true, date: true, module: true, src: true, voided: true } }),
+    db.serviceRecord.findMany({ select: fields }),
+    systemDb("visits of vehicles moved to another client").serviceRecord.findMany({
+      where: { customerId: { in: moved.clients.map((c) => c.id) }, vid: { in: moved.ids } },
+      select: fields,
+    }),
   ]);
+  // A vehicle this client has (again) is its own, also when another client got one with the same number.
+  const mine = new Set(ownVehicles.map((v) => v.code));
+  const homeOf = (vid: string | null | undefined) => (mine.has(vid ?? "") ? client : moved.homeOf(vid));
+  const vehicles = [...ownVehicles, ...moved.vehicles.filter((v) => !mine.has(v.code))];
+  const records = [...movedRecords, ...ownRecords];
   const staff = Object.fromEntries(
     (await systemDb("staff-names").staffName.findMany({ where: { companyId: client.companyId } })).map((s) => [s.key.trim().toLowerCase(), s.name]),
   );
@@ -308,47 +320,57 @@ export async function importJobTracker(
     at: new Date().toISOString(),
     by,
   };
-  if (added.length || Object.keys(voids).length)
-    await withAuditNote(
-      { action: "Imported the Job Tracker export", label: `${added.length} record(s)`, byName: by },
-      () =>
-        db.$withTx(async () => {
-          for (const doc of added) {
-            const { _invoiceLegacyId, _sdfAssetId, _evidence, _updatedAt, ...row } = recordRow({
-              ...doc,
-              importedBy: by,
-              _source: "PORTAL",
-            });
-            void _invoiceLegacyId;
-            void _sdfAssetId;
-            void _evidence;
-            void _updatedAt;
-            const data = {
-              ...row,
-              checks: row.checks as Prisma.InputJsonValue,
-              hwCheck: row.hwCheck as Prisma.InputJsonValue,
-              links: row.links as Prisma.InputJsonValue,
-              extra: row.extra as Prisma.InputJsonValue,
-              corrections: row.corrections as Prisma.InputJsonValue,
-              gps: json(row.gps),
-              sig: json(row.sig),
-              media: json(row.media),
-              validation: json(row.validation),
-              billing: json(row.billing),
-              correction: json(row.correction),
-            };
-            // New by the rules above; the check only guards a second import running at the same moment.
-            if (!(await db.serviceRecord.findFirst({ where: { code: row.code }, select: { id: true } })))
-              await db.serviceRecord.create({ data: { ...data, companyId: client.companyId, customerId: client.id } });
-          }
-          for (const [oldCode, newCode] of Object.entries(voids))
-            await db.serviceRecord.updateMany({ where: { code: oldCode }, data: { voided: true, dupOf: newCode } });
-          return null;
-        }),
-    );
+  // The client itself, then the clients its moved vehicles are at now.
+  const holder = new Map(records.map((r) => [r.code, r.customerId]));
+  for (const c of [client, ...moved.clients]) {
+    const docs = added.filter((d) => homeOf(d.vid as string).id === c.id);
+    const doubles = Object.entries(voids).filter(([code]) => (holder.get(code) ?? client.id) === c.id);
+    if (docs.length || doubles.length) await saveRecords(c.id === client.id ? db : createDb(tenantContext(c, null, null)), c, docs, doubles, by);
+  }
   summary.vehiclesAdded = await addVehiclesFromInstalls(db, client, by);
   await saveLast(db, client, "jobtracker_last", summary);
   return summary;
+}
+
+/** Writes the new records of one client (db must be its context) and marks the visits they repeat as duplicates. */
+async function saveRecords(db: AppDb, client: JobsClient, docs: JtDoc[], doubles: [string, string][], by: string) {
+  await withAuditNote(
+    { action: "Imported the Job Tracker export", label: `${docs.length} record(s)`, byName: by },
+    () =>
+      db.$withTx(async () => {
+        for (const doc of docs) {
+          const { _invoiceLegacyId, _sdfAssetId, _evidence, _updatedAt, ...row } = recordRow({
+            ...doc,
+            importedBy: by,
+            _source: "PORTAL",
+          });
+          void _invoiceLegacyId;
+          void _sdfAssetId;
+          void _evidence;
+          void _updatedAt;
+          const data = {
+            ...row,
+            checks: row.checks as Prisma.InputJsonValue,
+            hwCheck: row.hwCheck as Prisma.InputJsonValue,
+            links: row.links as Prisma.InputJsonValue,
+            extra: row.extra as Prisma.InputJsonValue,
+            corrections: row.corrections as Prisma.InputJsonValue,
+            gps: json(row.gps),
+            sig: json(row.sig),
+            media: json(row.media),
+            validation: json(row.validation),
+            billing: json(row.billing),
+            correction: json(row.correction),
+          };
+          // New by the rules above; the check only guards a second import running at the same moment.
+          if (!(await db.serviceRecord.findFirst({ where: { code: row.code }, select: { id: true } })))
+            await db.serviceRecord.create({ data: { ...data, companyId: client.companyId, customerId: client.id } });
+        }
+        for (const [oldCode, newCode] of doubles)
+          await db.serviceRecord.updateMany({ where: { code: oldCode }, data: { voided: true, dupOf: newCode } });
+        return null;
+      }),
+  );
 }
 
 /**
@@ -379,6 +401,8 @@ export async function addVehiclesFromInstalls(db: AppDb, client: JobsClient, by:
     db.vehicle.findMany({ select: { code: true } }),
     db.device.findMany({ select: { deviceId: true, ownership: true, stage: true, vid: true } }),
   ]);
+  // Moved to another client in the portal: its billed visits stay here, but the vehicle must not come back.
+  const movedAway = await movedOutOf(client);
   const plan = planInstallBackfill(
     recs.map(
       (r): InstallRecord => ({
@@ -392,7 +416,7 @@ export async function addVehiclesFromInstalls(db: AppDb, client: JobsClient, by:
         deviceOwner: ((r.extra ?? {}) as { deviceOwner?: string }).deviceOwner ?? null,
       }),
     ),
-    new Set(vs.map((v) => v.code)),
+    new Set([...vs.map((v) => v.code), ...movedAway.ids]),
     new Map(ds.map((d) => [d.deviceId, { ownership: d.ownership, stage: d.stage, vid: d.vid }])),
     ownDevices(client),
   );

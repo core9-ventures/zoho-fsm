@@ -18,8 +18,7 @@ export default async function LiveMapPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Live map</h1>
         <p className="text-muted-foreground text-sm">
-          Where your technicians are right now. Positions come from their phone while the app is open; faded pins are
-          older than 15 minutes. Choose a technician to see the vehicles of the open client around them that need a redo or a service. Where each job started and ended is under Job locations.
+          Where your technicians are now. Choose one to see the vehicles nearby that need a redo or a service. Faded pins are older than 15 minutes.
         </p>
       </div>
 

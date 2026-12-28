@@ -2,7 +2,8 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import type { CurrentUser } from "@/lib/ds/auth";
 import { withAuditNote, type AppDb } from "@/lib/ds/db";
-import { ConflictError, NotFoundError } from "@/lib/ds/errors";
+import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/ds/errors";
+import { isTopAdmin } from "@/lib/roles";
 import { devicesService, type DeviceState } from "@/modules/ds/devices/devices.service";
 export type { DeviceState };
 import { regionFromCity } from "@/modules/ds/fleet/derive";
@@ -51,6 +52,9 @@ export const vehiclesService = {
   async update(db: AppDb, user: CurrentUser, code: string, input: VehicleInput) {
     const v = await db.vehicle.findFirst({ where: { code } });
     if (!v) throw new NotFoundError("Vehicle", code);
+    // Another fleet is a move (modules/ds/moves). Filling in a missing one is not.
+    if (v.fleet && blank(input.fleet) !== v.fleet && !isTopAdmin(user.fsm))
+      throw new ForbiddenError("Only an admin can move a vehicle to another fleet.");
     return withAuditNote({ action: "Updated", label: v.plate, reason: input.reason, byName: user.fullName }, () =>
       db.vehicle.update({
         where: { id: v.id },

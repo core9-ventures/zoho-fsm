@@ -13,7 +13,7 @@ const FILL: Record<Tone, string> = {
 export function CounterGrid({ items }: { items: Counter[] }) {
   if (!items.length) return null;
   return (
-    <div className={cn("grid grid-cols-2 gap-3", items.length > 4 ? "@xl:grid-cols-3 @5xl:grid-cols-[repeat(var(--counters),minmax(0,1fr))]" : "@2xl:grid-cols-[repeat(var(--counters),minmax(0,1fr))]")} style={{ "--counters": items.length > 6 ? 4 : items.length } as React.CSSProperties}>
+    <div className="num-strip">
       {items.map((c) => (
         <Kpi
           key={c.label}

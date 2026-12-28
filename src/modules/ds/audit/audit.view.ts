@@ -61,6 +61,7 @@ const AREA: Record<string, string> = {
   ClientSetting: "Config",
   Board: "Dashboard",
   Attachment: "Record",
+  VehicleMove: "Vehicle",
 };
 
 /** A many-row write (updateMany…) is audited as {where} → {count}: raw query JSON, nothing a person can read. */

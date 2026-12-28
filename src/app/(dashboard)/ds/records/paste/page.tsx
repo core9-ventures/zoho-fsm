@@ -6,14 +6,14 @@ import { requireUser } from "@/lib/ds/auth";
 import { canWriteRecords } from "@/lib/ds/permissions";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
-export const metadata: Metadata = { title: "Paste a field message" };
+export const metadata: Metadata = { title: "Import field messages" };
 
 export default async function PastePage() {
   const user = await requireUser();
   if (!canWriteRecords(user)) redirect("/ds/dashboard");
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow="Field work" title="Paste a field message" />
+      <PageHeader title="Import field messages" />
       <PasteReader />
       <ScreenWidgets />
     </div>

@@ -33,7 +33,7 @@ export default async function NewRecordPage({ searchParams }: { searchParams: Pr
   });
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow="Field work" title="New record" />
+      <PageHeader title="New record" />
       <RecordForm {...props!} />
     </div>
   );

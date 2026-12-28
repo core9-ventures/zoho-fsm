@@ -54,7 +54,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Sea
         <ExportButton exportUrl="/api/v1/invoices/export" />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="num-strip">
         {stats.map((s) => (
           <Card key={s.label} className="py-0">
             <CardContent className="space-y-0.5 py-4">

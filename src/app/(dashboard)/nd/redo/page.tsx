@@ -26,6 +26,7 @@ type Device = {
 };
 
 const TABS = ["redo", "removal", "devices", "history"] as const;
+const LIST_NAME: Record<(typeof TABS)[number], string> = { redo: "Redo", removal: "Removal", devices: "All permanent devices", history: "History" };
 const MAX_ROWS = 300;
 
 const time = (d: Date) =>
@@ -107,7 +108,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Counts">
+      <div className="num-strip" aria-label="Counts">
         {counters.map((c) => (
           <Link key={c.label} href={link(c.tab)} className="bg-card hover:border-primary/60 rounded-lg border px-4 py-3 transition-colors">
             <p className="text-muted-foreground text-xs">{c.label}</p>
@@ -119,7 +120,11 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
       <ScreenWidgets counters={false} />
 
       <div className="flex flex-wrap items-end justify-between gap-2 border-b">
-        <nav aria-label="Device recovery lists" className="flex max-w-full gap-1 overflow-x-auto overflow-y-hidden">
+        {/* On a computer the menu on the left has these lists. */}
+        <h2 className="hidden py-2 font-semibold md:block">
+          {LIST_NAME[tab]} <span className="text-muted-foreground ml-1 text-sm font-normal tabular-nums">{total.toLocaleString()}</span>
+        </h2>
+        <nav aria-label="Device recovery lists" className="flex max-w-full gap-1 overflow-x-auto overflow-y-hidden md:hidden">
           {(
             [
               ["redo", "Redo", redo.length],

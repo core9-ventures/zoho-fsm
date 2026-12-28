@@ -6,6 +6,7 @@ import { dbFor, requireUser } from "@/lib/ds/auth";
 import { fleetTypes } from "@/lib/ds/clients";
 import { canWriteRecords, isPortalAdmin } from "@/lib/ds/permissions";
 import { loadFleet } from "@/modules/ds/fleet";
+import { canMove } from "@/modules/ds/moves";
 
 export const metadata: Metadata = { title: "Edit vehicle" };
 
@@ -25,6 +26,7 @@ export default async function EditVehiclePage({ params }: { params: Promise<{ id
         archived={v.archived}
         canArchive={isPortalAdmin(user)}
         canDelete={user.role === "SUPER_ADMIN"}
+        fleetLocked={!!v.fleet && !canMove(user)}
         transporters={transporters}
         fleetTypes={fleetTypes(user.client)}
         initial={{

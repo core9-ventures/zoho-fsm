@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDay } from "@/lib/ds/format";
 import { requireUser } from "@/lib/ds/auth";
 import { canWriteRecords, fieldHidden } from "@/lib/ds/permissions";
+import { canMove } from "@/modules/ds/moves";
 import { REGIONS, type DerivedVehicle } from "@/modules/ds/fleet/derive";
 import { loadFleet } from "@/modules/ds/fleet";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
@@ -38,18 +39,24 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Fleet module"
-        title="Fleet"
+        title="Vehicles"
         note="Every vehicle we track. Active means it has a device installed."
         actions={
           canWriteRecords(user) ? (
-            <Button asChild>
-              <Link href="/ds/fleet/new">Add vehicle</Link>
-            </Button>
+            <>
+              {canMove(user) && !!vs.length && (
+                <Button asChild variant="outline">
+                  <Link href={urlWith("/ds/fleet/move", { fleet: sp(params, "fleet") })}>Move vehicles</Link>
+                </Button>
+              )}
+              <Button asChild>
+                <Link href="/ds/fleet/new">Add vehicle</Link>
+              </Button>
+            </>
           ) : undefined
         }
       />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="num-strip">
         <Kpi label="Vehicles" value={vs.length} hint={`${tabs[1].count} transporters`} href={PATH} />
         <Kpi
           label="Active"

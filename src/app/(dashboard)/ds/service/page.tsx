@@ -127,7 +127,6 @@ export default async function ServicePage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Service module"
         title="Service"
         note="Visits to vehicles. A vehicle needs one visit each quarter; any later visit in the same quarter is an extra visit."
         actions={
@@ -168,7 +167,7 @@ function Cycle({ fleet, params, act }: { fleet: Fleet; params: SP; act: Fleet["f
   const rc = facet(fr({ ...f, rag: "" }), (v) => v.rag);
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="num-strip">
         <Kpi
           label="Due this quarter"
           value={act.length}

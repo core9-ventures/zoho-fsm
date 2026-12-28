@@ -88,12 +88,12 @@ describe("control tower", () => {
   });
 
   it("takes a false alert out of the points, and the count equals the list", async () => {
-    expect((await towerService.points(db)).get(ids["ON-1"])).toEqual({ points: 6, alerts: 2, high: 1 });
+    expect((await towerService.points(db)).get(ids["ON-1"])).toMatchObject({ points: 6, alerts: 2, high: 1 });
     const high = await towerService.alerts(db, user, { types: ["fatigueDriving"], status: "NEW", take: 10 });
     expect(high.total).toBe(1);
     expect(high.rows).toHaveLength(1);
     await towerService.review(db, user, { id: high.rows[0].id, status: "FALSE" });
-    expect((await towerService.points(db)).get(ids["ON-1"])).toEqual({ points: 1, alerts: 1, high: 0 });
+    expect((await towerService.points(db)).get(ids["ON-1"])).toMatchObject({ points: 1, alerts: 1, high: 0 });
     expect(await db.auditLog.count({ where: { entityType: "TowerAlert", entityId: high.rows[0].id } })).toBe(1);
   });
 

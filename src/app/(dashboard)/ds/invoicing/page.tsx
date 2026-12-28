@@ -44,7 +44,6 @@ export default async function InvoicingPage({ searchParams }: { searchParams: Pr
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Invoicing · Core9 admins only"
         title="Billing pack"
         actions={
           q ? (
@@ -90,7 +89,7 @@ export default async function InvoicingPage({ searchParams }: { searchParams: Pr
         </label>
         <button className="h-9 rounded-md border px-3 text-sm">Show</button>
       </form>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="num-strip">
         <Kpi label="Billable vehicles" value={rows.length} hint={q ? `${qLabel(q)} · ${BILLING_ACTS[act]}` : ""} />
         <Kpi label="With a delivery challan" value={withNote} tone="g" />
         <Kpi

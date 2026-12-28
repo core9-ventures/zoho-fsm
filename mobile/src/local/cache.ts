@@ -144,7 +144,9 @@ export const installationsCache = {
       const pageSize = Math.max(1, q.pageSize ?? 20);
       const where: string[] = ["deleted = 0"];
       const params: (string | number)[] = [];
-      if (q.status) {
+      // As on the server: a record waiting for the office's approval is finished for the technician.
+      if (q.status === "COMPLETED") where.push("status IN ('COMPLETED', 'IN_APPROVAL')");
+      else if (q.status) {
         where.push("status = ?");
         params.push(q.status);
       }

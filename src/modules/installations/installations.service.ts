@@ -18,6 +18,7 @@ import type { AppDb } from "@/lib/db";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { paged, toSkipTake, type PagedResult } from "@/lib/pagination";
 import { baseType, deleteStoredFile, nameForType, safeFileName, saveFile } from "@/lib/storage";
+import { isTopAdmin } from "@/lib/roles";
 import { nullIfEmpty } from "@/lib/validation";
 import {
   alreadyUninstalledMessage,
@@ -36,6 +37,8 @@ import {
   CITY_REQUIRED,
   INSTALLATION_KINDS,
   createInstallationSchema,
+  holdReasonWith,
+  statusAfterTechnician,
 } from "./installations.schema";
 import { mediaKindOf } from "@/modules/work-orders";
 import type { MediaDto } from "@/modules/work-orders/work-orders.schema";
@@ -75,7 +78,10 @@ function mediaOf(a: {
 }
 
 async function mineOrThrow(db: AppDb, actor: CurrentUser, id: string) {
-  const row = await db.installation.findFirst({ where: { id }, select: { id: true, createdById: true, status: true } });
+  const row = await db.installation.findFirst({
+    where: { id },
+    select: { id: true, createdById: true, status: true, holdBy: true, holdReason: true },
+  });
   // A technician sees only the installations they recorded.
   if (!row || (actor.role === "TECHNICIAN" && row.createdById !== actor.id))
     throw new NotFoundError("Installation", id, "INSTALLATION_NOT_FOUND");
@@ -163,7 +169,10 @@ async function currentValues(db: AppDb, id: string): Promise<FormValues> {
 async function heldMineOrThrow(db: AppDb, actor: CurrentUser, id: string) {
   const row = await mineOrThrow(db, actor, id);
   if (row.status !== "ON_HOLD") {
-    const message = "This installation is already completed.";
+    const message =
+      row.status === "IN_APPROVAL"
+        ? "You completed this record. It is waiting for the office to approve it."
+        : "This installation is already completed.";
     throw new ConflictError(message, { form: [message] }, "INSTALLATION_ALREADY_COMPLETED");
   }
   return row;
@@ -523,7 +532,10 @@ export function installationListWhere(
   return {
     ...(actor.role === "TECHNICIAN" ? { createdById: actor.id } : {}),
     ...(q.customerId ? { customerId: q.customerId } : {}),
-    ...(q.status ? { status: q.status } : {}),
+    // For the technician a record they completed is done, also while the office still has to approve it.
+    ...(q.status
+      ? { status: actor.role === "TECHNICIAN" && q.status === "COMPLETED" ? { in: ["COMPLETED", "IN_APPROVAL"] } : q.status }
+      : {}),
     ...(q.kind ? { kind: q.kind } : {}),
     ...(q.city ? { city: { equals: q.city, mode: "insensitive" } } : {}),
     ...(q.from || q.to
@@ -589,8 +601,11 @@ export const installationsService = {
     const companyId = companyOf(actor);
     let input = asked;
     let merged: string[] = [];
+    let office: { holdBy: string | null; holdReason: string | null } | null = null;
     if (id) {
-      await heldMineOrThrow(db, actor, id);
+      const row = await heldMineOrThrow(db, actor, id);
+      // The office put it on hold: that stays on the record, so completing it still asks for the office's approval.
+      if (row.holdBy) office = row;
       if (asked.base) ({ input, merged } = mergeWithServer(await currentValues(db, id), asked.base, asked));
     }
     if (input.customerId) await customerOrThrow(db, input.customerId);
@@ -598,22 +613,26 @@ export const installationsService = {
     const data = {
       ...dataOf(input),
       ...(await fillPatch(db, id, input.fill)),
-      holdReason: input.holdReason,
-      holdBy: null,
-      holdAt: null,
+      ...(office
+        ? { holdReason: holdReasonWith(office.holdReason, input.holdReason) }
+        : { holdReason: input.holdReason, holdBy: null, holdAt: null }),
     };
     if (id) return { ...(await db.installation.update({ where: { id }, data, select: { id: true } })), merged };
     return db.installation.create({ data: { companyId, ...data, status: "ON_HOLD" }, select: { id: true } });
   },
 
-  /** The technician finishes a held record: everything is checked, then it becomes COMPLETED. */
+  /**
+   * The technician finishes a held record: everything is checked, then it becomes COMPLETED. One that the office had put
+   * on hold becomes IN_APPROVAL instead and keeps the office's reason, so the office can check exactly that.
+   */
   async completeHeld(
     db: AppDb,
     actor: CurrentUser,
     id: string,
     asked: InstallationInput,
   ): Promise<{ id: string; merged: string[] }> {
-    await heldMineOrThrow(db, actor, id);
+    const held = await heldMineOrThrow(db, actor, id);
+    const status = statusAfterTechnician(held.holdBy);
     const { input, merged } = asked.base
       ? mergeWithServer(await currentValues(db, id), asked.base, asked)
       : { input: asked, merged: [] as string[] };
@@ -627,13 +646,13 @@ export const installationsService = {
       data: {
         ...dataOf(input),
         ...(await fillPatch(db, id, input.fill)),
-        status: "COMPLETED",
-        holdReason: null,
-        holdBy: null,
-        holdAt: null,
+        status,
+        ...(status === "COMPLETED" && { holdReason: null, holdBy: null, holdAt: null }),
       },
       select: { id: true },
     });
+    // The vehicle and the device stock change when the office approves (completeByOffice).
+    if (status === "IN_APPROVAL") return { ...saved, merged };
     await syncVehicleAsset(db, companyOf(actor), { ...input, ...dataOf(input) });
     await syncDevice(db, companyOf(actor), input.deviceId);
     return { ...saved, merged };
@@ -654,13 +673,15 @@ export const installationsService = {
 
   /**
    * The office puts a completed installation back on hold (the technician asked for a fix, for example a wrong
-   * photo). It then shows in the technician's On hold section with the reason, and the technician finishes it again.
+   * photo). It then shows in the technician's On hold section with the reason, and the technician finishes it again;
+   * then it waits for approval, and the office approves it or sends it back with this same step.
    */
   async putOnHold(db: AppDb, actor: CurrentUser, id: string, reason: string): Promise<{ id: string }> {
     if (actor.role === "TECHNICIAN") throw new ForbiddenError("Only the office can put an installation on hold.");
     const row = await db.installation.findFirst({ where: { id }, select: { id: true, status: true } });
     if (!row) throw new NotFoundError("Installation", id);
-    if (row.status !== "COMPLETED") {
+    if (row.status === "IN_APPROVAL" && !isTopAdmin(actor)) throw new ForbiddenError("Only an admin can send this record back.");
+    if (row.status === "ON_HOLD") {
       const message = "This installation is already on hold.";
       throw new ConflictError(message, { form: [message] });
     }
@@ -672,15 +693,17 @@ export const installationsService = {
   },
 
   /**
-   * The office completes a record that is on hold (for example the technician left it, or the office fixed what was
+   * The office approves a record the technician completed again, or completes one that is on hold (for example the technician left it, or the office fixed what was
    * wrong). It uses what is saved on the record, so the office corrects the fields first; the same fields are required
    * as on the form (the technician's GPS fill-in is not, since the office is not on site).
    */
   async completeByOffice(db: AppDb, actor: CurrentUser, id: string): Promise<{ id: string }> {
     if (actor.role === "TECHNICIAN") throw new ForbiddenError("Only the office can complete a record here.");
-    const row = await db.installation.findFirst({ where: { id }, select: { id: true, companyId: true, status: true } });
+    const row = await db.installation.findFirst({ where: { id }, select: { id: true, companyId: true, status: true, holdBy: true } });
     if (!row) throw new NotFoundError("Installation", id);
-    if (row.status !== "ON_HOLD") {
+    // Put on hold by the office: closing it is the approval, also before the technician completed it again.
+    if (row.holdBy && !isTopAdmin(actor)) throw new ForbiddenError("Only an admin can approve this record.");
+    if (row.status === "COMPLETED") {
       const message = "This installation is already completed.";
       throw new ConflictError(message, { form: [message] }, "INSTALLATION_ALREADY_COMPLETED");
     }
@@ -722,7 +745,7 @@ export const installationsService = {
 
   /**
    * The counter cards above the list. They follow the search, company and date filters but not the open tab, so
-   * every type shows its count; "On hold" ignores the status filter, and "This month" ignores the date filter.
+   * every type shows its count; "All records" and the two status cards ignore the status filter, and "This month" ignores the date filter.
    */
   async summary(db: AppDb, actor: CurrentUser, q: InstallationListQuery): Promise<InstallationSummary> {
     const base = installationListWhere(actor, { ...q, kind: undefined });
@@ -730,16 +753,18 @@ export const installationsService = {
     const company = await db.company.findFirst({ select: { timeZone: true } });
     const today = todayIn(company?.timeZone || "UTC");
     const monthStart = new Date(`${today.slice(0, 8)}01T00:00:00Z`);
-    const [byKind, onHold, thisMonth] = await Promise.all([
+    const [total, byKind, onHold, inApproval, thisMonth] = await Promise.all([
+      db.installation.count({ where: noStatus }),
       db.installation.groupBy({ by: ["kind"], where: base, _count: { _all: true } }),
       db.installation.count({ where: { ...noStatus, status: "ON_HOLD" } }),
+      db.installation.count({ where: { ...noStatus, status: "IN_APPROVAL" } }),
       db.installation.count({
         where: { ...installationListWhere(actor, { ...q, kind: undefined, from: undefined, to: undefined }), installDate: { gte: monthStart } },
       }),
     ]);
     const kinds = Object.fromEntries(INSTALLATION_KINDS.map((k) => [k, 0])) as Record<InstallationKind, number>;
     for (const row of byKind) kinds[row.kind as InstallationKind] = row._count._all;
-    return { total: Object.values(kinds).reduce((s, n) => s + n, 0), kinds, onHold, thisMonth, monthStart: `${today.slice(0, 8)}01` };
+    return { total, kinds, onHold, inApproval, thisMonth, monthStart: `${today.slice(0, 8)}01` };
   },
 
   async list(db: AppDb, actor: CurrentUser, q: InstallationListQuery): Promise<PagedResult<InstallationListItem>> {
@@ -948,7 +973,9 @@ export const installationsService = {
 
   /** A technician throws away their own held record ("Clear all" on a held form). */
   async discardHeld(db: AppDb, actor: CurrentUser, id: string) {
-    await heldMineOrThrow(db, actor, id);
+    const held = await heldMineOrThrow(db, actor, id);
+    // Deleting it would get around the office's check.
+    if (held.holdBy) throw new ForbiddenError(`${held.holdBy} put this record on hold, so it cannot be deleted. Fix it and complete it.`);
     await db.installation.delete({ where: { id } });
     await releaseDevices(db, id);
   },

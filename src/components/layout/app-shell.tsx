@@ -150,7 +150,8 @@ export function AppShell({
           <main className={`min-w-0 flex-1 overflow-y-auto p-4 md:p-6 ${onDs && hasDsMenu ? "pb-24" : ""}`}>
             <PageTabs menu={modules} pathname={pathname} />
             {excel && !excel.inPage && (
-              <div className="mb-3 flex justify-end">
+              // Next to the page's own title, without a line of its own.
+              <div className="relative float-right mb-2 ml-3">
                 <ExcelLink page={pathname} />
               </div>
             )}

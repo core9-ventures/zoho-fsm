@@ -108,7 +108,7 @@ export default async function NdEntriesPage({ searchParams }: { searchParams: Se
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Counts">
+      <div className="num-strip" aria-label="Counts">
         {cards.map((c) => (
           <Link
             key={c.label}

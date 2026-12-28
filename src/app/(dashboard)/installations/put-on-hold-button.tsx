@@ -19,16 +19,19 @@ import { putInstallationOnHoldAction } from "@/modules/installations/installatio
 
 /**
  * Office button: puts a completed installation back on hold so the technician can fix it (for example a wrong
- * photo). The reason is required; the technician sees it on the held record.
+ * photo). The reason is required; the technician sees it on the held record. `back`: the technician completed it again
+ * and it is still not right.
  */
 export function PutOnHoldButton({
   id,
   vehicleNo,
   size = "sm",
+  back = false,
 }: {
   id: string;
   vehicleNo: string;
   size?: "sm" | "default";
+  back?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -47,7 +50,7 @@ export function PutOnHoldButton({
         setError(res.fieldErrors?.reason?.[0] ?? res.error);
         return;
       }
-      toast.success("Put on hold. It now shows in the technician's On hold section.");
+      toast.success(back ? "Sent back. It is in the technician's On hold section again." : "Put on hold. It now shows in the technician's On hold section.");
       setOpen(false);
       setReason("");
       setError("");
@@ -58,7 +61,7 @@ export function PutOnHoldButton({
   return (
     <>
       <Button type="button" variant="outline" size={size} onClick={() => setOpen(true)}>
-        <PauseCircle /> Put on hold
+        <PauseCircle /> {back ? "Send back" : "Put on hold"}
       </Button>
       <Dialog
         open={open}
@@ -69,10 +72,12 @@ export function PutOnHoldButton({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Put {vehicleNo || "this installation"} on hold</DialogTitle>
+            <DialogTitle>
+              {back ? `Send ${vehicleNo || "this installation"} back` : `Put ${vehicleNo || "this installation"} on hold`}
+            </DialogTitle>
             <DialogDescription>
               The technician will see it in their On hold section with your reason, and can change the photos or
-              details and complete it again.
+              details and complete it again. Then it waits here until an admin approves it.
             </DialogDescription>
           </DialogHeader>
           <Field label="Reason" htmlFor="office-hold-reason" error={error}>
@@ -94,7 +99,7 @@ export function PutOnHoldButton({
               Cancel
             </Button>
             <Button type="button" onClick={confirm} disabled={pending}>
-              {pending ? "Saving…" : "Put on hold"}
+              {pending ? "Saving…" : back ? "Send back" : "Put on hold"}
             </Button>
           </DialogFooter>
         </DialogContent>

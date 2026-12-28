@@ -70,8 +70,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Administration"
-        title="Users & sign-in"
+        title="Client access"
         note="Who can sign in, what they can do, and which clients and fleets they see."
         actions={
           <UserEditor
@@ -108,7 +107,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         current={tab}
         hrefFor={(k) => urlWith(PATH, { tab: k === "people" ? "" : k })}
       />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="num-strip">
         <Kpi label="People" value={people.length} hint={`${on.length} can sign in`} href={PATH} />
         <Kpi label="Switched off" value={people.length - on.length} hint="Cannot sign in" />
         <Kpi

@@ -67,7 +67,6 @@ export async function InstallationView({
         )
       ) : (
         <PageHeader
-          eyebrow="Installation module"
           title="Installation"
           note="New installations, re-installs, replacements and removals."
           actions={
@@ -118,7 +117,7 @@ function InstallCounters({ fleet, path: PATH }: { fleet: Awaited<ReturnType<type
   const open = fleet.fRecords.filter((r) => r.module === "Installation" && r.status !== "Submitted").length;
   const backlog = urlWith(PATH, { tab: "backlog" });
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <div className="num-strip">
       <Kpi label="New installs this month" value={done(["New Installation"])} tone="g" href={PATH} />
       <Kpi label="Re-installs this month" value={done(["Reinstallation"])} href={urlWith(PATH, { tab: "re" })} />
       <Kpi

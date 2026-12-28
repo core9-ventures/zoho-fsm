@@ -60,6 +60,8 @@ export type KnownVehicle = {
   inRegister: boolean;
   archived: boolean;
   archivedReason: string | null;
+  /** Someone chose its fleet in the portal (modules/ds/moves): the import leaves it. */
+  fleetMoved?: boolean;
 };
 export type KnownDevice = { serial: string; vid: string | null; stage: string | null };
 
@@ -143,7 +145,7 @@ export function planFleetExport(
       isNew: !v,
       reactivated: !!v && (v.status !== "Active" || !v.inRegister || restore),
       restore,
-      fleet: target.fleet === "UPFL" ? "UPFL" : v?.fleet || target.fleet || null,
+      fleet: v?.fleetMoved ? v.fleet : target.fleet === "UPFL" ? "UPFL" : v?.fleet || target.fleet || null,
       transporter: v?.transporter || target.transporter || null,
       device: r.device,
       sim: r.sim || null,

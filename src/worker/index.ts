@@ -19,7 +19,9 @@ import { logger } from "@/lib/logger";
 import { companiesDueNow, locationCleanup, runCompanyDaily } from "@/modules/automation";
 import { checkFixedDevices } from "@/modules/nd";
 import { photosService } from "@/modules/photos";
-import { readTower } from "@/modules/tower";
+// Not the module index: it also holds the page scope, which loads the sign-in code and cannot run outside Next.js.
+// eslint-disable-next-line no-restricted-imports
+import { readTower } from "@/modules/tower/tower.service";
 import { startIntegrationJobs } from "@/modules/ds/integrations/integrations.service";
 
 const QUEUES = ["tick", "company-daily", "location-cleanup", "nd-device-check", "tower-read", "photos-prepare"] as const;

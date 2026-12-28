@@ -12,7 +12,7 @@ export function ExcelLink({ page, className }: { page: string; className?: strin
         download
         title="Download everything on this page as an Excel file"
       >
-        <FileDown /> Export Excel
+        <FileDown /> <span className="max-sm:sr-only">Export Excel</span>
       </a>
     </Button>
   );

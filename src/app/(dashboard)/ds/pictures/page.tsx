@@ -51,8 +51,7 @@ export default async function PicturesPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Vehicles"
-        title="Pictures"
+        title="Photo library"
         note="Every picture of the visits. Photos are turned upright by themselves; use the turn buttons for one that is still on its side."
       />
 

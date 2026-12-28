@@ -24,6 +24,7 @@ export function VehicleForm({
   canArchive,
   archived,
   canDelete = false,
+  fleetLocked = false,
 }: {
   code: string | null;
   initial: VehicleInput;
@@ -34,6 +35,8 @@ export function VehicleForm({
   archived: boolean;
   /** Super Admin: delete the vehicle for good. */
   canDelete?: boolean;
+  /** Only an admin moves a vehicle to another fleet. */
+  fleetLocked?: boolean;
 }) {
   const router = useRouter();
   const [d, setD] = useState<VehicleInput>(initial);
@@ -52,13 +55,18 @@ export function VehicleForm({
       <CardContent className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {text("plate", "Plate number", { disabled: !!code, className: "font-mono uppercase" })}
-          <Field label="Fleet type">
-            <NativeSelect value={d.fleet ?? ""} onChange={(e) => set("fleet", e.target.value)}>
-              <option value="">—</option>
-              {fleetTypes.map((f) => (
-                <option key={f}>{f}</option>
-              ))}
-            </NativeSelect>
+          <Field label="Fleet type" hint={fleetLocked ? "Only an admin can change it" : undefined}>
+            {fleetLocked ? (
+              <Input value={d.fleet ?? ""} disabled />
+            ) : (
+              <NativeSelect value={d.fleet ?? ""} onChange={(e) => set("fleet", e.target.value)}>
+                <option value="">—</option>
+                {/* The fleet it is in now, when that is not one of the general types. */}
+                {[...new Set([...(initial.fleet ? [initial.fleet] : []), ...fleetTypes])].map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </NativeSelect>
+            )}
           </Field>
           <Field label="Transporter">
             <Input

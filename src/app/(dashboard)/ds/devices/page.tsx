@@ -32,8 +32,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Hardware module"
-        title="Devices"
+        title="Device register"
         note="Every tracking device by serial number, and where it is now."
         actions={
           canWriteDevices(user) ? (
@@ -68,7 +67,7 @@ function StageCounters({ devices, href }: { devices: { stage?: string | null }[]
   const n = (ss: string[]) => ss.reduce((a, s) => a + (st[s] ?? 0), 0);
   const repair = ["Removed", "Awaiting Repair", "Under Repair"];
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <div className="num-strip">
       <Kpi label="Devices" value={devices.length} hint="Every serial in the register" href={href("")} />
       <Kpi label="Installed" value={n(["Installed"])} hint="On a vehicle" href={href("Installed")} tone="g" />
       <Kpi
@@ -275,7 +274,7 @@ function Ownership({ fleet, clientName }: { fleet: Awaited<ReturnType<typeof loa
   }
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="num-strip">
         <Kpi
           label={`${clientName} devices`}
           value={dv.length}

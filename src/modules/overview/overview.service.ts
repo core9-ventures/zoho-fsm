@@ -6,7 +6,7 @@ import { dbFor, type CurrentUser } from "@/lib/auth";
 import { dbFor as dsDbFor, type CurrentUser as DsUser } from "@/lib/ds/auth";
 import { formatMoney } from "@/lib/money";
 import { fieldHidden } from "@/lib/ds/permissions";
-import { ROLE_LABEL } from "@/lib/roles";
+import { isTopAdmin, ROLE_LABEL } from "@/lib/roles";
 import { OPEN_WORK_ORDER_STATUSES, PRIORITY_LABEL, WORK_ORDER_STATUS_LABEL } from "@/lib/statuses";
 import { dayRangeUtc, formatIn, todayIn } from "@/lib/tz";
 import { toVerify } from "@/modules/ds/copilot";
@@ -251,8 +251,9 @@ async function installation(c: OverviewContext): Promise<Dash> {
   if (c.open("/installations")) {
     const db = dbFor(c.user);
     const from = new Date(`${todayIn(TZ).slice(0, 7)}-01T00:00:00Z`);
-    const [hold, made, held] = await Promise.all([
+    const [hold, approve, made, held] = await Promise.all([
       db.installation.count({ where: { status: "ON_HOLD" } }),
+      db.installation.count({ where: { status: "IN_APPROVAL" } }),
       db.installation.groupBy({ by: ["city"], where: { installDate: { gte: from } }, _count: true }),
       db.installation.findMany({
         where: { status: "ON_HOLD" },
@@ -261,6 +262,7 @@ async function installation(c: OverviewContext): Promise<Dash> {
         take: 6,
       }),
     ]);
+    if (isTopAdmin(c.user)) n.add("/installations", "status=IN_APPROVAL", { label: "Waiting for approval", value: approve, hint: "Completed again after an office hold", tone: "a", todo: "Check them and approve", shared: true });
     n.add("/installations", "status=ON_HOLD", { label: "On hold", value: hold, hint: "Field records, all clients", tone: "a", todo: "Solve the reason and finish", shared: true });
     n.add("/installations", "", { label: "Field records this month", value: made.reduce((s, m) => s + m._count, 0), hint: "From the technician app, all clients" });
     charts.push(bars("Field records this month by city, all clients", top(made.map((m) => ({ label: m.city || "Not recorded", value: m._count })))));

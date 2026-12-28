@@ -4,7 +4,7 @@ import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/au
 import { DriveSenseError, ndService, ndSourceIsLive } from "@/modules/nd";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
-export const metadata: Metadata = { title: "Site coverage · ND" };
+export const metadata: Metadata = { title: "Tracked plants · ND" };
 export const dynamic = "force-dynamic";
 
 export default async function NdSitesPage() {
@@ -18,7 +18,7 @@ export default async function NdSitesPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Site coverage</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Tracked plants</h1>
         <p className="text-muted-foreground text-sm">
           ND shows trips, warnings, tests and chat of these plants only. Other plants are hidden, not deleted. Permanent devices are
           checked at every plant.{!ndSourceIsLive() && " Sample plants: DriveSense is not connected here."}

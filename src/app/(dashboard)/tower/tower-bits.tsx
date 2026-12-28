@@ -29,7 +29,7 @@ export const STATE: Record<HealthState, [string, string]> = {
 type Counter = { label: string; value: number; hint: string; href: string; tone?: string };
 export function Counters({ items }: { items: Counter[] }) {
   return (
-    <div className={`grid grid-cols-2 gap-3 ${items.length > 4 ? "lg:grid-cols-5" : "lg:grid-cols-4"}`} aria-label="Counts">
+    <div className="num-strip" aria-label="Counts">
       {items.map((c) => (
         <Link key={c.label} href={c.href} className="bg-card hover:border-primary/60 rounded-lg border px-4 py-3 transition-colors">
           <p className="text-muted-foreground text-xs">{c.label}</p>

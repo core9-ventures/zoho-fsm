@@ -52,6 +52,12 @@ export default async function MyInstallationPage({ params }: { params: Promise<{
         </p>
       </div>
 
+      {i.status === "IN_APPROVAL" && (
+        <p className="rounded-md border border-blue-500/60 px-3 py-2 text-sm text-blue-600 dark:text-blue-400">
+          You completed this record. It is waiting for the office to approve it.
+        </p>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Details</CardTitle>

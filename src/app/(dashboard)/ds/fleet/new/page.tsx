@@ -16,7 +16,7 @@ export default async function NewVehiclePage() {
   const transporters = [...new Set(fleet.vehicles.map((v) => v.transporter).filter((t): t is string => !!t))].sort();
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow="Fleet module" title="Add vehicle" />
+      <PageHeader title="Add vehicle" />
       <VehicleForm
         code={null}
         initial={{ plate: "" }}

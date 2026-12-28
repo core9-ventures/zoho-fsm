@@ -36,6 +36,27 @@ export const NOISY_DAY = 50;
 export const DRIVER_DAY = 10;
 export const CAMERA_TYPE = "probeOcclusionAlarm";
 
+/**
+ * What the device says about itself, by DriveSense alarm type. `min`: from this many in the last 48 hours it is a
+ * fault and not a one-off. The limits are those of the control tower reports.
+ */
+export const FAULT_TYPES: Record<string, { label: string; min: number; todo: string }> = {
+  memoryFailure: { label: "Memory card failing", min: 5, todo: "Change the memory card" },
+  videoSignalLoss: { label: "No video from a camera", min: 20, todo: "Check the camera cable" },
+  gnssCutOffAlarm: { label: "GPS antenna cut", min: 10, todo: "Check the GPS antenna" },
+  gnssShortCircuitAlarm: { label: "GPS antenna short circuit", min: 1, todo: "Check the GPS antenna" },
+  gnssFailureAlarm: { label: "GPS failed", min: 1, todo: "Check the GPS" },
+  terminalFailureAlarm: { label: "Device failed", min: 1, todo: "Check the device" },
+};
+export const FAULT_KEYS = Object.keys(FAULT_TYPES);
+export type Fault = { type: string; label: string; todo: string; count: number };
+/** The faults of a vehicle from how often each alarm came, the one furthest over its limit first. */
+export const faultsOf = (counts: { type: string; count: number }[]): Fault[] =>
+  counts
+    .filter((c) => FAULT_TYPES[c.type] && c.count >= FAULT_TYPES[c.type].min)
+    .sort((a, b) => b.count / FAULT_TYPES[b.type].min - a.count / FAULT_TYPES[a.type].min)
+    .map((c) => ({ type: c.type, label: FAULT_TYPES[c.type].label, todo: FAULT_TYPES[c.type].todo, count: c.count }));
+
 export type HealthState = "WORKING" | "SILENT" | "OFFLINE" | "NOT_FOUND" | "WAITING" | "OUT";
 export type HealthRow = {
   found: boolean;
@@ -79,6 +100,7 @@ export const HEALTH_TABS = [
   { key: "offline", label: "Offline" },
   { key: "silent", label: "Not alerting" },
   { key: "camera", label: "Camera blocked" },
+  { key: "fault", label: "Device fault" },
   { key: "missing", label: "Not in DriveSense" },
   { key: "waiting", label: "Not read yet" },
   { key: "out", label: "Out of use" },
@@ -88,7 +110,7 @@ export const HEALTH_TABS = [
 export type HealthTab = (typeof HEALTH_TABS)[number]["key"];
 
 /** Which list a vehicle is in. "nocover" (Safety) is every vehicle whose driving cannot be judged. */
-export function inHealthTab(v: { state: HealthState; blocked: number }, tab: HealthTab | "nocover"): boolean {
+export function inHealthTab(v: { state: HealthState; blocked: number; faults?: Fault[] }, tab: HealthTab | "nocover"): boolean {
   switch (tab) {
     case "online":
       return v.state === "WORKING" || v.state === "SILENT";
@@ -100,6 +122,8 @@ export function inHealthTab(v: { state: HealthState; blocked: number }, tab: Hea
       return v.state === "SILENT";
     case "camera":
       return v.blocked > 0;
+    case "fault":
+      return !!v.faults?.length;
     case "missing":
       return v.state === "NOT_FOUND";
     case "waiting":

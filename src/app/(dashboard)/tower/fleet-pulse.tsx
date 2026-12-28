@@ -10,6 +10,7 @@ const PARTS: { state: HealthState; label: string; hint: string; tab: HealthTab; 
 ];
 const ASIDE: { tab: HealthTab; label: string }[] = [
   { tab: "camera", label: "Camera blocked" },
+  { tab: "fault", label: "Device fault" },
   { tab: "missing", label: "Not in DriveSense" },
   { tab: "waiting", label: "Not read yet" },
   { tab: "out", label: "Out of use" },

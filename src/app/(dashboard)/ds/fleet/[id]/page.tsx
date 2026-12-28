@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { formatDay } from "@/lib/ds/format";
 import { dbFor, requireUser } from "@/lib/ds/auth";
 import { canWrite, canWriteRecords, fieldHidden, isPortalAdmin } from "@/lib/ds/permissions";
+import { canMove } from "@/modules/ds/moves";
 import { RestoreButton } from "@/components/ds/domain/restore-button";
 import { Button } from "@/components/ui/button";
 import { CoilingSelect, HardwareTicks } from "@/components/ds/domain/vehicle-controls";
@@ -89,6 +90,11 @@ export default async function VehiclePage({
             <Button size="sm" variant="outline" asChild>
               <Link href={`/ds/fleet/${encodeURIComponent(v.id)}/edit`}>Edit</Link>
             </Button>
+            {canMove(user) && (
+              <Button size="sm" variant="outline" asChild>
+                <Link href={`/ds/fleet/move?vehicle=${encodeURIComponent(v.id)}`}>Move</Link>
+              </Button>
+            )}
           </div>
         )}
       </div>

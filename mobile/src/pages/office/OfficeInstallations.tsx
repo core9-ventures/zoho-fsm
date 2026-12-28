@@ -10,8 +10,11 @@ import { formatDateTime, formatDay } from "../../lib/format";
 import { distanceKm } from "../../lib/geo";
 import { Badge, Button, LoadError, Spinner } from "../../ui/kit";
 import { KV, PageHeader, Section } from "../../ui/parts";
-import { KIND_LABEL, installationSlotLabel, kindOf } from "@/modules/installations/installations.schema";
+import { KIND_LABEL, STATUS_LABEL, installationSlotLabel, kindOf } from "@/modules/installations/installations.schema";
 
+const TONES = { COMPLETED: "green", ON_HOLD: "amber", IN_APPROVAL: "blue" } as const;
+/** Records waiting for approval are approved or sent back by an admin in the web portal. */
+const StatusBadge = ({ status }: { status: InstallationListItem["status"] }) => <Badge tone={TONES[status]}>{STATUS_LABEL[status]}</Badge>;
 
 /** Installations of every technician. A completed one can be put back on hold from here or from its page. */
 export function OfficeInstallations() {
@@ -44,6 +47,7 @@ export function OfficeInstallations() {
               { value: "", label: "All" },
               { value: "COMPLETED", label: "Completed" },
               { value: "ON_HOLD", label: "On hold" },
+              { value: "IN_APPROVAL", label: STATUS_LABEL.IN_APPROVAL },
             ],
           },
         ]}
@@ -55,7 +59,7 @@ export function OfficeInstallations() {
             <Link to={`/installations/${i.id}`} className="block space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-medium">{i.vehicleNo || "(no vehicle no.)"}</p>
-                {i.status === "ON_HOLD" ? <Badge tone="amber">On hold</Badge> : <Badge tone="green">Completed</Badge>}
+                <StatusBadge status={i.status} />
                 {kindOf(i.kind) !== "INSTALLATION" && <Badge tone="blue">{KIND_LABEL[kindOf(i.kind)]}</Badge>}
               </div>
               <p className="text-muted-foreground text-sm">{[i.customerName, i.deviceType].filter(Boolean).join(" · ")}</p>
@@ -127,7 +131,7 @@ export function OfficeInstallationDetail() {
     <div className="space-y-4">
       <PageHeader title={i.vehicleNo || "(no vehicle no.)"} subtitle={[i.customerName, formatDay(i.installDate)].join(" · ")} back={{ to: "/installations", label: "Installations" }} />
       <div className="flex flex-wrap items-center gap-2">
-        {i.status === "ON_HOLD" ? <Badge tone="amber">On hold</Badge> : <Badge tone="green">Completed</Badge>}
+        <StatusBadge status={i.status} />
         {i.createdBy && <span className="text-muted-foreground text-xs">recorded by {i.createdBy}</span>}
       </div>
       {i.status === "ON_HOLD" && i.holdReason && (

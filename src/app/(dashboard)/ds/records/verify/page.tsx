@@ -15,7 +15,7 @@ export default async function ToVerifyPage() {
   const rows = toVerify(fleet);
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader eyebrow="Field work" title={`To verify · ${rows.length}`} />
+      <PageHeader title={`To verify · ${rows.length}`} />
       <p className="text-muted-foreground text-sm">
         Records the chatbot drafted from messages. Open each one, check the details, add photos and signatures, then
         submit. Archive any that are wrong.

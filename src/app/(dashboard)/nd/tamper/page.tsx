@@ -135,8 +135,7 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Trip monitoring</h1>
           <p className="text-muted-foreground text-sm">
-            Vehicles on a trip in progress and their tamper alerts since the trip started (at most the last 3 days).
-            Every vehicle with a probe occlusion or driver anomaly alert shows under Warnings; vehicles sending no alerts at all show under Zero alerts.{" "}
+            Vehicles on a trip now and their tamper alerts since it started, up to 3 days back.{" "}
             {live ? "Trips and alerts come from DriveSense." : "Dummy data until DriveSense is set up."}
           </p>
         </div>
@@ -159,7 +158,14 @@ export default async function NdTamperPage({ searchParams }: { searchParams: Sea
         </p>
       )}
 
-      <nav aria-label="Trip monitoring tabs" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b">
+      {/* On a computer the menu on the left has these lists. */}
+      <h2 className="hidden border-b pb-2 font-semibold md:block">
+        {{ warnings: "Warnings", zero: "Zero alerts", trips: "Trips and alerts" }[tab]}{" "}
+        <span className="text-muted-foreground ml-1 text-sm font-normal tabular-nums">
+          {{ warnings: withAlerts.length, zero: silent.silent.length, trips: watch.trips.length }[tab]}
+        </span>
+      </h2>
+      <nav aria-label="Trip monitoring tabs" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b md:hidden">
         {[
           { key: "warnings", label: "Warnings", count: withAlerts.length, icon: TriangleAlert },
           { key: "zero", label: "Zero alerts", count: silent.silent.length, icon: BellOff },

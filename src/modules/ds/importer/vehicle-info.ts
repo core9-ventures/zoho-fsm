@@ -9,6 +9,7 @@ import type { Prisma } from "@prisma/client";
 import { KNOWN_CLIENTS, ownDevices } from "@/lib/ds/clients";
 import { planDeviceClashes, type DeviceClash } from "./device-clashes";
 import { groupTarget, planFleetExport, type ExportVehicle } from "./fleet-export";
+import { fleetMoved, movedTo } from "@/modules/ds/moves/moves.rules";
 
 type Tx = Prisma.TransactionClient;
 
@@ -94,12 +95,24 @@ async function companyClients(tx: Tx, companyId: string): Promise<Clients> {
 export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVehicle[], dry: boolean) {
   const byClient = new Map<string, ExportVehicle[]>();
   const skipped: Record<string, number> = {};
+  const clients = await companyClients(tx, companyId);
+  // A vehicle someone moved to another client in the portal stays there, whatever its DriveSense group says.
+  const all = await tx.vehicle.findMany({
+    where: { companyId, deletedAt: null },
+    select: { code: true, plate: true, customerId: true, extra: true },
+  });
+  const nowAt = movedTo(all.map((v) => ({ ...v, client: clients.keyOf.get(v.customerId) ?? "" })).filter((v) => v.client));
+  const byGroup = new Set<string>();
   for (const r of rows) {
     const t = groupTarget(r.group);
     if (!t) skipped[r.group] = (skipped[r.group] ?? 0) + 1;
-    else byClient.set(t.customerId, [...(byClient.get(t.customerId) ?? []), r]);
+    else {
+      const moved = nowAt(t.customerId, r.plate);
+      if (!moved) byGroup.add(t.customerId);
+      const key = moved ?? t.customerId;
+      byClient.set(key, [...(byClient.get(key) ?? []), r]);
+    }
   }
-  const clients = await companyClients(tx, companyId);
   const reports: FleetReport[] = [];
   for (const [key, mine] of byClient) {
     const existing = clients.idOf.get(key);
@@ -116,6 +129,7 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
               inRegister: true,
               archived: true,
               archivedReason: true,
+              extra: true,
             },
           }),
           tx.device
@@ -128,7 +142,7 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
       : [[], []];
     const plan = planFleetExport(
       mine,
-      vs.map((v) => ({ ...v, installDate: v.installDate ? v.installDate.toISOString().slice(0, 10) : null })),
+      vs.map((v) => ({ ...v, fleetMoved: fleetMoved(v.extra), installDate: v.installDate ? v.installDate.toISOString().slice(0, 10) : null })),
       ds,
     );
     reports.push({
@@ -140,7 +154,8 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
       devicesTakenOut: plan.takenOut.map((t) => `${t.serial} on ${t.vid}`),
       serialsFilledIn: plan.placeholders.length,
       sameDeviceOtherPlate: plan.plateDiffers.map((p) => `${p.inFile} = ${p.code}`),
-      activeButNotInFile: plan.activeNotInFile,
+      // A client that only has moved vehicles in this file: its others were never meant to be in it.
+      activeButNotInFile: byGroup.has(key) ? plan.activeNotInFile : [],
       keptArchived: plan.keptArchived,
     });
     if (dry) continue;

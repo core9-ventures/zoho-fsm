@@ -13,7 +13,7 @@ export default async function NewDevicePage() {
   if (!canWriteDevices(user)) redirect("/ds/devices");
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow="Hardware module" title="Register device" />
+      <PageHeader title="Register device" />
       <DeviceForm
         serial={null}
         canArchive={false}

@@ -11,6 +11,8 @@ import {
   CAMERA_TYPE,
   CASE_STAGES,
   DRIVER_KEYS,
+  FAULT_KEYS,
+  faultsOf,
   healthOf,
   pointsOf,
   SAFETY_KEYS,
@@ -31,6 +33,7 @@ const HOUR = 3_600_000;
 const BATCH = 100;
 const pkDate = (s: string) => new Date(`${s.replace(" ", "T")}+05:00`);
 const KEEP = new Set([...SAFETY_KEYS, CAMERA_TYPE]);
+const FAULTS = new Set(FAULT_KEYS);
 
 const companyOf = (user: CurrentUser) => {
   if (!user.companyId) throw new BadRequestError("Sign in to a company first.");
@@ -79,11 +82,16 @@ async function read(db: AppDb, companyId: string): Promise<TowerRead> {
     // From the oldest alert reading of this batch, with two hours over; at least 48 hours for a vehicle never read.
     const oldest = Math.min(...batch.map((v) => v.tower?.alertsReadAt?.getTime() ?? now.getTime() - TOWER_HOURS * HOUR));
     const hours = Math.min(7 * 24, Math.ceil((now.getTime() - oldest) / HOUR) + 2);
-    const [readings, alerts] = await Promise.all([
+    const [readings, alerts, faults] = await Promise.all([
       ndSource.deviceReadings(plates),
       ndSource.alertList(plates, ND_SILENT_TYPES, pkTimeAgo(hours * 60)).catch((err) => {
         logger.warn({ err, companyId }, "tower.alerts_not_read");
         return null;
+      }),
+      // Asked for apart: a fault of the device is no sign that its cameras work, so it never counts as an alert.
+      ndSource.alertList(plates, FAULT_KEYS, pkTimeAgo(hours * 60)).catch((err) => {
+        logger.warn({ err, companyId }, "tower.faults_not_read");
+        return [];
       }),
     ]);
     const byKey = new Map<string, NonNullable<typeof alerts>>();
@@ -116,9 +124,13 @@ async function read(db: AppDb, companyId: string): Promise<TowerRead> {
         update: data,
       });
     }
+    const faultsByKey = new Map<string, typeof faults>();
+    for (const a of faults) {
+      const key = vehicleKey(a.vehicleNo);
+      if (FAULTS.has(a.alarmType)) faultsByKey.set(key, [...(faultsByKey.get(key) ?? []), a]);
+    }
     const rows = batch.flatMap((v) =>
-      (byKey.get(vehicleKey(v.plate)) ?? [])
-        .filter((a) => KEEP.has(a.alarmType))
+      [...(byKey.get(vehicleKey(v.plate)) ?? []).filter((a) => KEEP.has(a.alarmType)), ...(faultsByKey.get(vehicleKey(v.plate)) ?? [])]
         .map((a) => ({ companyId, vehicleId: v.id, alarmNo: a.alarmNo, type: a.alarmType, at: pkDate(a.at), location: a.location })),
     );
     if (rows.length) sum.alerts += (await db.towerAlert.createMany({ data: rows, skipDuplicates: true })).count;
@@ -139,7 +151,7 @@ async function vehiclesOf(db: AppDb, user: CurrentUser, f: TowerFilter) {
   return { ...where, id: { in: all.filter(f.keep).map((v) => v.id) } };
 }
 
-/** Every followed vehicle with its state and the camera blocks of the last 48 hours of readings. */
+/** Every followed vehicle with its state, and the camera blocks and device faults of the last 48 hours of readings. */
 async function health(db: AppDb, user: CurrentUser, f: TowerFilter = {}) {
   const companyId = companyOf(user);
   const [vehicles, blocks] = await Promise.all([
@@ -149,13 +161,16 @@ async function health(db: AppDb, user: CurrentUser, f: TowerFilter = {}) {
       orderBy: { plate: "asc" },
     }),
     db.towerAlert.groupBy({
-      by: ["vehicleId"],
-      where: { type: CAMERA_TYPE, status: { not: "FALSE" }, at: { gte: new Date(Date.now() - TOWER_HOURS * HOUR) } },
+      by: ["vehicleId", "type"],
+      where: { type: { in: [CAMERA_TYPE, ...FAULT_KEYS] }, status: { not: "FALSE" }, at: { gte: new Date(Date.now() - TOWER_HOURS * HOUR) } },
       _count: true,
       _max: { at: true },
     }),
   ]);
-  const blocked = new Map(blocks.map((b) => [b.vehicleId, b]));
+  const blocked = new Map(blocks.filter((b) => b.type === CAMERA_TYPE).map((b) => [b.vehicleId, b]));
+  const broken = new Map<string, { type: string; count: number }[]>();
+  for (const b of blocks)
+    if (b.type !== CAMERA_TYPE) broken.set(b.vehicleId, [...(broken.get(b.vehicleId) ?? []), { type: b.type, count: b._count }]);
   const words = (f.search ?? "").trim().toLowerCase();
   return vehicles
     .filter((v) => vehicleKey(v.plate) && (!f.keep || f.keep(v)))
@@ -163,7 +178,8 @@ async function health(db: AppDb, user: CurrentUser, f: TowerFilter = {}) {
     .map((v) => {
       const state: HealthState = healthOf(v.tower);
       const cam = state === "OUT" ? undefined : blocked.get(v.id);
-      return { ...v, state, blocked: cam?._count ?? 0, blockedAt: cam?._max.at ?? null };
+      const faults = state === "OUT" ? [] : faultsOf(broken.get(v.id) ?? []);
+      return { ...v, state, blocked: cam?._count ?? 0, blockedAt: cam?._max.at ?? null, faults };
     });
 }
 export type TowerVehicleRow = Awaited<ReturnType<typeof health>>[number];

@@ -25,7 +25,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Executive reporting"
         title="Reports"
         note="Ready-made reports. Pick one, then print it or download it."
         actions={

@@ -35,7 +35,6 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Inventory module"
         title="Inventory"
         note="Devices by where they are: in store, on a vehicle, or in repair."
         actions={
@@ -225,7 +224,7 @@ async function MoveLog({
     db.deviceMove.count({ where: { at: { gte: since(30) }, to: { in: ["Awaiting Repair", "Under Repair"] } } }),
   ]);
   const counters = (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="num-strip">
       <Kpi label="Moves, last 7 days" value={week} />
       <Kpi label="Moves, last 30 days" value={month} />
       <Kpi label="Sent for repair, 30 days" value={toRepair} tone={toRepair ? "a" : ""} />

@@ -33,7 +33,7 @@ export function Kpi({
   const body = (
     <Card className={cn("ds-kpi h-full gap-2 py-4 transition-colors", href && "hover:bg-accent/50")}>
       <CardContent className="space-y-1 px-4">
-        <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</p>
+        <p className="text-muted-foreground text-xs font-medium">{label}</p>
         <p className={cn("ds-num text-3xl font-semibold tabular-nums", toneText[tone])}>{value}</p>
         {hint && <p className="text-muted-foreground line-clamp-2 text-xs">{hint}</p>}
         {how && <p className="text-muted-foreground/80 border-t pt-1 text-[11px] leading-snug">{how}</p>}
@@ -237,7 +237,7 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         {eyebrow && <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{eyebrow}</p>}
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>

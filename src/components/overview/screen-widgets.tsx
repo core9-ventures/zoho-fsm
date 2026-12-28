@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { ChartPanel, CounterGrid, ListPanel } from "./dash-parts";
@@ -17,11 +18,14 @@ type Answer = { dash: Dash; scope: string };
 /** The last numbers per sub-module: its other tabs show them at once while new ones are read. */
 const kept = new Map<string, Answer>();
 
+/** Said only when the numbers are of more than the client picked at the top. */
+const covers = (whole: true | string) => (typeof whole === "string" ? `Counted for: ${whole}` : "Counted for all clients, not only the open one");
+
 const hasData = (c: Chart) => (c.kind === "share" ? c.parts : c.rows).some((r) => r.value > 0);
 
 /**
  * The counters and widgets of a sub-module, on its own screen. The first tab carries the charts too; the other tabs
- * only the counters. Read apart from the page, so a search or filter never waits for them. Field and gate staff get none.
+ * only one line of numbers. Read apart from the page, so a search or filter never waits for them. Field and gate staff get none.
  * `counters={false}`: the screen has counters of its own. `line`: one thin line, for a screen without room (the chat).
  */
 export function ScreenWidgets({ counters = true, line = false }: { counters?: boolean; line?: boolean }) {
@@ -77,11 +81,7 @@ function Widgets({ id, cacheKey, counters, charts, line, excel }: { excel?: stri
     return (
       <div aria-label="Reading the counters" className="@container space-y-3">
         {counters && (
-          <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-28 rounded-xl" />
-            ))}
-          </div>
+          <Skeleton className={charts ? "h-24 rounded-xl" : "h-5 max-w-xl"} />
         )}
         {charts && <Skeleton className="h-64 rounded-xl" />}
       </div>
@@ -91,7 +91,29 @@ function Widgets({ id, cacheKey, counters, charts, line, excel }: { excel?: stri
   const shown = charts ? dash.charts.filter(hasData).slice(0, dash.list ? 2 : 3) : [];
   const list = charts && dash.list && (shown.length || dash.list.rows.length) ? dash.list : null;
   if (!counters && !shown.length && !list && !dash.note) return null;
-  const panel = "w-[85%] shrink-0 snap-start @3xl:w-auto";
+  if (!charts)
+    return (
+      <p aria-label="Counters" className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {dash.counters.map((c) => {
+          const body = (
+            <>
+              {c.label} <b className="text-foreground tabular-nums">{c.value.toLocaleString()}</b>
+            </>
+          );
+          return c.href ? (
+            <Link key={c.label} href={c.href} title={c.hint} className="hover:text-foreground hover:underline">
+              {body}
+            </Link>
+          ) : (
+            <span key={c.label} title={c.hint}>
+              {body}
+            </span>
+          );
+        })}
+        {dash.whole && <span className="text-xs leading-5">{covers(dash.whole)}</span>}
+      </p>
+    );
+  const panel = "w-[85%] shrink-0 snap-start @lg:w-auto";
   return (
     <section aria-label="Counters and charts" className="@container space-y-3">
       {dash.note && <p className="text-muted-foreground text-sm">{dash.note}</p>}
@@ -99,8 +121,7 @@ function Widgets({ id, cacheKey, counters, charts, line, excel }: { excel?: stri
       {(shown.length > 0 || list) && (
         // On a narrow screen the charts stand in one row to swipe, so the list below stays near.
         <div
-          className="flex snap-x gap-3 overflow-x-auto @3xl:grid @3xl:grid-cols-[repeat(var(--panels),minmax(0,1fr))] @3xl:overflow-visible"
-          style={{ "--panels": shown.length + (list ? 1 : 0) } as React.CSSProperties}
+          className="flex snap-x gap-3 overflow-x-auto @lg:grid @lg:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] @lg:overflow-visible"
         >
           {shown.map((c) => (
             <div key={c.title} className={panel}>
@@ -114,9 +135,7 @@ function Widgets({ id, cacheKey, counters, charts, line, excel }: { excel?: stri
           )}
         </div>
       )}
-      <p className="text-muted-foreground text-xs">
-        Counted for: {typeof dash.whole === "string" ? dash.whole : (!dash.whole && answer.scope) || "All clients"}
-      </p>
+      {dash.whole && <p className="text-muted-foreground text-xs">{covers(dash.whole)}</p>}
     </section>
   );
 }

@@ -134,8 +134,11 @@ describe("mobile API flow", () => {
     expect((await call(officeHoldRoute, tech.accessToken, "POST", { reason: "x" }, { id })).status).toBe(403);
     expect((await call(holdNewRoute, office.accessToken, "POST", heldBody())).status).toBe(403);
 
-    // Discard the held record.
-    expect((await call(discardRoute, tech.accessToken, "DELETE", undefined, { id })).status).toBe(200);
+    // Held by the office: the technician cannot make it disappear. A record they held themselves they can.
+    expect((await call(discardRoute, tech.accessToken, "DELETE", undefined, { id })).status).toBe(403);
+    const own = (await call(holdNewRoute, tech.accessToken, "POST", heldBody({ vehicleNo: `mob2-${stamp}` }))).json.data.id as string;
+    created.push(own);
+    expect((await call(discardRoute, tech.accessToken, "DELETE", undefined, { id: own })).status).toBe(200);
   });
 
   it("refuses a bad token", async () => {

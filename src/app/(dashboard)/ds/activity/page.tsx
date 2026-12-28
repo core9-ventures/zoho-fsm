@@ -71,11 +71,10 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow={`Core9 Field Operations · ${user.client.name}`}
         title="Activity log"
         note="Who changed what, and when."
       />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="num-strip">
         <Kpi
           label="Changes today"
           value={all.filter((a) => dayOf(a) === today).length}
