@@ -31,7 +31,7 @@ export const ND_CLIENT = "ne";
 export function menuOfClient(menu: MenuModule[], ds: Pick<DsShell, "clients" | "customerId"> | null, pathname: string): MenuModule[] {
   const open = ds?.clients.find((c) => c.id === ds.customerId);
   const elsewhere = open && open.key !== ND_CLIENT && ds?.clients.some((c) => c.key === ND_CLIENT);
-  return elsewhere && !pathname.startsWith("/nd/") ? menu.filter((m) => m.key !== "nd") : menu;
+  return elsewhere && !pathname.startsWith("/nd/") ? menu.filter((m) => !m.key.startsWith("nd-")) : menu;
 }
 
 /** Office people get counters and charts on the screens; the field, gate staff and the Tech view keep plain screens. */

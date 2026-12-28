@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  Bell, Boxes, Building2, CalendarRange, Camera, ChartColumn, ChevronDown, CircleCheck, ClipboardCheck, ClipboardList, ClipboardPen, Contact, Cpu, FileInput,
+  Bell, BellOff, Boxes, Building2, CalendarRange, Camera, ChartColumn, ChevronDown, CircleCheck, ClipboardCheck, ClipboardList, ClipboardPen, Contact, Cpu, FileInput,
   FilePen, FileText, Gauge, HeartPulse, History, House, Inbox, KeyRound, LayoutGrid, ListChecks, Map as MapIcon, MapPin, MessagesSquare, Package, PackageOpen,
   PanelLeftClose, PanelLeftOpen, Plug, Plus, RadioTower, Receipt, Repeat, Route, Settings, ShieldAlert, Smartphone, SlidersHorizontal, Tag, Truck, Undo2, UserCheck,
   Users, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 import { HoverCard } from "radix-ui";
 import { Button } from "@/components/ui/button";
-import { placeOf, type MenuModule, type ModuleIcon } from "@/lib/modules";
+import { openEntry, placeOf, type MenuModule, type ModuleIcon } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<ModuleIcon, LucideIcon> = {
@@ -20,6 +21,8 @@ const ICONS: Record<ModuleIcon, LucideIcon> = {
   tower: RadioTower,
   devices: Cpu,
   nd: Route,
+  inspect: ClipboardCheck,
+  recovery: Undo2,
   chat: MessagesSquare,
   billing: Receipt,
   settings: Settings,
@@ -33,8 +36,13 @@ const SCREEN_ICONS: Record<string, LucideIcon> = {
   "/tower/health": HeartPulse,
   "/tower/safety": ShieldAlert,
   "/nd/tamper": Bell,
+  "/nd/tamper?tab=zero": BellOff,
+  "/nd/tamper?tab=trips": Route,
   "/nd/entries": ClipboardCheck,
-  "/nd/redo": Undo2,
+  "/nd/redo": Wrench,
+  "/nd/redo?tab=removal": PackageOpen,
+  "/nd/redo?tab=devices": Cpu,
+  "/nd/redo?tab=history": History,
   "/nd/chat": MessagesSquare,
   "/nd/sites": MapPin,
   "/nd/settings": SlidersHorizontal,
@@ -132,7 +140,7 @@ export function ModuleBar({ menu, pathname, phone }: { menu: MenuModule[]; pathn
   return (
     <nav
       aria-label="Modules"
-      className={cn("bg-background shrink-0 gap-1 overflow-x-auto border-b px-4 py-1.5", phone ? "flex" : "hidden md:flex")}
+      className={cn("bg-background shrink-0 gap-1 overflow-x-auto border-b px-4 py-1.5 md:flex-wrap", phone ? "flex" : "hidden md:flex")}
     >
       {menu.filter((m) => m.key !== "settings").map((m) => (
         <ModuleButton key={m.key} module={m} on={here?.module.key === m.key} pathname={pathname} />
@@ -170,7 +178,7 @@ function ModuleScreens({
   rail?: boolean;
   onNavigate?: () => void;
 }) {
-  const current = placeOf([m], pathname)?.tab.href;
+  const current = openEntry(m, pathname, useSearchParams());
   const link = (label: string, href: string, hint?: string) => {
     const Icon = iconOf(href);
     return (
@@ -285,13 +293,15 @@ export function SideMenu({ menu, pathname }: { menu: MenuModule[]; pathname: str
 /** The tabs of the page you are on, for a phone: on a wider screen the menu on the left lists them. */
 export function PageTabs({ menu, pathname }: { menu: MenuModule[]; pathname: string }) {
   const here = placeOf(menu, pathname);
-  if (!here || here.page.tabs.length < 2) return null;
+  // Lists of one page ("?tab=") have their own tabs on that page.
+  const tabs = here?.page.tabs.filter((t) => !t.href.includes("?")) ?? [];
+  if (!here || tabs.length < 2) return null;
   return (
     <nav
       aria-label={`${here.page.label} tabs`}
       className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b md:hidden"
     >
-      {here.page.tabs.map((t) => {
+      {tabs.map((t) => {
         const on = t.href === here.tab.href;
         return (
           <Link

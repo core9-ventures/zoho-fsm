@@ -4,7 +4,7 @@
  * when its `gate` is allowed. A page without a visible tab, and a module without a visible page, are left out.
  * Core9's own people get MODULES; a client's own people get CUSTOMER_MODULES, the same screens under fewer names.
  */
-export type ModuleIcon = "home" | "work" | "vehicles" | "tower" | "devices" | "nd" | "chat" | "billing" | "settings";
+export type ModuleIcon = "home" | "work" | "vehicles" | "tower" | "devices" | "nd" | "inspect" | "recovery" | "chat" | "billing" | "settings";
 
 /** What must be allowed: an FSM menu page, a DriveSense menu key, logging visits, or the Home page (a customer's: asking too). */
 type Gate = { fsm: string } | { ds: string } | { visits: true } | { home: true };
@@ -48,19 +48,56 @@ export const MODULES: MenuModule[] = [
       { key: "tower/safety", label: "Safety alerts", hint: "Driving alerts, risk levels and follow-up", tabs: [fsm("Safety alerts", "/tower/safety")] },
     ],
   },
+  // ND, Nestlé's own service: each function is a button of its own. Their keys start with "nd-" (menu.ts shows them with Nestlé only).
   {
-    key: "nd",
-    label: "ND",
-    hint: "Nestlé trips, inspections and devices",
+    key: "nd-trips",
+    label: "Trips",
+    hint: "Nestlé trips and tamper alerts",
     icon: "nd",
     pages: [
-      { key: "nd/trips", label: "Trip monitoring", hint: "Active trips and tamper alerts", tabs: [fsm("Trip monitoring", "/nd/tamper")] },
+      {
+        key: "nd/trips",
+        label: "Trip monitoring",
+        hint: "Active trips and tamper alerts",
+        tabs: [fsm("Warnings", "/nd/tamper"), fsm("Zero alerts", "/nd/tamper?tab=zero", "/nd/tamper"), fsm("Trips and alerts", "/nd/tamper?tab=trips", "/nd/tamper")],
+      },
+      { key: "nd/sites", label: "Tracked plants", hint: "Which plants ND follows", tabs: [fsm("Tracked plants", "/nd/sites")] },
+    ],
+  },
+  {
+    key: "nd-inspections",
+    label: "Inspections",
+    hint: "Is the vehicle ready for its trip?",
+    icon: "inspect",
+    pages: [
       { key: "nd/testing", label: "Pre-trip inspection", hint: "Device checks before departure", tabs: [fsm("Pre-trip inspection", "/nd/entries")] },
-      { key: "nd/permanent", label: "Device recovery", hint: "Offline fixed devices for repair or removal", tabs: [fsm("Device recovery", "/nd/redo")] },
-      { key: "nd/chat", label: "ND team chat", hint: "Messaging between ND technicians, Core9 and the bot", tabs: [fsm("ND team chat", "/nd/chat")] },
-      { key: "nd/sites", label: "Site coverage", hint: "Plants included in ND monitoring", tabs: [fsm("Site coverage", "/nd/sites")] },
       { label: "Inspection rules", hint: "Checks, limits and instructions to technicians", tabs: [fsm("Inspection rules", "/nd/settings")] },
     ],
+  },
+  {
+    key: "nd-recovery",
+    label: "Device recovery",
+    hint: "Permanent devices that went offline",
+    icon: "recovery",
+    pages: [
+      {
+        key: "nd/permanent",
+        label: "Device recovery",
+        hint: "Offline fixed devices for repair or removal",
+        tabs: [
+          fsm("Redo", "/nd/redo"),
+          fsm("Removal", "/nd/redo?tab=removal", "/nd/redo"),
+          fsm("Permanent devices", "/nd/redo?tab=devices", "/nd/redo"),
+          fsm("History", "/nd/redo?tab=history", "/nd/redo"),
+        ],
+      },
+    ],
+  },
+  {
+    key: "nd-chat",
+    label: "ND team chat",
+    icon: "chat",
+    pages: [{ key: "nd/chat", label: "ND team chat", hint: "Messaging between ND technicians, Core9 and the bot", tabs: [fsm("ND team chat", "/nd/chat")] }],
   },
   {
     key: "work",
@@ -304,6 +341,17 @@ export function menuFor(access: MenuAccess): MenuModule[] {
 }
 
 const owns = (href: string, pathname: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+/** The entry of a module's menu to mark as open: a list that is part of its address ("?tab=removal") before the page itself. */
+export function openEntry(mod: MenuModule, pathname: string, params: { get(name: string): string | null }) {
+  const list = mod.pages
+    .flatMap((p) => p.tabs)
+    .find(({ href }) => {
+      const [path, query] = href.split("?");
+      return query && path === pathname && [...new URLSearchParams(query)].every(([k, v]) => params.get(k) === v);
+    });
+  return (list ?? placeOf([mod], pathname)?.tab)?.href;
+}
 
 /** The module, page and tab a path belongs to (the longest matching address wins). */
 export function placeOf(menu: MenuModule[], pathname: string) {
