@@ -1,5 +1,11 @@
 import {
+  Activity,
   BarChart3,
+  Cpu,
+  Gauge,
+  Package,
+  ClipboardCheck,
+  UserCog,
   Boxes,
   Lock,
   Briefcase,
@@ -22,7 +28,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type NavItem = { to: string; label: string; icon: LucideIcon; phase: number; adminOnly?: boolean };
+export type NavItem = { to: string; label: string; icon: LucideIcon; phase: number; adminOnly?: boolean; dsPage?: string };
 
 /** Technician: bottom tabs (the same three as the web app). */
 export const TECH_TABS: NavItem[] = [
@@ -57,4 +63,20 @@ export const OFFICE_MENU: NavItem[] = [
   { to: "/settings", label: "Settings", icon: Settings, phase: 5, adminOnly: true },
   { to: "/nd/chat", label: "ND chat", icon: MessagesSquare, phase: 6 },
   { to: "/nd/entries", label: "Vehicle entries (ND)", icon: Truck, phase: 6 },
+];
+
+/**
+ * Office › DriveSense (the website's DriveSense menu group). `dsPage` is the page key the server checks: an item shows
+ * only when this person may open that page in the client picked.
+ */
+export const DS_MENU: NavItem[] = [
+  { to: "/ds/dashboard", label: "Dashboard", icon: Gauge, phase: 7, dsPage: "dashboard" },
+  { to: "/ds/fleet", label: "Fleet", icon: Truck, phase: 7, dsPage: "fleet" },
+  { to: "/ds/devices", label: "Devices", icon: Cpu, phase: 7, dsPage: "devices" },
+  { to: "/ds/inventory", label: "Inventory", icon: Package, phase: 7, dsPage: "inventory" },
+  { to: "/ds/service", label: "Service", icon: ClipboardCheck, phase: 7, dsPage: "service" },
+  { to: "/ds/invoicing", label: "Invoicing", icon: Receipt, phase: 7, dsPage: "invoicing" },
+  { to: "/ds/reports", label: "Reports", icon: BarChart3, phase: 7, dsPage: "reports" },
+  { to: "/ds/activity", label: "Activity log", icon: Activity, phase: 7, dsPage: "activity" },
+  { to: "/ds/users", label: "Users", icon: UserCog, phase: 7, dsPage: "users" },
 ];

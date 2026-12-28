@@ -26,6 +26,9 @@ import { dsRoleOf, type AppRole } from "./roles";
 export const CLIENT_COOKIE = "ds_client";
 /** The cookie that remembers the fleets ticked to look at ("ul:Primary|ul:UPFL"); none = all fleets. */
 export const FLEET_COOKIE = "ds_fleet";
+/** The phone app has no cookies: it sends the same two choices as headers (same values as the cookies). */
+export const CLIENT_HEADER = "x-ds-client";
+export const FLEET_HEADER = "x-ds-fleet";
 export const FLEET_SEP = "|";
 
 export type ClientRef = {
@@ -142,7 +145,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const { u, access, clients } = account;
 
   const jar = await cookies();
-  const wanted = jar.get(CLIENT_COOKIE)?.value;
+  const h = await headers();
+  const wanted = h.get(CLIENT_HEADER) || jar.get(CLIENT_COOKIE)?.value;
   // The cookie holds a Customer id; a ds-job client id ("ul") left from the old portal is accepted too.
   // Always one client: clients are never mixed.
   const client = clients.find((c) => c.id === wanted || c.key === wanted) ?? clients[0];
@@ -151,7 +155,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const fleetTree: FleetTree = [{ client: client.name, types: fleetsByType(client, await fleetsIn(client), (f) => f) }];
   const fleetChoices = fleetTree.flatMap((c) => c.types.flatMap((t) => [t.value, ...t.fleets.map((f) => f.value)]));
   // Stored with their client ("ul:Primary|ul:UPFL"): another client opens on all fleets, and back here the pick is kept.
-  const picked = (jar.get(FLEET_COOKIE)?.value ?? "").split(FLEET_SEP);
+  const picked = (h.get(FLEET_HEADER) ?? jar.get(FLEET_COOKIE)?.value ?? "").split(FLEET_SEP);
   return {
     fleetTree,
     fleetChoices,

@@ -56,3 +56,5 @@ export type {
   ReportType,
   UserDto,
 } from "./admin";
+export { dsApi } from "./ds";
+export type * from "./ds";

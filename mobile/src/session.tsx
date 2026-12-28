@@ -5,7 +5,7 @@ import { forgetNdOptions } from "./pages/nd/ndShared";
 import { syncStatus } from "./local/sync";
 
 /** Which set of screens the signed-in user gets. */
-export type Role = "TECHNICIAN" | "OFFICE" | "ND";
+export type Role = "TECHNICIAN" | "OFFICE" | "ND" | "DS";
 
 type Session = {
   user: SessionUser | null;
@@ -16,11 +16,15 @@ type Session = {
   signOut: () => Promise<void>;
 };
 
-/** Admin and Dispatcher use the office screens (ND included); gate staff only the ND screens. */
+/**
+ * Admin and Dispatcher use the office screens (ND and DriveSense included); gate staff only the ND screens; the
+ * DriveSense service roles (Master Admin, Standard User, Viewer) only the DriveSense screens.
+ */
 function roleOf(user: SessionUser): Role | null {
   if (user.role === "TECHNICIAN") return "TECHNICIAN";
   if (user.role === "GATE_STAFF") return "ND";
   if (user.role === "ADMIN" || user.role === "DISPATCHER") return "OFFICE";
+  if (user.role === "MASTER_ADMIN" || user.role === "STANDARD_USER" || user.role === "VIEWER") return "DS";
   return null;
 }
 

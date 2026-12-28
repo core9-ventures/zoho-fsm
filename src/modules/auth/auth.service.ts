@@ -4,7 +4,7 @@ import { authRepository } from "./auth.repository";
 import type { ChangePasswordInput, SessionUser, TokenResponse } from "./auth.schema";
 import { BadRequestError, UnauthorizedError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { DS_ONLY, type AppRole } from "@/lib/roles";
+import { type AppRole } from "@/lib/roles";
 import { createRefreshToken, hashToken, signAccessToken } from "@/lib/tokens";
 
 const BCRYPT_COST = 11;
@@ -82,9 +82,7 @@ export const authService = {
   async loginForTokens(email: string, password: string, ip: string | null): Promise<TokenResponse> {
     const user = await authService.verifyCredentials(email, password);
     if (!user) throw new UnauthorizedError("Invalid email or password.");
-    // The phone app has no DriveSense service screens: those people use the website.
-    if (DS_ONLY.includes(user.role))
-      throw new UnauthorizedError("DriveSense service users sign in on the website, not the app.");
+    // DriveSense service users (Master Admin, Standard User, Viewer) get the app's DriveSense screens only.
     return authService.issueTokens(user, ip);
   },
 

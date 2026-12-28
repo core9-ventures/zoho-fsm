@@ -31,6 +31,14 @@ import { NdEntries } from "./pages/nd/NdEntries";
 import { NdEntryDetail } from "./pages/nd/NdEntryDetail";
 import { NdNewEntry } from "./pages/nd/NdNewEntry";
 import { NdPlants } from "./pages/nd/NdPlants";
+import { DsActivity } from "./pages/ds/DsActivity";
+import { DsDashboard } from "./pages/ds/DsDashboard";
+import { DsDevice, DsDevices, DsInventory } from "./pages/ds/DsDevices";
+import { DsFleet, DsVehicle } from "./pages/ds/DsFleet";
+import { DsInvoicing } from "./pages/ds/DsInvoicing";
+import { DsReport, DsReports } from "./pages/ds/DsReports";
+import { DsService } from "./pages/ds/DsService";
+import { DsUser, DsUsers } from "./pages/ds/DsUsers";
 import { useSession } from "./session";
 import { Spinner } from "./ui/kit";
 
@@ -45,6 +53,25 @@ const ndRoutes = (
     <Route path="/nd/entries" element={<NdEntries />} />
     <Route path="/nd/entries/new" element={<NdNewEntry />} />
     <Route path="/nd/entries/:id" element={<NdEntryDetail />} />
+  </>
+);
+
+/** Office › DriveSense (Admin, Dispatcher, and the DriveSense service roles). The server checks each page. */
+const dsRoutes = (
+  <>
+    <Route path="/ds/dashboard" element={<DsDashboard />} />
+    <Route path="/ds/fleet" element={<DsFleet />} />
+    <Route path="/ds/fleet/:code" element={<DsVehicle />} />
+    <Route path="/ds/devices" element={<DsDevices />} />
+    <Route path="/ds/devices/:serial" element={<DsDevice />} />
+    <Route path="/ds/inventory" element={<DsInventory />} />
+    <Route path="/ds/service" element={<DsService />} />
+    <Route path="/ds/invoicing" element={<DsInvoicing />} />
+    <Route path="/ds/reports" element={<DsReports />} />
+    <Route path="/ds/reports/:key" element={<DsReport />} />
+    <Route path="/ds/activity" element={<DsActivity />} />
+    <Route path="/ds/users" element={<DsUsers />} />
+    <Route path="/ds/users/:id" element={<DsUser />} />
   </>
 );
 
@@ -90,10 +117,23 @@ export function App() {
     );
   }
 
+  if (role === "DS") {
+    return (
+      <Routes>
+        <Route element={<OfficeLayout dsOnly />}>
+          {dsRoutes}
+          <Route path="/account" element={<Account />} />
+          <Route path="*" element={<Navigate to="/ds/dashboard" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
+
   return (
     <Routes>
       <Route element={<OfficeLayout />}>
         {ndRoutes}
+        {dsRoutes}
         <Route path="/dispatch" element={<Dispatch />} />
         <Route path="/work-orders" element={<WorkOrders />} />
         <Route path="/work-orders/:id" element={<WorkOrderDetail />} />

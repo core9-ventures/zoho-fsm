@@ -1,4 +1,5 @@
 import { apiBaseUrl, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from "../config";
+import { dsChoice } from "../data/dsChoice";
 import { reportOutcome } from "../local/connection";
 import { wipeLocalData } from "../local/db";
 import type { TokenResponse } from "@/modules/auth/auth.schema";
@@ -83,6 +84,8 @@ async function send(method: string, path: string, opts: Options, accessToken: st
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
+  // DriveSense calls carry the client and fleets picked on the phone.
+  if (path.startsWith("/ds/")) Object.assign(headers, dsChoice.headers());
   try {
     const res = await fetch(urlFor(path, opts.query), {
       method,

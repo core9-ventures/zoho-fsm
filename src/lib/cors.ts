@@ -23,7 +23,7 @@ export function corsHeaders(origin: string | null, allowed: string[] = allowedOr
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Request-Id,Idempotency-Key",
+    "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Request-Id,Idempotency-Key,X-Ds-Client,X-Ds-Fleet",
     "Access-Control-Expose-Headers": "X-Request-Id",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
