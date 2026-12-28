@@ -11,7 +11,7 @@ import { formatDay } from "@/lib/ds/format";
 import { dbFor, requireUser } from "@/lib/ds/auth";
 import { canWrite, canWriteRecords, fieldHidden, isPortalAdmin } from "@/lib/ds/permissions";
 import { canMove } from "@/modules/ds/moves";
-import { RestoreButton } from "@/components/ds/domain/restore-button";
+import { RemoveVehicleButton, RestoreButton } from "@/components/ds/domain/restore-button";
 import { Button } from "@/components/ui/button";
 import { CoilingSelect, HardwareTicks } from "@/components/ds/domain/vehicle-controls";
 import { CAMS, hwLabel } from "@/modules/ds/fleet/derive";
@@ -95,15 +95,20 @@ export default async function VehiclePage({
                 <Link href={`/ds/fleet/move?vehicle=${encodeURIComponent(v.id)}`}>Move</Link>
               </Button>
             )}
+            {isPortalAdmin(user) && v.fleetStatus !== "Removed" && (
+              <RemoveVehicleButton code={v.id} plate={v.plate} devices={v.devices.map((d) => d.serial)} />
+            )}
           </div>
         )}
       </div>
-      {v.archived && (
+      {v.fleetStatus === "Removed" && (
         <Card className="border-amber-500/40 py-3">
           <CardContent className="px-4 text-sm">
             <div className="flex flex-wrap items-center gap-3">
               <span className="flex-1">
-                <b>Removed vehicle.</b> Kept as history only; not included in any counter, widget, list or report.
+                <b>Removed vehicle.</b> Its records are kept, and it is in no vehicle counter or list. Visits already done stay in the service
+                and invoicing totals.
+                {!!v.archivedReason && <span className="text-muted-foreground block">Reason: {String(v.archivedReason)}</span>}
               </span>
               {isPortalAdmin(user) && <RestoreButton kind="vehicle" code={v.id} />}
             </div>

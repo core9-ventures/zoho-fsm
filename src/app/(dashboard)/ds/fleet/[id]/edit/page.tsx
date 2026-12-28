@@ -4,7 +4,7 @@ import { VehicleForm } from "@/components/ds/domain/vehicle-form";
 import { PageHeader } from "@/components/ds/domain/widgets";
 import { dbFor, requireUser } from "@/lib/ds/auth";
 import { fleetTypes } from "@/lib/ds/clients";
-import { canWriteRecords, isPortalAdmin } from "@/lib/ds/permissions";
+import { canWriteRecords } from "@/lib/ds/permissions";
 import { loadFleet } from "@/modules/ds/fleet";
 import { canMove } from "@/modules/ds/moves";
 
@@ -23,8 +23,6 @@ export default async function EditVehiclePage({ params }: { params: Promise<{ id
       <PageHeader eyebrow="Edit vehicle" title={v.plate} />
       <VehicleForm
         code={v.code}
-        archived={v.archived}
-        canArchive={isPortalAdmin(user)}
         canDelete={user.role === "SUPER_ADMIN"}
         fleetLocked={!!v.fleet && !canMove(user)}
         transporters={transporters}

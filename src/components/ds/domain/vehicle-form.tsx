@@ -6,13 +6,12 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Field, NativeSelect } from "@/components/forms/field";
 import { DeleteVehicleButton } from "@/components/ds/domain/delete-vehicles";
-import { ReasonDialog } from "@/components/ds/domain/reason-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { REGIONS } from "@/modules/ds/fleet/derive";
-import { archiveVehicleAction, saveVehicleAction } from "@/modules/ds/vehicles/vehicles.actions";
+import { saveVehicleAction } from "@/modules/ds/vehicles/vehicles.actions";
 import { CITIES, type VehicleInput } from "@/modules/ds/vehicles/vehicles.schema";
 
 /** Add or edit a vehicle (legacy forms.js:241-261). */
@@ -21,8 +20,7 @@ export function VehicleForm({
   initial,
   transporters,
   fleetTypes,
-  canArchive,
-  archived,
+  canAddRemoved = false,
   canDelete = false,
   fleetLocked = false,
 }: {
@@ -31,8 +29,8 @@ export function VehicleForm({
   transporters: string[];
   /** Fleet types of this client. */
   fleetTypes: string[];
-  canArchive: boolean;
-  archived: boolean;
+  /** Admins: a new vehicle can be added as removed already. */
+  canAddRemoved?: boolean;
   /** Super Admin: delete the vehicle for good. */
   canDelete?: boolean;
   /** Only an admin moves a vehicle to another fleet. */
@@ -41,6 +39,7 @@ export function VehicleForm({
   const router = useRouter();
   const [d, setD] = useState<VehicleInput>(initial);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [removed, setRemoved] = useState(false);
   const [pending, start] = useTransition();
   const set = (k: keyof VehicleInput, v: string) => setD((x) => ({ ...x, [k]: v }));
   const err = (k: string) => errors[`data.${k}`]?.[0];
@@ -104,32 +103,27 @@ export function VehicleForm({
         <Field label="Remarks">
           <Textarea value={d.remarks ?? ""} onChange={(e) => set("remarks", e.target.value)} />
         </Field>
-        {code && (
-          <Field label="Reason for the change" hint="Saved in the audit trail">
+        {!code && canAddRemoved && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={removed} onChange={(e) => setRemoved(e.target.checked)} />
+            <span>
+              This vehicle is already removed
+              <span className="text-muted-foreground block text-xs">Only its records are kept. It does not show in the counters.</span>
+            </span>
+          </label>
+        )}
+        {(code || removed) && (
+          <Field label={code ? "Reason for the change" : "Why it was removed"} hint="Saved in the audit trail">
             <Input value={d.reason ?? ""} onChange={(e) => set("reason", e.target.value)} />
           </Field>
         )}
         <div className="flex flex-wrap justify-end gap-2">
           {code && canDelete && <DeleteVehicleButton code={code} plate={d.plate} />}
-          {code && canArchive && (
-            <ReasonDialog
-              trigger={
-                <Button variant="ghost" className="mr-auto">
-                  {archived ? "Restore vehicle" : "Archive vehicle"}
-                </Button>
-              }
-              title={archived ? "Restore vehicle" : "Archive vehicle"}
-              label="Reason"
-              note={archived ? undefined : "The vehicle leaves every list, counter and report, and stays in history."}
-              run={(r) => archiveVehicleAction(code, r, archived)}
-              onDone={() => router.push(`/ds/fleet/${encodeURIComponent(code)}`)}
-            />
-          )}
           <Button
             disabled={pending}
             onClick={() =>
               start(async () => {
-                const res = await saveVehicleAction(code, d);
+                const res = await saveVehicleAction(code, d, removed);
                 if (!res.ok) {
                   setErrors(res.fieldErrors ?? {});
                   toast.error(res.error);

@@ -17,6 +17,7 @@ import { companiesService } from "@/modules/companies";
 import { customersService } from "@/modules/customers";
 import { PRIORITIES, WORK_ORDER_STATUSES, workOrderListQuerySchema, workOrdersService } from "@/modules/work-orders";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Work orders" };
@@ -50,6 +51,7 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: S
         </div>
       </div>
 
+      <BotPanel bot="dispatch" />
       <ScreenWidgets />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">

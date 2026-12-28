@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { ndFixedService, ndSourceIsLive, offlineDays, siteName, vehicleKey } from "@/modules/nd";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Device recovery · ND" };
@@ -108,6 +109,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
         </div>
       </div>
 
+      <BotPanel bot="nd" />
       <div className="num-strip" aria-label="Counts">
         {counters.map((c) => (
           <Link key={c.label} href={link(c.tab)} className="bg-card hover:border-primary/60 rounded-lg border px-4 py-3 transition-colors">

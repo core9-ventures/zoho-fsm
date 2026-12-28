@@ -4,6 +4,7 @@ import { createDb, systemDb, tenantContext, type AppDb } from "@/lib/db";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { dateOrNull } from "@/lib/validation";
+import { NOT_REMOVED } from "@/modules/ds/vehicles/vehicles.rules";
 import { ndSource, ndSourceIsLive } from "@/modules/nd/nd.data";
 import { ND_SILENT_TYPES } from "@/modules/nd/nd.schema";
 import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
@@ -40,11 +41,10 @@ const companyOf = (user: CurrentUser) => {
   return user.companyId;
 };
 
-/** The vehicles the tower follows: the register, without archived vehicles and deleted or inactive customers. */
+/** The vehicles the tower follows: the register, without removed vehicles and deleted or inactive customers. */
 const following = (companyId: string) => ({
   companyId,
-  archived: false,
-  deletedAt: null,
+  ...NOT_REMOVED,
   plate: { not: "" },
   OR: [{ inRegister: true }, { created: true }],
   customer: { isActive: true, deletedAt: null },

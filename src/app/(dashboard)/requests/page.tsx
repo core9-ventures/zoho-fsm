@@ -25,6 +25,7 @@ import {
   type RequestSource,
 } from "@/modules/requests";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Service requests" };
@@ -65,6 +66,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Sea
         </div>
       </div>
 
+      <BotPanel bot="requests" />
       <ScreenWidgets />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">

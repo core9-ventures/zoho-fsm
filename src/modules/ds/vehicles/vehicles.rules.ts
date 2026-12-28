@@ -16,3 +16,8 @@ export function parsePlates(text: string): string[] {
  * only once per client, deleted rows included).
  */
 export const deletedId = (id: string, at: Date) => `${id}~deleted-${at.getTime().toString(36)}`;
+
+/** The status a visit gives a vehicle that leaves the fleet for good. */
+export const UNINSTALLED = "Permanently Uninstalled";
+/** Query part for vehicles that still count: a removed one keeps its records but leaves every vehicle counter. */
+export const NOT_REMOVED = { archived: false, deletedAt: null, AND: [{ OR: [{ status: null }, { status: { not: UNINSTALLED } }] }] };

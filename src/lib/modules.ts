@@ -219,7 +219,7 @@ export const MODULES: MenuModule[] = [
         label: "Administration",
         hint: "Clients, data imports, integrations and templates",
         tabs: [
-          ds("Clients and integrations", "admin"),
+          ds("Data and integrations", "admin"),
           fsm("Company", "/settings"),
           fsm("Checklists", "/checklists"),
           fsm("Companies", "/companies"),

@@ -53,7 +53,7 @@ export function AppShell({
   const onDs = !!ds && (pathname === "/ds" || pathname.startsWith("/ds/"));
   const hasDsMenu = !!ds && ds.nav.length > 0;
   const office = hasDsMenu && !ds.field;
-  const clientTabs = office && ds.clients.length > 1;
+  const clientTabs = office && (ds.clients.length > 1 || ds.addsClients);
   // The Clients page belongs to no client, so nothing of the last one is shown around it.
   const onClients = clientTabs && pathname === CLIENTS_PAGE;
   const tools = office && !onClients;
@@ -87,7 +87,7 @@ export function AppShell({
             userId={ds.userId}
             home={ds.home}
             onClients={onClients}
-            addHref={ds.addsClients && ds.nav.some((n) => n.key === "admin") ? "/ds/admin?tab=clients" : undefined}
+            addHref={ds.addsClients && ds.nav.some((n) => n.key === "admin") ? `${CLIENTS_PAGE}?add=1` : undefined}
           />
         )}
         {/* On a phone the fleet box and the search get a line of their own, so nothing is squeezed or overlaps. */}

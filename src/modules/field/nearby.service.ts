@@ -32,13 +32,13 @@ const companyOf = (user: CurrentUser) => {
 };
 
 /** The person working in one client, with no fleet box: what the visits side needs. */
-const inClient = (ds: DsUser, customerId: string): DsUser | null => {
+export const inClient = (ds: DsUser, customerId: string): DsUser | null => {
   const client = ds.clients.find((c) => c.id === customerId);
   return client ? { ...ds, client, readOnly: false, viewFleets: [] } : null;
 };
 
 /** Where each vehicle was at its newest alert (the hourly reading stores them). */
-async function positions(db: AppDb, companyId: string) {
+export async function lastPositions(db: AppDb, companyId: string) {
   const rows = await db.$rawInContext(
     (tx) => tx.$queryRaw<{ vehicleId: string; at: Date; location: string }[]>`
       SELECT DISTINCT ON ("vehicleId") "vehicleId", "at", "location"
@@ -55,17 +55,10 @@ async function positions(db: AppDb, companyId: string) {
   );
 }
 
-/**
- * The vehicles that need a visit and why, out of `keep`. One that already has an open work order or visit is left out,
- * so nobody is sent twice. Repairs come before the service.
- */
-async function needs(db: AppDb, user: CurrentUser, ds: DsUser, keep: (vehicleId: string) => boolean) {
+/** Says for a plate of a client if someone is already sent there: an open work order that names it, or an open visit. */
+export async function plannedWork(db: AppDb, user: CurrentUser, customerIds: string[]) {
   const companyId = companyOf(user);
-  const all = (await towerService.health(db, user, towerScope(ds))).filter((v) => v.state !== "OUT" && keep(v.id));
-  if (!all.length) return [];
-  const customerIds = [...new Set(all.map((v) => v.customerId))];
-  const [tasks, orders, open, ...fleets] = await Promise.all([
-    db.ndDeviceTask.findMany({ where: { closedAt: null }, select: { kind: true, device: { select: { vehicleNo: true } } } }),
+  const [orders, open] = await Promise.all([
     db.workOrder.findMany({
       where: { customerId: { in: customerIds }, status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] } },
       select: { customerId: true, title: true },
@@ -75,18 +68,35 @@ async function needs(db: AppDb, user: CurrentUser, ds: DsUser, keep: (vehicleId:
       where: { companyId, customerId: { in: customerIds }, deletedAt: null, archived: false, submittedAt: null, status: { in: ["Scheduled", "In progress"] } },
       select: { customerId: true, plate: true },
     }),
+  ]);
+  const planned = new Set(open.map((r) => `${r.customerId}:${vehicleKey(r.plate ?? "")}`));
+  const titles = new Map<string, string[]>();
+  for (const o of orders) titles.set(o.customerId, [...(titles.get(o.customerId) ?? []), vehicleKey(o.title)]);
+  return (customerId: string, plate: string) => {
+    const key = vehicleKey(plate);
+    return planned.has(`${customerId}:${key}`) || !!titles.get(customerId)?.some((t) => t.includes(key));
+  };
+}
+
+/**
+ * The vehicles that need a visit and why, out of `keep`. One that already has an open work order or visit is left out,
+ * so nobody is sent twice. Repairs come before the service.
+ */
+async function needs(db: AppDb, user: CurrentUser, ds: DsUser, keep: (vehicleId: string) => boolean) {
+  const all = (await towerService.health(db, user, towerScope(ds))).filter((v) => v.state !== "OUT" && keep(v.id));
+  if (!all.length) return [];
+  const customerIds = [...new Set(all.map((v) => v.customerId))];
+  const [tasks, isPlanned, ...fleets] = await Promise.all([
+    db.ndDeviceTask.findMany({ where: { closedAt: null }, select: { kind: true, device: { select: { vehicleNo: true } } } }),
+    plannedWork(db, user, customerIds),
     ...customerIds.map(async (id) => [id, (await loadFleet(inClient(ds, id)!)).vmap] as const),
   ]);
   const vmaps = new Map(fleets);
   const task = new Map(tasks.map((t) => [vehicleKey(t.device.vehicleNo), t.kind]));
-  const planned = new Set(open.map((r) => `${r.customerId}:${vehicleKey(r.plate ?? "")}`));
-  const titles = new Map<string, string[]>();
-  for (const o of orders) titles.set(o.customerId, [...(titles.get(o.customerId) ?? []), vehicleKey(o.title)]);
 
   return all.flatMap((v): (typeof v & Need)[] => {
-    const key = vehicleKey(v.plate);
-    if (planned.has(`${v.customerId}:${key}`) || titles.get(v.customerId)?.some((t) => t.includes(key))) return [];
-    const nd = task.get(key);
+    if (isPlanned(v.customerId, v.plate)) return [];
+    const nd = task.get(vehicleKey(v.plate));
     const last = v.tower?.lastSeenAt;
     const why: string[] = [];
     if (nd === "REMOVAL") why.push("Permanent device to take out");
@@ -127,6 +137,50 @@ async function freeSlot(db: AppDb, technicianId: string) {
   return new Date(start);
 }
 
+/** A planned visit on the "My work" list of a DriveSense technician, who is told. `one`: the person working in the vehicle's client. */
+export async function planVisit(
+  db: AppDb,
+  one: DsUser,
+  fleet: Awaited<ReturnType<typeof loadFleet>>,
+  v: { code: string; plate: string },
+  kind: NearbyKind,
+  tech: { id: string; fullName: string },
+  note: string,
+) {
+  if (!canWriteRecords(one)) throw new ForbiddenError("You cannot plan visits for this client.");
+  await recordsService.save(
+    dsDbFor(one),
+    one,
+    fleet,
+    null,
+    {
+      type: kind === "REMOVAL" ? "Device Removal" : kind === "REDO" ? "Redo Service" : "Service",
+      vid: v.code,
+      date: todayIn(one.client.timeZone),
+      time: "",
+      status: "Scheduled",
+      techName: tech.fullName,
+      po: "",
+      device: "",
+      newDevice: "",
+      deviceOwner: "",
+      removeTo: "",
+      leaving: false,
+      tampering: [],
+      checks: {},
+      hwCheck: {},
+      notes: note,
+      location: "",
+      gps: null,
+      sig: null,
+    },
+    { extra: { assignedTo: { id: tech.id, name: tech.fullName } } },
+  );
+  await db.notification.createMany({
+    data: [{ companyId: one.client.companyId, userId: tech.id, title: `${NEARBY_LABEL[kind]}: ${v.plate}`, body: note, link: "/ds/field" }],
+  });
+}
+
 export const nearbyService = {
   /** The picked client's vehicles around a technician's newest position that need a visit, nearest first. */
   async list(db: AppDb, user: CurrentUser, ds: DsUser | null, technicianId: string): Promise<NearbyVehicle[]> {
@@ -139,7 +193,7 @@ export const nearbyService = {
     if (!here || !ds) return [];
     const at: Point = { lat: Number(here.latitude), lng: Number(here.longitude) };
     const close = new Map(
-      [...(await positions(db, companyOf(user)))].flatMap(([id, p]) => {
+      [...(await lastPositions(db, companyOf(user)))].flatMap(([id, p]) => {
         const km = distanceKm(at.lat, at.lng, p.lat, p.lng);
         return km <= NEARBY_KM ? [[id, { ...p, km }] as const] : [];
       }),
@@ -178,7 +232,7 @@ export const nearbyService = {
     if (!v) throw new ConflictError("This vehicle is already planned, or it no longer needs a visit. Refresh the list.");
     if (tech.transporters.length && !inScope(v.transporter, tech.transporters))
       throw new BadRequestError(`${tech.fullName} does not work on this transporter.`);
-    const p = (await positions(db, companyId)).get(v.id);
+    const p = (await lastPositions(db, companyId)).get(v.id);
     const note = v.why.join(", ");
     const label = NEARBY_LABEL[input.kind];
     const tell = (link: string) =>
@@ -217,36 +271,7 @@ export const nearbyService = {
     }
 
     const one = inClient(ds!, v.customerId)!;
-    if (!canWriteRecords(one)) throw new ForbiddenError("You cannot plan visits for this client.");
-    await recordsService.save(
-      dsDbFor(one),
-      one,
-      await loadFleet(one),
-      null,
-      {
-        type: input.kind === "REMOVAL" ? "Device Removal" : input.kind === "REDO" ? "Redo Service" : "Service",
-        vid: v.code,
-        date: todayIn(one.client.timeZone),
-        time: "",
-        status: "Scheduled",
-        techName: tech.fullName,
-        po: "",
-        device: "",
-        newDevice: "",
-        deviceOwner: "",
-        removeTo: "",
-        leaving: false,
-        tampering: [],
-        checks: {},
-        hwCheck: {},
-        notes: note,
-        location: "",
-        gps: null,
-        sig: null,
-      },
-      { extra: { assignedTo: { id: tech.id, name: tech.fullName } } },
-    );
-    await tell("/ds/field");
+    await planVisit(db, one, await loadFleet(one), v, input.kind, tech, note);
     return { message: `${v.plate} is on ${tech.fullName}'s My work list.` };
   },
 };

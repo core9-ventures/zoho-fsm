@@ -70,12 +70,13 @@ export const clientsService = {
 
   async setActive(u: CurrentUser, id: string, isActive: boolean) {
     if (u.role !== "SUPER_ADMIN") throw new ForbiddenError("Only a Super Admin can change clients.");
-    if (!isActive && id === u.client.id) throw new ConflictError("Switch to another client before closing this one.");
     const c = await db(u).customer.findFirst({
       where: { id, companyId: u.client.companyId, legacyId: { not: null } },
       select: { id: true, name: true },
     });
     if (!c) throw new NotFoundError("Client", id);
+    const others = { companyId: u.client.companyId, legacyId: { not: null }, isActive: true, id: { not: id } };
+    if (!isActive && !(await db(u).customer.count({ where: others }))) throw new ConflictError("This is the last open client. Add or reopen another one first.");
     return withAuditNote(
       { action: isActive ? "Reopened a client" : "Closed a client", label: c.name, byName: u.fullName },
       () => db(u).customer.update({ where: { id }, data: { isActive, updatedById: u.id } }),

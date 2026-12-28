@@ -16,6 +16,7 @@ import { canSeeBilling, isPortalAdmin } from "@/lib/ds/permissions";
 import { todayIn } from "@/lib/ds/tz";
 import { BILLING_ACTS, billingPack, qLabel, type BillingAct } from "@/modules/ds/dnotes";
 import { quarterOf } from "@/modules/ds/fleet/derive";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Invoicing" };
@@ -63,6 +64,7 @@ export default async function InvoicingPage({ searchParams }: { searchParams: Pr
         one claim per vehicle per quarter (installed before the quarter began; a back-camera installation counts as a
         service; extra visits are not billed). The invoice itself is made outside the portal.
       </p>
+      <BotPanel bot="billing" />
       <form action={PATH} className="flex flex-wrap items-end gap-3">
         <label className="space-y-1 text-sm">
           <span>Quarter</span>

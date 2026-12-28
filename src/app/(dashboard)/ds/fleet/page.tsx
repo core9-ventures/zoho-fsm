@@ -15,6 +15,7 @@ import { canWriteRecords, fieldHidden } from "@/lib/ds/permissions";
 import { canMove } from "@/modules/ds/moves";
 import { REGIONS, type DerivedVehicle } from "@/modules/ds/fleet/derive";
 import { loadFleet } from "@/modules/ds/fleet";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Fleet" };
@@ -56,6 +57,7 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
           ) : undefined
         }
       />
+      <BotPanel bot="fleet" />
       <div className="num-strip">
         <Kpi label="Vehicles" value={vs.length} hint={`${tabs[1].count} transporters`} href={PATH} />
         <Kpi
@@ -131,7 +133,7 @@ function Vehicles({
     scope === "outside"
       ? fleet.vehicles.filter((v) => v.fleetStatus === "Not in register" && inT(v))
       : scope === "removed"
-        ? fleet.vehicles.filter((v) => v.fleetStatus === "Removed" && inT(v))
+        ? fleet.fRemoved
         : fleet.fVehicles;
   const match = (g: typeof f) => (v: DerivedVehicle) =>
     (!g.status || v.fleetStatus === g.status) &&
@@ -214,7 +216,7 @@ function Vehicles({
           },
           {
             value: "removed",
-            label: "Removed / history only",
+            label: "Removed",
             count: fr({ ...f, scope: "removed", status: "" }).length,
           },
         ]}
@@ -309,6 +311,11 @@ function Vehicles({
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={v.fleetStatus} />
+                    {!!v.archivedReason && (
+                      <p className="text-muted-foreground max-w-56 truncate text-xs" title={String(v.archivedReason)}>
+                        {String(v.archivedReason)}
+                      </p>
+                    )}
                   </TableCell>
                   {!hideDevice && (
                     <TableCell className="font-mono text-xs">

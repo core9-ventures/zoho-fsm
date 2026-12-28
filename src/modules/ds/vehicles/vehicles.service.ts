@@ -7,7 +7,7 @@ import { isTopAdmin } from "@/lib/roles";
 import { devicesService, type DeviceState } from "@/modules/ds/devices/devices.service";
 export type { DeviceState };
 import { regionFromCity } from "@/modules/ds/fleet/derive";
-import { deletedId, plateId } from "./vehicles.rules";
+import { deletedId, plateId, UNINSTALLED } from "./vehicles.rules";
 import type { VehicleInput } from "./vehicles.schema";
 
 export { plateId };
@@ -16,14 +16,21 @@ const blank = (s?: string) => (s ? s : null);
 const regionOf = (i: Pick<VehicleInput, "region" | "city">) => i.region || regionFromCity(i.city) || null;
 
 export const vehiclesService = {
-  /** legacy forms.js:241-261 new vehicle: it joins the register as a portal-created vehicle. */
-  async create(db: AppDb, user: CurrentUser, input: VehicleInput) {
+  /**
+   * legacy forms.js:241-261 new vehicle: it joins the register as a portal-created vehicle. `removed` adds one that
+   * has left already: its records can be kept, and it counts nowhere.
+   */
+  async create(db: AppDb, user: CurrentUser, input: VehicleInput, removed = false) {
     const code = plateId(input.plate);
     if (!code) throw new ConflictError("Enter a plate number.", { plate: ["Enter a plate number"] });
-    const exists = await db.vehicle.findFirst({ where: { code }, select: { id: true } });
+    const exists = await db.vehicle.findFirst({ where: { code }, select: { id: true, archived: true } });
+    if (exists?.archived)
+      throw new ConflictError(`${input.plate} is a removed vehicle. Open it under Vehicles, Removed, and press Bring back.`, {
+        plate: ["It is a removed vehicle"],
+      });
     if (exists) throw new ConflictError(`${input.plate} is already in the fleet.`, { plate: ["Already in the fleet"] });
     return withAuditNote(
-      { action: "Added a vehicle", label: input.plate, reason: input.reason, byName: user.fullName },
+      { action: removed ? "Added a removed vehicle" : "Added a vehicle", label: input.plate, reason: input.reason, byName: user.fullName },
       () =>
         db.vehicle.create({
           data: {
@@ -43,6 +50,7 @@ export const vehiclesService = {
             status: "Active",
             inRegister: true,
             created: true,
+            ...(removed && { archived: true, archivedReason: input.reason || "Added as a removed vehicle" }),
             source: "PORTAL",
           },
         }),
@@ -120,24 +128,26 @@ export const vehiclesService = {
     );
   },
 
-  /** Archive = removed from every list and counter, kept as history (legacy forms.js:258). */
+  /** Archive = "Remove" on screen: out of every vehicle list and counter, records kept (legacy forms.js:258). */
   archive(db: AppDb, user: CurrentUser, code: string, reason: string) {
     return vehiclesService.change(
       db,
       user,
       code,
       { archived: true, archivedReason: reason },
-      { action: "Archived a vehicle", reason },
+      { action: "Removed a vehicle", reason },
     );
   },
 
-  restore(db: AppDb, user: CurrentUser, code: string, reason: string) {
+  /** "Bring back": also for a vehicle that a visit marked as uninstalled. */
+  async restore(db: AppDb, user: CurrentUser, code: string, reason: string) {
+    const v = await db.vehicle.findFirst({ where: { code }, select: { status: true } });
     return vehiclesService.change(
       db,
       user,
       code,
-      { archived: false, archivedReason: null },
-      { action: "Restored a vehicle", reason },
+      { archived: false, archivedReason: null, ...(v?.status === UNINSTALLED && { status: "Active", created: true }) },
+      { action: "Brought back a vehicle", reason },
     );
   },
 
@@ -189,7 +199,7 @@ export const vehiclesService = {
       select: { id: true, code: true, invoiceId: true },
     });
     if (records.some((r) => r.invoiceId))
-      throw new ConflictError(`${v.plate} has jobs on an invoice, so it cannot be deleted. Archive it instead.`);
+      throw new ConflictError(`${v.plate} has jobs on an invoice, so it cannot be deleted. Remove it instead: its records are kept.`);
     const at = new Date();
     return db.$withTx(() =>
       withAuditNote(
