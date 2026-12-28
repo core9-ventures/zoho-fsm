@@ -7,7 +7,11 @@
  * Nothing is taken out because it is missing from the export; those vehicles are only listed.
  */
 
+/** The DriveSense (ADMS) account a row comes from: each one names its groups its own way. An uploaded file is "ul". */
+export type Account = "ul" | "mg" | "ne";
+
 export type ExportVehicle = {
+  account?: Account;
   plate: string;
   group: string;
   device: string;
@@ -28,8 +32,18 @@ const TRANSPORTER: Record<string, string> = { P_NLC: "NLC", Emirates_ESCS: "P_ES
 const NOT_OURS = new Set(["allied_transport"]);
 
 /** The client and fleet a DriveSense group belongs to; null for demo, prospect, "Removed_Devices" and others' groups. */
-export function groupTarget(group: string): GroupTarget | null {
+export function groupTarget(group: string, account: Account = "ul"): GroupTarget | null {
   const g = group.trim();
+  if (g.toUpperCase() === "POC") return { customerId: "poc", fleet: "", transporter: "" };
+  // Magnum fleets that are still kept in the Unilever account.
+  if (account === "ul" && /^((MS|MFG|TSD)_|Walls-Pool$|Celerity_Primary$)/i.test(g)) account = "mg";
+  if (account !== "ul") {
+    if (!g || /^remo\w*ed[_ ]devices/i.test(g) || /demo/i.test(g)) return null;
+    if (account === "ne") return { customerId: "ne", fleet: "Dedicated", transporter: g };
+    // Magnum: its groups are "TSD_Primary", "Walls-Pool", "Magnum_PC_KHI"; every other one is a distributor.
+    const fleet = /primary/i.test(g) ? "Primary" : /pool|(^|_)PC(_|$)/i.test(g) ? "Pool Car" : "Secondary";
+    return { customerId: "mg", fleet, transporter: g };
+  }
   if (NOT_OURS.has(g.toLowerCase())) return null;
   if (/^Allied_/i.test(g)) return { customerId: "al", fleet: "", transporter: g };
   if (g === "KKC") return { customerId: "kkc", fleet: "", transporter: "" };
@@ -40,6 +54,22 @@ export function groupTarget(group: string): GroupTarget | null {
     return { customerId: "ul", fleet: "Primary", transporter: TRANSPORTER[g] ?? g };
   if (g.startsWith("S_")) return { customerId: "ul", fleet: "Secondary", transporter: g };
   return null;
+}
+
+/**
+ * A device is on one vehicle only, but an account can still list it where it was before. Of the entries at different
+ * clients the newest one counts (same day: the client's own account before Unilever's). The newest rows come first.
+ */
+export function newestPerDevice(rows: ExportVehicle[]): ExportVehicle[] {
+  const own = (r: ExportVehicle) => (r.account && r.account !== "ul" ? 1 : 0);
+  const sorted = [...rows].sort((a, b) => b.installedOn.localeCompare(a.installedOn) || own(b) - own(a) || a.plate.localeCompare(b.plate));
+  const at = new Map<string, string>();
+  return sorted.filter((r) => {
+    const client = groupTarget(r.group, r.account)?.customerId;
+    if (!client || !r.device) return true;
+    if (!at.has(r.device)) at.set(r.device, client);
+    return at.get(r.device) === client;
+  });
 }
 
 /** "TBC-<plate>" stands for a device whose serial number was not known yet; it is not a device of its own. */
@@ -122,7 +152,7 @@ export function planFleetExport(
   const done = new Set<string>();
   const fitted = new Map<string, string>(); // vehicle → device in the export
   for (const r of rows) {
-    const target = groupTarget(r.group);
+    const target = groupTarget(r.group, r.account);
     let code = plateId(r.plate);
     if (!target || !code || !r.device) continue;
     if (!vmap.has(code)) {

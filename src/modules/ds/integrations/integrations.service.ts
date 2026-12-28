@@ -1,7 +1,7 @@
 import "server-only";
 import { createDb, systemDb, tenantContext } from "@/lib/ds/db";
 import { logger } from "@/lib/ds/logger";
-import { hetuEveryMinutes, hetuSettings } from "./hetu-sql";
+import { hetuAccounts, hetuAccountStatus, hetuEveryMinutes } from "./hetu-sql";
 import { syncHetu, type HetuSummary } from "./hetu-sync";
 import { companiesOf, importJobTracker, readLast, type JobsClient, type JobTrackerSummary } from "./jobtracker";
 import { syncZoho, zohoEveryMinutes, type ZohoSummary } from "./zoho";
@@ -36,7 +36,8 @@ export const jobTrackerEveryMinutes = () => Math.max(5, Number(process.env.JOBTR
 async function hetuStatus() {
   const client = await jobsClientRef();
   return {
-    on: !!hetuSettings(),
+    on: !!hetuAccounts().length,
+    accounts: hetuAccountStatus(),
     last: client && (await readLast<HetuSummary>(createDb(tenantContext(client, null, null)), "hetu_last")),
     everyMinutes: hetuEveryMinutes(),
   };
@@ -105,11 +106,11 @@ export function startIntegrationJobs() {
     setInterval(pullJobTracker, jobTrackerEveryMinutes() * 60_000);
     logger.info({ everyMinutes: jobTrackerEveryMinutes() }, "jobtracker.schedule_on");
   }
-  if (hetuSettings()) {
+  if (hetuAccounts().length) {
     const run = () => void runHetuSync().catch((err) => logger.error({ err: String(err) }, "hetu.sync_failed"));
     setTimeout(run, 40_000);
     setInterval(run, hetuEveryMinutes() * 60_000);
-    logger.info({ everyMinutes: hetuEveryMinutes() }, "hetu.schedule_on");
+    logger.info({ everyMinutes: hetuEveryMinutes(), accounts: hetuAccounts().map((a) => a.key) }, "hetu.schedule_on");
   }
   // Always scheduled: each run checks whether Zoho is connected, so connecting in the portal needs no restart.
   setTimeout(runZohoSync, 30_000);

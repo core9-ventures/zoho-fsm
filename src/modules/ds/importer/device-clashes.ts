@@ -9,7 +9,14 @@
  */
 
 export type InstalledDevice = { customerId: string; serial: string; vid: string; plate: string; installedOn: string };
-export type FileEntry = { plate: string; group: string; device: string; installedOn: string };
+export type FileEntry = {
+  plate: string;
+  group: string;
+  device: string;
+  installedOn: string;
+  /** The client the entry belongs to: decides when both clients have this plate. */
+  client?: string;
+};
 
 export type DeviceClash = {
   serial: string;
@@ -48,7 +55,8 @@ export function planDeviceClashes(installed: InstalledDevice[], files: FileEntry
       keep = null;
       why = `DriveSense lists it under ${f.group} (${f.installedOn})`;
     } else {
-      keep = list.find((d) => plateId(d.plate) === plateId(f.plate)) ?? null;
+      const same = list.filter((d) => plateId(d.plate) === plateId(f.plate));
+      keep = same.find((d) => d.customerId === f.client) ?? same[0] ?? null;
       why = keep
         ? `DriveSense shows it on ${f.plate} since ${f.installedOn}`
         : `DriveSense shows it on ${f.plate}, which neither client has`;
