@@ -3,6 +3,7 @@ import { createDb, systemDb, tenantContext, type AppDb } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { formatIn, todayIn } from "@/lib/tz";
 import { dateOrNull } from "@/lib/validation";
+import { LIST_KEY, type SavedList } from "@/modules/ds/bots/inventory.rules";
 import { addDays, maintenanceService, type GenerationResult } from "@/modules/maintenance";
 
 /** Local hour (in the company time zone) at which the daily jobs run. */
@@ -115,14 +116,29 @@ export async function invoiceReminders(db: AppDb, companyId: string, now = new D
   return { reminded };
 }
 
+/** Inventory bot: a list of sold devices that still waits for an Approve is brought up again, once a week per client. */
+export async function deviceListReminders(db: AppDb, companyId: string, now = new Date()) {
+  const lists = await db.customerSetting.findMany({ where: { key: LIST_KEY }, select: { value: true, customer: { select: { name: true } } } });
+  let told = 0;
+  for (const { value, customer } of lists) {
+    const left = (value as unknown as SavedList).rows?.length ?? 0;
+    const title = `Inventory bot, ${customer.name}`;
+    if (!left || (await alreadyTold(db, "/ds/inventory", title, new Date(now.getTime() - 7 * 86_400_000)))) continue;
+    await notifyStaff(db, companyId, { title, body: `${left} sold device${left === 1 ? "" : "s"} still to approve or decide.`, link: "/ds/inventory" });
+    told++;
+  }
+  return told;
+}
+
 /** Everything one company needs each morning, in its own time zone. Safe to run again. */
 export async function runCompanyDaily(companyId: string, now = new Date()) {
   const db = createDb(tenantContext(companyId, null));
   const maintenance: GenerationResult = await maintenanceService.generateDue(db);
   const overdue = await overdueScan(db, companyId, now);
   const reminders = await invoiceReminders(db, companyId, now);
-  logger.info({ companyId, created: maintenance.created.length, ...overdue, ...reminders }, "automation.company_daily");
-  return { maintenance, overdue, reminders };
+  const deviceLists = await deviceListReminders(db, companyId, now);
+  logger.info({ companyId, created: maintenance.created.length, ...overdue, ...reminders, deviceLists }, "automation.company_daily");
+  return { maintenance, overdue, reminders, deviceLists };
 }
 
 /** Deletes technician GPS points older than the retention window (all companies). */

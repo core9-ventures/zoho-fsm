@@ -14,7 +14,9 @@ import { canWriteDevices } from "@/lib/ds/permissions";
 import { formatIn } from "@/lib/ds/tz";
 import { cn } from "@/lib/ds/utils";
 import { INV_CATS, STAGES } from "@/modules/ds/fleet/derive";
+import { InventoryBot } from "./_components/inventory-bot";
 import { ZohoTickets } from "./_components/zoho-tickets";
+import { canUseInventoryBot, inventoryBot } from "@/modules/ds/bots";
 import { zohoTickets } from "@/modules/ds/integrations/zoho-tickets";
 import { loadFleet } from "@/modules/ds/fleet";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
@@ -53,6 +55,9 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         current={tab}
         hrefFor={(k) => urlWith(PATH, { tab: k === "stock" ? "" : k })}
       />
+      {tab !== "log" && canUseInventoryBot(user) && (
+        <InventoryBot state={await inventoryBot.state(user, db)} repairHref={`${PATH}?stage=${encodeURIComponent("Awaiting Repair,Under Repair")}`} />
+      )}
       {tab === "log" ? <MoveLog user={user} fleet={fleet} /> : <Stock fleet={fleet} params={params} user={user} />}
       {tab !== "log" && <RepairTickets user={user} />}
     </div>
