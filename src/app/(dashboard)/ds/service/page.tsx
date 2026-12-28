@@ -41,6 +41,7 @@ import { zohoTickets } from "@/modules/ds/integrations/zoho-tickets";
 import { dbFor } from "@/lib/ds/auth";
 import { periodLabel } from "@/modules/ds/fleet/period";
 import { loadFleet, sortEntries, type Fleet } from "@/modules/ds/fleet";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Service" };
@@ -167,6 +168,7 @@ function Cycle({ fleet, params, act }: { fleet: Fleet; params: SP; act: Fleet["f
   const rc = facet(fr({ ...f, rag: "" }), (v) => v.rag);
   return (
     <div className="space-y-4">
+      <BotPanel bot="service" />
       <div className="num-strip">
         <Kpi
           label="Due this quarter"

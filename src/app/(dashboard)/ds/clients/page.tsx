@@ -3,20 +3,24 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ClientCard } from "./client-card";
+import { AddClient, ClientList } from "./manage-clients";
 import { JobRow } from "../../home/office-home";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth";
+import { requireUser as requireDsUser } from "@/lib/ds/auth";
+import { CLIENTS_PAGE } from "@/lib/ds/client-tabs";
+import { clientsService } from "@/modules/ds/clients";
 import { clientCards, homeOf, viewerOf, workPages, type HomeView } from "@/modules/overview";
 
 export const metadata: Metadata = { title: "Clients" };
 
 /** Every client this person may open, one card each and never added together. Shown when no client tab is open. */
-export default async function ClientsPage() {
+export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
   const user = await requireUser();
   const { shell, ds, menu, context } = await viewerOf(user);
-  if (!shell || !ds || shell.customer || shell.field || ds.clients.length < 2) redirect(shell?.home ?? "/");
-  const addHref = shell.addsClients && shell.nav.some((n) => n.key === "admin") ? "/ds/admin?tab=clients" : undefined;
+  if (!shell || !ds || shell.customer || shell.field || (ds.clients.length < 2 && !shell.addsClients)) redirect(shell?.home ?? "/");
+  const adds = shell.addsClients && shell.nav.some((n) => n.key === "admin");
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -24,9 +28,9 @@ export default async function ClientsPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
           <p className="text-muted-foreground text-sm">Open one to work on it</p>
         </div>
-        {addHref && (
+        {adds && (
           <Button asChild variant="outline">
-            <Link href={addHref}>Add a new client</Link>
+            <Link href={`${CLIENTS_PAGE}?add=1`}>Add a new client</Link>
           </Button>
         )}
       </div>
@@ -36,6 +40,14 @@ export default async function ClientsPage() {
       <Suspense>
         <Shared view={homeOf(menu.filter((m) => workPages(m).length > 0), context)} />
       </Suspense>
+      {adds && (
+        <>
+          <AddClient open={(await searchParams).add === "1"} />
+          <Suspense>
+            <Manage />
+          </Suspense>
+        </>
+      )}
     </div>
   );
 }
@@ -67,6 +79,8 @@ async function Cards({ cards }: { cards: ReturnType<typeof clientCards> }) {
     </>
   );
 }
+
+const Manage = async () => <ClientList clients={await clientsService.list(await requireDsUser())} />;
 
 async function Shared({ view }: { view: Promise<HomeView> }) {
   const { shared } = await view;

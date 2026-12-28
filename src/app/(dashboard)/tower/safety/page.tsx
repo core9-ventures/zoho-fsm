@@ -22,6 +22,7 @@ import {
   type Severity,
   type TowerVehicleRow,
 } from "@/modules/tower";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Safety alerts" };
@@ -92,6 +93,7 @@ export default async function TowerSafetyPage({ searchParams }: { searchParams: 
         label="Client"
         items={clients.map((c) => ({ label: c.shortName ?? c.name, href: link({ customer: c.id }), on: client?.id === c.id }))}
       />
+      <BotPanel bot="safety" />
       <Counters
         items={[
           {

@@ -9,8 +9,6 @@ import { DriveSenseUpload } from "./_components/drivesense-upload";
 import { RejectCorrection, RemoveStaffName, StaffNameForm } from "./_components/admin-controls";
 import { BrandLogo, DefaultDesign, LayoutEditor } from "./_components/layout-editor";
 import { DEFAULT_DESIGN, isDesign } from "@/lib/ds/design";
-import { AddClient, ClientActive } from "./_components/client-admin";
-import { clientsService } from "@/modules/ds/clients";
 import { integrationStatus } from "@/modules/ds/integrations";
 import { IntegrationsAdmin } from "./_components/integrations-admin";
 import { RestoreButton } from "@/components/ds/domain/restore-button";
@@ -21,6 +19,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requireUser } from "@/lib/ds/auth";
 import { applyLayout, NAV } from "@/lib/ds/nav";
+import { CLIENTS_PAGE } from "@/lib/ds/client-tabs";
 import { can, isPortalAdmin } from "@/lib/ds/permissions";
 import { formatIn } from "@/lib/ds/tz";
 import { DATASETS, getBrand, getLayout, staffNames } from "@/modules/ds/admin";
@@ -37,6 +36,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   if (!isPortalAdmin(user)) redirect("/ds/dashboard");
   const db = dbFor(user);
   const tab = sp(params, "tab") || "export";
+  // Clients are added and closed where none is open.
+  if (tab === "clients") redirect(CLIENTS_PAGE);
   const tz = user.client.timeZone;
   const tabs = [
     { key: "export", label: "Export center" },
@@ -48,7 +49,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     { key: "brand", label: "Brand" },
     { key: "archived", label: "Archived" },
     ...(user.role === "SUPER_ADMIN" ? [{ key: "delete", label: "Delete" }] : []),
-    ...(user.role === "SUPER_ADMIN" ? [{ key: "clients", label: "Clients" }] : []),
     ...(user.role === "SUPER_ADMIN" ? [{ key: "integrations", label: "Job Tracker & Zoho" }] : []),
     ...(user.role === "SUPER_ADMIN" ? [{ key: "backup", label: "Backup" }] : []),
   ];
@@ -164,46 +164,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   } else if (tab === "integrations" && user.role === "SUPER_ADMIN") {
     const st = await integrationStatus(db, user.client.key);
     body = <IntegrationsAdmin clientName={user.client.name} tz={tz} jobTracker={st.jobTracker} zoho={st.zoho} hetu={st.hetu} />;
-  } else if (tab === "clients" && user.role === "SUPER_ADMIN") {
-    const clients = await clientsService.list(user);
-    body = (
-      <div className="space-y-4">
-        <Panel title="Clients">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {["Id", "Name", "Time zone", "Currency", "Status", ""].map((h) => (
-                  <TableHead key={h}>{h}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {clients.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell className="font-mono">{c.key}</TableCell>
-                  <TableCell>{c.name}</TableCell>
-                  <TableCell>{c.timeZone}</TableCell>
-                  <TableCell>{c.currency}</TableCell>
-                  <TableCell>
-                    <StatusBadge status={c.isActive ? "Active" : "Closed"} />
-                  </TableCell>
-                  <TableCell>
-                    <ClientActive id={c.id} isActive={c.isActive} current={c.id === user.client.id} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Panel>
-        <Panel title="Add a client">
-          <p className="text-muted-foreground mb-3 text-sm">
-            A new client starts empty: its fleet, records and invoices are kept apart from every other client. Give
-            people access on the Users page (tick the client), then switch to it from the client menu at the top.
-          </p>
-          <AddClient />
-        </Panel>
-      </div>
-    );
   } else if (tab === "archived") {
     const fleet = await loadFleet(user);
     const vs = fleet.archivedVehicles.filter(
@@ -310,7 +270,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Clients and integrations" />
+      <PageHeader title="Data and integrations" />
 
       <ScreenWidgets />
       <LinkTabs tabs={tabs} current={tab} hrefFor={(k) => urlWith(PATH, { tab: k === "export" ? "" : k })} />

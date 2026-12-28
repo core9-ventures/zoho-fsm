@@ -523,7 +523,7 @@ export function derive(input: DeriveInput) {
       ? v.devices.length
         ? "Active"
         : "Pending Installation"
-      : v.status === "Not in device register"
+      : v.status === "Not in device register" && !v.archived
         ? "Not in register"
         : "Removed";
     const ins = rs.filter(

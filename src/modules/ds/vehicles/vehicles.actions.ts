@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { runAction } from "@/lib/ds/action";
 import type { CurrentUser } from "@/lib/ds/auth";
+import { ForbiddenError } from "@/lib/ds/errors";
 import { canWrite, canWriteRecords, isPortalAdmin } from "@/lib/ds/permissions";
 import type { DeviceState } from "./vehicles.service";
 import { loadFleet } from "@/modules/ds/fleet";
@@ -16,15 +17,16 @@ const done = <T>(r: T) => {
 };
 
 /** Add (code null) or edit a vehicle. Old portal: saving a vehicle needs `create` (S.canWrite). */
-export async function saveVehicleAction(code: string | null, input: VehicleInput) {
+export async function saveVehicleAction(code: string | null, input: VehicleInput, removed = false) {
   return done(
     await runAction(
-      { access: canWriteRecords, input: z.object({ code: z.string().nullable(), data: vehicleSchema }) },
-      { code, data: input },
+      { access: canWriteRecords, input: z.object({ code: z.string().nullable(), data: vehicleSchema, removed: z.boolean() }) },
+      { code, data: input, removed },
       async ({ db, user, input }) => {
+        if (input.removed && !isPortalAdmin(user)) throw new ForbiddenError("Only an admin can add a removed vehicle.");
         const v = input.code
           ? await vehiclesService.update(db, user, input.code, input.data)
-          : await vehiclesService.create(db, user, input.data);
+          : await vehiclesService.create(db, user, input.data, input.removed);
         return { code: v.code };
       },
     ),

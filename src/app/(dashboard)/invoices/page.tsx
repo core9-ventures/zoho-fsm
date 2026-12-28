@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { UrlSelect } from "@/components/data-table/url-select";
@@ -53,6 +54,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Sea
         </div>
         <ExportButton exportUrl="/api/v1/invoices/export" />
       </div>
+
+      <BotPanel bot="invoices" />
 
       <div className="num-strip">
         {stats.map((s) => (

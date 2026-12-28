@@ -191,13 +191,16 @@ export function AskPanel() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-1.5">
-          <Sparkles className="size-4" /> Ask
+        <Button variant="ghost" size="sm" className="gap-1.5" aria-label="Core9 Assistant">
+          <Sparkles className="size-4" />
+          <span>
+            <span className="hidden lg:inline">Core9 </span>Assistant
+          </span>
         </Button>
       </SheetTrigger>
       <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
         <SheetHeader>
-          <SheetTitle>Ask about the fleet</SheetTitle>
+          <SheetTitle>Core9 Assistant</SheetTitle>
         </SheetHeader>
         <div className="flex-1 space-y-3 overflow-y-auto px-4">
           {limits?.configured === false && (

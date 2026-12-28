@@ -28,6 +28,7 @@ import { CompleteHeldButton } from "./complete-held-button";
 import { deviceOptionsService } from "@/modules/device-options";
 import { SourceTabs } from "./source-tabs";
 import { getCurrentUser as getDsUser } from "@/lib/ds/auth";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Installations" };
@@ -114,6 +115,7 @@ export default async function InstallationsPage({ searchParams }: { searchParams
 
       {ds && <SourceTabs current="fsm" />}
 
+      <BotPanel bot="installations" />
       <div className="num-strip" aria-label="Counts">
         {cards.map((c) => (
           <Link

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DispatchBoard } from "./dispatch-board";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { boardQuerySchema, schedulingService } from "@/modules/scheduling";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Dispatch board" };
@@ -26,6 +27,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Sea
         </p>
       </div>
 
+      <BotPanel bot="dispatch" />
       <ScreenWidgets />
       <DispatchBoard board={board} />
     </div>

@@ -4,7 +4,7 @@ import { VehicleForm } from "@/components/ds/domain/vehicle-form";
 import { PageHeader } from "@/components/ds/domain/widgets";
 import { requireUser } from "@/lib/ds/auth";
 import { fleetTypes } from "@/lib/ds/clients";
-import { canWriteRecords } from "@/lib/ds/permissions";
+import { canWriteRecords, isPortalAdmin } from "@/lib/ds/permissions";
 import { loadFleet } from "@/modules/ds/fleet";
 
 export const metadata: Metadata = { title: "Add vehicle" };
@@ -22,8 +22,7 @@ export default async function NewVehiclePage() {
         initial={{ plate: "" }}
         transporters={transporters}
         fleetTypes={fleetTypes(user.client)}
-        canArchive={false}
-        archived={false}
+        canAddRemoved={isPortalAdmin(user)}
       />
     </div>
   );

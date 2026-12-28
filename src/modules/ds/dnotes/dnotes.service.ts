@@ -65,16 +65,16 @@ export async function billingPack(user: CurrentUser, act: BillingAct, q?: string
   return { fleet, notes, quarters, quarter, rows, all };
 }
 
-/** Stamp the quarter's not-yet-billed vehicles as billed today, or take the stamps of that quarter and activity off. */
-export async function setBilled(user: CurrentUser, act: BillingAct, q: string, on: boolean) {
+/** Stamp the quarter's not-yet-billed vehicles as billed today (`only`: these stamp keys), or take the stamps of that quarter and activity off. */
+export async function setBilled(user: CurrentUser, act: BillingAct, q: string, on: boolean, only?: ReadonlySet<string>) {
   const db = dbFor(user);
   const { rows, all, quarter } = await billingPack(user, act, q);
   if (!quarter || quarter !== q) throw new NotFoundError("Quarter", q);
   const stamps = await loadStamps(db);
   const mine = (stamps[q] ??= {});
   const at = todayIn(user.client.timeZone);
+  const open = rows.filter((r) => !r.billed && (!only || only.has(stampKey(r))));
   if (on) {
-    const open = rows.filter((r) => !r.billed);
     if (!open.length) throw new BadRequestError("Every vehicle in this list is already marked as billed.");
     for (const r of open) mine[stampKey(r)] = { at, by: user.fullName };
   } else for (const r of all) delete mine[stampKey(r)];
@@ -86,7 +86,7 @@ export async function setBilled(user: CurrentUser, act: BillingAct, q: string, o
     stamps,
     on ? `Marked ${qLabel(q)} as billed` : `Cleared the billed stamp of ${qLabel(q)}`,
   );
-  return { count: on ? rows.filter((r) => !r.billed).length : all.length };
+  return { count: on ? open.length : all.length };
 }
 
 /** One PDF with every delivery challan of the listed vehicles, in list order, the plate printed on each page. */

@@ -12,6 +12,7 @@ import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/au
 import { hasPermission } from "@/lib/permissions";
 import { ndSourceIsLive } from "@/modules/nd";
 import { HEALTH_TABS, inHealthTab, OFFLINE_AGES, offlineAge, TOWER_HOURS, towerService, towerView, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
+import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
 export const metadata: Metadata = { title: "Vehicle health" };
@@ -59,6 +60,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
         label="Client"
         items={clients.map((c) => ({ label: c.shortName ?? c.name, href: link({ customer: c.id }), on: client?.id === c.id }))}
       />
+      <BotPanel bot="health" />
       <FleetPulse rows={rows} client={client?.name ?? "the fleet"} age={age} link={link} />
       <ScreenWidgets counters={false} />
       <Tabs label="Vehicle health lists" current={tab} tabs={HEALTH_TABS.map((t) => ({ ...t, count: count(t.key), href: link({ tab: t.key, age: "" }) }))} />

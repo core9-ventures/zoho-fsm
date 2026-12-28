@@ -291,7 +291,7 @@ const BUILD: Record<string, Build> = {
   },
   "/ds/fleet": async ({ lists }) => {
     const l = await lists();
-    return [l.vehicles("Vehicles", l.fleet.fVehicles)];
+    return [l.vehicles("Vehicles", l.fleet.fVehicles), l.vehicles("Removed vehicles", l.fleet.fRemoved)];
   },
   "/ds/service": async ({ lists }) => {
     const l = await lists();

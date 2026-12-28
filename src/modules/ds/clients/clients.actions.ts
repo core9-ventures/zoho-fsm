@@ -18,7 +18,7 @@ export async function createClientAction(input: ClientInput) {
 
 export async function setClientActiveAction(id: string, isActive: boolean) {
   const r = await runAction(
-    { access: superAdmin, input: z.object({ id: z.string().max(20), isActive: z.boolean() }) },
+    { access: superAdmin, input: z.object({ id: z.string().min(1).max(40), isActive: z.boolean() }) },
     { id, isActive },
     ({ user, input }) => clientsService.setActive(user, input.id, input.isActive),
   );

@@ -135,11 +135,15 @@ export const loadFleet = cache(async (user: CurrentUser) => {
     return !!v && inScope(v.transporter, scope);
   };
   const fVehicles = d.vehicles.filter((v) => v.inFleet && inScope(v.transporter, scope));
+  /** Taken out by a person, or marked as uninstalled by a visit: records only, in no vehicle counter. */
+  const fRemoved = [...d.archivedVehicles, ...d.vehicles.filter((v) => v.fleetStatus === "Removed")]
+    .filter((v) => inScope(v.transporter, scope))
+    .sort((a, b) => a.plate.localeCompare(b.plate));
   const fRecords = d.live.filter((r) => vOk(r.vid));
   const fCases = fieldHidden(user, "tamper") ? [] : d.cases.filter((c) => vOk(c.vid));
   const fDevices = d.devices.filter((dv) => !scope.length || (dv.vid && vOk(dv.vid)));
 
-  return { ...d, today, scope, vOk, fVehicles, fRecords, fCases, fDevices, recordExtra, many, nameOf, deviceClient };
+  return { ...d, today, scope, vOk, fVehicles, fRemoved, fRecords, fCases, fDevices, recordExtra, many, nameOf, deviceClient };
 });
 
 export type Fleet = Awaited<ReturnType<typeof loadFleet>>;

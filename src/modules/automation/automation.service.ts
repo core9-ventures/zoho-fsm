@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import { formatIn, todayIn } from "@/lib/tz";
 import { dateOrNull } from "@/lib/validation";
 import { LIST_KEY, type SavedList } from "@/modules/ds/bots/inventory.rules";
+import { NOT_REMOVED } from "@/modules/ds/vehicles/vehicles.rules";
 import { addDays, maintenanceService, type GenerationResult } from "@/modules/maintenance";
 
 /** Local hour (in the company time zone) at which the daily jobs run. */
@@ -130,6 +131,30 @@ export async function deviceListReminders(db: AppDb, companyId: string, now = ne
   return told;
 }
 
+/** The bots prepare work on their screens; once a week the office is told how much of it waits for an Approve. */
+export async function botReminders(db: AppDb, companyId: string, now = new Date()) {
+  const title = "Bots: ";
+  if (await alreadyTold(db, "/home", title, new Date(now.getTime() - 7 * 86_400_000 + 3_600_000))) return false;
+  const [jobs, approvals, unbilled, offline] = await Promise.all([
+    db.workOrder.count({ where: { status: "NEW" } }),
+    db.installation.count({ where: { status: "IN_APPROVAL" } }),
+    db.workOrder.count({ where: { status: "CLOSED", lines: { some: { deletedAt: null } }, invoices: { none: { status: { not: "VOID" }, deletedAt: null } } } }),
+    // Only fresh readings: old ones say nothing about today.
+    db.towerVehicle.count({
+      where: { vehicle: NOT_REMOVED, outAt: null, found: true, checkedAt: { gte: new Date(now.getTime() - 2 * 86_400_000) }, lastSeenAt: { lt: new Date(now.getTime() - 10 * 86_400_000) } },
+    }),
+  ]);
+  const parts = [
+    jobs && `${jobs} jobs without a technician`,
+    approvals && `${approvals} installations to approve`,
+    unbilled && `${unbilled} closed jobs without an invoice`,
+    offline && `${offline} vehicles offline for more than 10 days`,
+  ].filter(Boolean);
+  if (!parts.length) return false;
+  await notifyStaff(db, companyId, { title: `${title}work waits for you`, body: `${parts.join(", ")}.`, link: "/home" });
+  return true;
+}
+
 /** Everything one company needs each morning, in its own time zone. Safe to run again. */
 export async function runCompanyDaily(companyId: string, now = new Date()) {
   const db = createDb(tenantContext(companyId, null));
@@ -137,8 +162,9 @@ export async function runCompanyDaily(companyId: string, now = new Date()) {
   const overdue = await overdueScan(db, companyId, now);
   const reminders = await invoiceReminders(db, companyId, now);
   const deviceLists = await deviceListReminders(db, companyId, now);
-  logger.info({ companyId, created: maintenance.created.length, ...overdue, ...reminders, deviceLists }, "automation.company_daily");
-  return { maintenance, overdue, reminders, deviceLists };
+  const bots = await botReminders(db, companyId, now);
+  logger.info({ companyId, created: maintenance.created.length, ...overdue, ...reminders, deviceLists, bots }, "automation.company_daily");
+  return { maintenance, overdue, reminders, deviceLists, bots };
 }
 
 /** Deletes technician GPS points older than the retention window (all companies). */
