@@ -41,6 +41,30 @@ export function weekNote(now: number, before: number) {
   return pct === 0 ? "Same as the week before" : `${Math.abs(pct)}% ${pct > 0 ? "more" : "fewer"} than the week before`;
 }
 
+/** Urgent work first, then the most of it. */
+const byNeed = (a: Job, b: Job) => Number(b.urgent) - Number(a.urgent) || Number(b.value) - Number(a.value) || 0;
+
+/** A client on the Clients page. `online` and `jobs` are the ones of its own Home. */
+export type ClientCardView = { client: { id: string; key: string; name: string }; online: Fact | null; jobs: Pick<Job, "value" | "action" | "urgent">[] };
+/** Jobs named on a card. */
+const ON_CARD = 3;
+
+/** Every client of this person on its own, from one read of the vehicles. */
+export async function clientCards(c: OverviewContext): Promise<{ clients: ClientCardView[]; failed: boolean }> {
+  const failed: string[] = [];
+  const rows = c.open("/tower/health") ? await settled("Vehicle health", failed, towerService.health(dbFor(c.user), c.user)) : null;
+  const clients = (c.ds?.clients ?? []).map((client): ClientCardView => {
+    const card = { id: client.id, key: client.key, name: client.name };
+    if (!rows) return { client: card, online: null, jobs: [] };
+    const { keep } = towerScope({ client, viewFleets: [] });
+    const own: HomeView = { facts: [], jobs: { visit: [], call: [], office: [] }, shared: [], failed: [] };
+    health(own, rows.filter((r) => r.customerId === client.id && (!keep || keep(r))));
+    const jobs = Object.values(own.jobs).flat().sort(byNeed).slice(0, ON_CARD);
+    return { client: card, online: own.facts[0], jobs: jobs.map(({ value, action, urgent }) => ({ value, action, urgent })) };
+  });
+  return { clients, failed: failed.length > 0 };
+}
+
 /** Home for the office: one client, what waits for whom, and apart from that what all clients share. */
 export async function homeOf(modules: MenuModule[], c: OverviewContext): Promise<HomeView> {
   const out: HomeView = { facts: [], jobs: { visit: [], call: [], office: [] }, shared: [], failed: [] };
@@ -84,7 +108,6 @@ export async function homeOf(modules: MenuModule[], c: OverviewContext): Promise
       else out.jobs[k.who ?? "office"].push(job);
     }
   });
-  const byNeed = (a: Job, b: Job) => Number(b.urgent) - Number(a.urgent) || Number(b.value) - Number(a.value) || 0;
   for (const list of [...Object.values(out.jobs), out.shared]) list.sort(byNeed);
   return out;
 }

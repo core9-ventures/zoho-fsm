@@ -6,7 +6,7 @@ vi.mock("@/lib/auth", () => ({ dbFor: () => ({}) }));
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn() } }));
 vi.mock("@/modules/overview/overview.service", () => ({ dashOf: mocks.dashOf, fleetOf: mocks.fleetOf }));
 vi.mock("@/modules/tower", async () => ({ ...(await import("@/modules/tower/tower.rules")), towerScope: () => ({}), towerService: mocks }));
-const { homeOf, weekNote } = await import("@/modules/overview/home");
+const { clientCards, homeOf, weekNote } = await import("@/modules/overview/home");
 
 const at = new Date("2026-12-20T10:00:00Z");
 const car = (plate: string, state: string, daysAway = 0, blocked = 0) => ({
@@ -59,6 +59,21 @@ describe("Home for the office", () => {
       ["Serviced this quarter", "Not known"],
       ["Driving alerts, last 7 days", "70"],
     ]);
+  });
+
+  it("gives every client a card of its own vehicles, urgent work first", async () => {
+    const of = (customerId: string, row: object) => ({ ...row, customerId });
+    mocks.health.mockResolvedValue([of("1", car("A", "WORKING")), of("1", car("B", "OFFLINE", 5)), of("1", car("C", "OFFLINE", 20)), of("2", car("D", "WORKING"))]);
+    const c = { ...context("ul"), ds: { clients: [{ id: "1", key: "ul", name: "One" }, { id: "2", key: "mg", name: "Two" }, { id: "3", key: "x", name: "New" }] } } as unknown as Args[1];
+    const { clients, failed } = await clientCards(c);
+    expect(failed).toBe(false);
+    expect(clients.map((x) => [x.client.name, x.online?.value, x.jobs.map((j) => j.action)])).toEqual([
+      ["One", "33%", ["Plan a redo", "Ask why the vehicle is offline"]],
+      ["Two", "100%", []],
+      ["New", "Not known", []],
+    ]);
+    mocks.health.mockRejectedValue(new Error("down"));
+    expect((await clientCards(c)).clients).toHaveLength(3);
   });
 
   it("names a part that could not be read and still shows the rest", async () => {

@@ -23,6 +23,7 @@ import { WaitingVisits } from "@/components/ds/layout/waiting-visits";
 import { LiveUpdates } from "@/components/ds/layout/live-updates";
 import { BackToOffice } from "@/components/ds/layout/view-switch";
 import { APP_NAME } from "@/lib/app-name";
+import { CLIENTS_PAGE } from "@/lib/ds/client-tabs";
 import type { Design } from "@/lib/ds/design";
 import type { DsShell } from "@/lib/ds/shell";
 import { WidgetFrame } from "@/components/overview/screen-widgets";
@@ -51,9 +52,13 @@ export function AppShell({
   const pathname = usePathname();
   const onDs = !!ds && (pathname === "/ds" || pathname.startsWith("/ds/"));
   const hasDsMenu = !!ds && ds.nav.length > 0;
-  const tools = hasDsMenu && !ds.field;
+  const office = hasDsMenu && !ds.field;
+  const clientTabs = office && ds.clients.length > 1;
+  // The Clients page belongs to no client, so nothing of the last one is shown around it.
+  const onClients = clientTabs && pathname === CLIENTS_PAGE;
+  const tools = office && !onClients;
   const menu = useMemo(() => menuOfClient(menuOf(user, ds), ds, pathname), [user, ds, pathname]);
-  const clientTabs = tools && ds.clients.length > 1;
+  const modules = onClients ? [] : menu;
   const excel = exportFor(user, ds, menu, pathname);
   const frame = useMemo(
     () => ({ menu, on: widgetsFor(user, ds), scope: [user.email, ds?.customerId, ...(ds?.fleet ?? [])].join("|"), excel: excel?.inPage ? pathname : undefined }),
@@ -71,7 +76,7 @@ export function AppShell({
           <SheetHeader>
             <SheetTitle>{APP_NAME}</SheetTitle>
           </SheetHeader>
-          <PhoneMenu menu={menu} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+          <PhoneMenu key={String(onClients)} menu={modules} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>
       <div className="flex h-svh min-w-0 flex-1 flex-col">
@@ -81,6 +86,7 @@ export function AppShell({
             customerId={ds.customerId}
             userId={ds.userId}
             home={ds.home}
+            onClients={onClients}
             addHref={ds.addsClients && ds.nav.some((n) => n.key === "admin") ? "/ds/admin?tab=clients" : undefined}
           />
         )}
@@ -89,19 +95,21 @@ export function AppShell({
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            className={onClients ? "hidden" : "md:hidden"}
             aria-label="Open menu"
             onClick={() => setMobileOpen(true)}
           >
             <Menu className="size-5" />
           </Button>
-          <Link href={menu[0]?.pages[0].tabs[0].href ?? "/account"} className="mr-2 hidden shrink-0 items-center gap-2 md:flex">
+          <Link href={onClients ? CLIENTS_PAGE : (menu[0]?.pages[0].tabs[0].href ?? "/account")} className="mr-2 hidden shrink-0 items-center gap-2 md:flex">
             <Logo className="size-8 rounded-md text-sm" />
             <span className="ds-num hidden font-semibold lg:inline">{APP_NAME}</span>
           </Link>
           {/* These shrink on narrow screens so the right-hand buttons always fit. */}
           <div className={`flex min-w-0 flex-1 items-center gap-2 ${tools ? "md:flex-initial" : ""}`}>
-            {ds && ds.clients.length > 1 ? (
+            {onClients ? (
+              <span className="text-sm font-medium md:hidden">{APP_NAME}</span>
+            ) : ds && ds.clients.length > 1 ? (
               <ClientPicker clients={ds.clients} customerId={ds.customerId} phone={clientTabs} />
             ) : (
               <div className="text-muted-foreground min-w-0 shrink truncate text-sm">
@@ -112,7 +120,7 @@ export function AppShell({
             )}
           </div>
           {/* A fleet still ticked hides vehicles, so then the box stays for technicians too. */}
-          {(tools || !!ds?.fleet.length) && (
+          {(tools || (!!ds?.fleet.length && !onClients)) && (
             <div className="order-last flex min-w-0 basis-full items-center gap-2 md:order-none md:flex-1 md:basis-0">
               {(ds.fleets.length > 1 || (ds.fleets[0]?.types.length ?? 0) > 1) && (
                 <FleetPicker key={ds.customerId} tree={ds.fleets} picked={ds.fleet} />
@@ -135,12 +143,12 @@ export function AppShell({
             <UserMenu user={user} design={design} help={!!ds} view={ds?.view} />
           </div>
         </header>
-        <ModuleBar menu={menu} pathname={pathname} phone={user.role === "GATE_STAFF"} />
+        {modules.length > 0 && <ModuleBar menu={modules} pathname={pathname} phone={user.role === "GATE_STAFF"} />}
         {ds?.canCreate && <WaitingVisits owner={ds.userId} customer={ds.customerId} field={ds.field} />}
         <div className="flex min-h-0 flex-1">
-          <SideMenu menu={menu} pathname={pathname} />
+          <SideMenu menu={modules} pathname={pathname} />
           <main className={`min-w-0 flex-1 overflow-y-auto p-4 md:p-6 ${onDs && hasDsMenu ? "pb-24" : ""}`}>
-            <PageTabs menu={menu} pathname={pathname} />
+            <PageTabs menu={modules} pathname={pathname} />
             {excel && !excel.inPage && (
               <div className="mb-3 flex justify-end">
                 <ExcelLink page={pathname} />
@@ -149,7 +157,7 @@ export function AppShell({
             <WidgetFrame value={frame}>{children}</WidgetFrame>
           </main>
         </div>
-        {onDs && hasDsMenu && <MobileNav ds={ds} />}
+        {onDs && hasDsMenu && !onClients && <MobileNav ds={ds} />}
       </div>
     </div>
   );

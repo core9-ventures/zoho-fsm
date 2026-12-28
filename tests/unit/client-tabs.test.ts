@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterClose, readTabs } from "@/lib/ds/client-tabs";
+import { afterClose, readTabs, reopen } from "@/lib/ds/client-tabs";
 import { menuOfClient } from "@/lib/menu";
 import { MODULES } from "@/lib/modules";
 
@@ -34,5 +34,16 @@ describe("open client tabs", () => {
     const tabs = { open: clients, at: { mg: "/home" } };
     expect(afterClose(tabs, "mg")).toEqual({ next: { open: ["ul", "ne"], at: {} }, show: "ne" });
     expect(afterClose(tabs, "ne").show).toBe("mg");
+  });
+
+  it("can close every tab, and stays without one on the Clients page", () => {
+    expect(afterClose({ open: ["ul"], at: {} }, "ul")).toEqual({ next: { open: [], at: {} }, show: null });
+    expect(readTabs('{"open":[]}', clients, null)).toEqual({ open: [], at: {} });
+  });
+
+  it("undoes a close: the tab is back in its place, on its page", () => {
+    const tabs = { open: clients, at: { mg: "/tower/health?tab=offline" } };
+    expect(reopen(afterClose(tabs, "mg").next, "mg", 1, tabs.at.mg)).toEqual(tabs);
+    expect(reopen(tabs, "mg", 0, "/home")).toBe(tabs);
   });
 });

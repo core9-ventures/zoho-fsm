@@ -93,7 +93,7 @@ function FactCell({ fact: f }: { fact: Fact }) {
   );
 }
 
-function JobRow({ job: j }: { job: Job }) {
+export function JobRow({ job: j }: { job: Job }) {
   const more = (j.vehicles?.length ?? 0) - NAMED;
   return (
     <li>
