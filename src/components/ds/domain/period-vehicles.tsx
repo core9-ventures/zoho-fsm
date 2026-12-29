@@ -1,5 +1,6 @@
 "use client";
 
+import { csvCell } from "@/lib/csv";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -34,8 +35,7 @@ export function PeriodVehicles({
     ...(showDevice ? [v.device] : []),
   ]);
   const download = () => {
-    const esc = (c: string) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c);
-    const csv = [head, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
+    const csv = [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;

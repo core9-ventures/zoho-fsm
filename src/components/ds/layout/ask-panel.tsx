@@ -27,11 +27,11 @@ const CATS = ["Auto", "Before", "After", "During", "Supporting Documents"];
 
 /** Only internal links (/records/…, /fleet/…) become links and **words** become bold; everything else stays text. */
 function Rich({ text }: { text: string }) {
-  const parts = text.split(/(\[[^\]]+\]\(\/[^)\s]+\)|\*\*[^*\n]+\*\*)/g);
+  const parts = text.split(/(\[[^\]]+\]\(\/(?![/\\])[^)\s]+\)|\*\*[^*\n]+\*\*)/g);
   return (
     <p className="text-sm whitespace-pre-wrap">
       {parts.map((p, i) => {
-        const m = p.match(/^\[([^\]]+)\]\((\/[^)\s]+)\)$/);
+        const m = p.match(/^\[([^\]]+)\]\((\/(?![/\\])[^)\s]+)\)$/);
         return m ? (
           <Link key={i} href={m[2]} className="text-primary underline">
             {m[1]}
@@ -246,7 +246,7 @@ export function AskPanel() {
                 )}
                 <button
                   type="button"
-                  className="bg-background/90 absolute inset-x-0 bottom-0 truncate rounded-b text-[10px]"
+                  className="bg-background/90 absolute inset-x-0 bottom-0 truncate rounded-b text-xs"
                   title="Tap to change"
                   onClick={() => cycleCat(i)}
                 >

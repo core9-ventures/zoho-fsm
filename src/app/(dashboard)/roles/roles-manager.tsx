@@ -165,7 +165,7 @@ export function RolesManager({ roles }: { roles: CustomRoleDto[] }) {
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{editing ? `Edit ${editing.name}` : "Create custom role"}</DialogTitle>
             <DialogDescription>

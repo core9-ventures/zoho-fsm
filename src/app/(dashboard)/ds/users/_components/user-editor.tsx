@@ -118,7 +118,7 @@ export function UserEditor({
         <DialogTrigger className={triggerClassName ?? (id ? "text-left hover:underline" : buttonVariants())}>
           {trigger}
         </DialogTrigger>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{id ? "Edit user" : "Add user"}</DialogTitle>
           </DialogHeader>

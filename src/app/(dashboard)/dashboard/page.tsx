@@ -85,7 +85,7 @@ export default async function DashboardPage() {
                   className="flex flex-1 flex-col items-center justify-end gap-1"
                   title={`${formatDay(d.day)}: ${d.count}`}
                 >
-                  <span className="text-muted-foreground text-[10px] tabular-nums">{d.count || ""}</span>
+                  <span className="text-muted-foreground text-xs tabular-nums">{d.count || ""}</span>
                   <div
                     className="bg-primary w-full rounded-t"
                     style={{
@@ -96,7 +96,7 @@ export default async function DashboardPage() {
                 </div>
               ))}
             </div>
-            <div className="text-muted-foreground mt-1 flex justify-between text-[10px]">
+            <div className="text-muted-foreground mt-1 flex justify-between text-xs">
               <span>{formatDay(k.completedPerDay[0].day)}</span>
               <span>{formatDay(k.completedPerDay[13].day)}</span>
             </div>

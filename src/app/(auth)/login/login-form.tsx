@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import { Loader2 } from "lucide-react";
+import { Magnetic } from "@/components/lean";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -56,10 +57,12 @@ export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
             {state.fieldErrors?.password && <p className="text-destructive text-sm">{state.fieldErrors.password[0]}</p>}
           </div>
 
-          <Button type="submit" className="w-full" disabled={pending}>
-            {pending && <Loader2 className="animate-spin" />}
-            Sign in
-          </Button>
+          <Magnetic>
+            <Button type="submit" className="w-full" disabled={pending}>
+              {pending && <Loader2 className="animate-spin" />}
+              Sign in
+            </Button>
+          </Magnetic>
         </form>
       </CardContent>
     </Card>

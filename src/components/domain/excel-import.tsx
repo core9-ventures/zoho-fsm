@@ -132,7 +132,7 @@ export function ExcelImport({ importUrl, sampleUrl, noun, columns }: Props) {
       </Button>
 
       <Dialog open={!!report} onOpenChange={(o) => !o && close()}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Check the file{file ? `: ${file.name}` : ""}</DialogTitle>
             <DialogDescription>

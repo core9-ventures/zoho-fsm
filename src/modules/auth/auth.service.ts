@@ -2,8 +2,9 @@ import "server-only";
 import bcrypt from "bcryptjs";
 import { authRepository } from "./auth.repository";
 import type { ChangePasswordInput, SessionUser, TokenResponse } from "./auth.schema";
-import { BadRequestError, UnauthorizedError } from "@/lib/errors";
+import { BadRequestError, TooManyRequestsError, UnauthorizedError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { forgive, rateLimit } from "@/lib/rate-limit";
 import { DS_ONLY, type AppRole } from "@/lib/roles";
 import { createRefreshToken, hashToken, signAccessToken } from "@/lib/tokens";
 
@@ -28,6 +29,20 @@ export function toSessionUser(u: UserRow): SessionUser {
   };
 }
 
+/** Wrong passwords allowed for one account before it has to wait, from any address. */
+const TRIES = 10;
+const WAIT_MS = 15 * 60_000;
+
+/** Counts a try before the password is checked, so many guesses at the same moment are counted too. */
+function countTry(key: string) {
+  try {
+    rateLimit({ key, limit: TRIES, windowMs: WAIT_MS });
+  } catch {
+    logger.warn({ key }, "auth.too_many_tries");
+    throw new TooManyRequestsError("Too many wrong passwords. Wait 15 minutes and try again.");
+  }
+}
+
 export const hashPassword = (plain: string) => bcrypt.hash(plain, BCRYPT_COST);
 
 export const authService = {
@@ -36,6 +51,8 @@ export const authService = {
    * whose password matches is used (the most recently active one if several match).
    */
   async verifyCredentials(email: string, password: string): Promise<SessionUser | null> {
+    const tries = `password:${email.toLowerCase()}`;
+    countTry(tries);
     const candidates = (await authRepository.findActiveUsersByEmail(email)).filter(companyUsable);
     // The customer portal arrives in release 1.1.
     const allowed = candidates.filter((u) => u.role !== "CUSTOMER");
@@ -49,6 +66,7 @@ export const authService = {
       return null;
     }
     const user = matches.sort((a, b) => (b.lastLoginAt?.getTime() ?? 0) - (a.lastLoginAt?.getTime() ?? 0))[0];
+    forgive(tries);
     await authRepository.touchLastLogin(user.id);
     logger.info({ userId: user.id, companyId: user.companyId }, "auth.login");
     return toSessionUser(user);
@@ -159,11 +177,13 @@ export const authService = {
   async changePassword(userId: string, input: ChangePasswordInput) {
     const u = await authRepository.findUserById(userId);
     if (!u) throw new UnauthorizedError();
+    countTry(`password-change:${userId}`);
     if (!(await bcrypt.compare(input.currentPassword, u.passwordHash))) {
       throw new BadRequestError("Current password is incorrect.", {
         currentPassword: ["Current password is incorrect."],
       });
     }
+    forgive(`password-change:${userId}`);
     await authRepository.updatePassword(userId, await hashPassword(input.newPassword));
     await authRepository.revokeAllForUser(userId); // sign out other devices
   },

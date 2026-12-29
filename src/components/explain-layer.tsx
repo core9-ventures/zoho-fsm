@@ -110,7 +110,7 @@ export function ExplainLayer() {
       key={`${shown.title}-${shown.box.left}-${shown.box.top}`}
       role="tooltip"
       style={{ visibility: "hidden" }}
-      className="bg-popover text-popover-foreground pointer-events-none fixed top-0 left-0 z-[100] w-max max-w-[min(20rem,calc(100vw-1rem))] rounded-lg border px-3 py-2 text-sm leading-snug shadow-lg"
+      className="explain-in bg-popover text-popover-foreground pointer-events-none fixed top-0 left-0 z-[100] w-max max-w-[min(20rem,calc(100vw-1rem))] rounded-lg border px-3 py-2 text-sm leading-snug shadow-lg"
     >
       <p className="font-medium">{shown.title}</p>
       <p className="text-muted-foreground mt-0.5">{shown.text}</p>

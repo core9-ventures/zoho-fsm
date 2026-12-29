@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { GlideTabs } from "@/components/glide-tabs";
 import { CounterLink } from "@/components/domain/counter-link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { plain } from "@/lib/ds/labels";
@@ -38,7 +39,7 @@ export function Kpi({
         <p className="text-muted-foreground text-xs font-medium">{label}</p>
         <p className={cn("ds-num text-3xl font-semibold tabular-nums", toneText[tone])}>{value}</p>
         {hint && <p className="text-muted-foreground line-clamp-2 text-xs">{hint}</p>}
-        {how && <p className="text-muted-foreground/80 border-t pt-1 text-[11px] leading-snug">{how}</p>}
+        {how && <p className="text-muted-foreground border-t pt-1 text-xs leading-snug">{how}</p>}
       </CardContent>
     </Card>
   );
@@ -215,7 +216,7 @@ export function LinkTabs({
   hrefFor: (key: string) => string;
 }) {
   return (
-    <nav className="flex flex-wrap gap-1 border-b" aria-label="Sections">
+    <GlideTabs role="navigation" className="flex flex-wrap gap-1 border-b" aria-label="Sections">
       {tabs.map((t) => (
         <Link
           key={t.key}
@@ -232,7 +233,7 @@ export function LinkTabs({
           {t.count != null && <span className="text-muted-foreground ml-1.5 text-xs tabular-nums">{t.count}</span>}
         </Link>
       ))}
-    </nav>
+    </GlideTabs>
   );
 }
 

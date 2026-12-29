@@ -13,12 +13,18 @@ const CARD = "bg-card rounded-xl border";
 /** Vehicles named under a job; the list behind it has them all. */
 const NAMED = 3;
 
+/** "9 tasks need your review, 4 of them urgent." */
+const summary = (jobs: Job[]) => {
+  const urgent = jobs.filter((j) => j.urgent).length;
+  return `${jobs.length === 1 ? "1 task needs" : `${jobs.length} tasks need`} your review${urgent ? `, ${urgent} urgent` : ""}.`;
+};
+
 /** Home for the office: how the client is doing, then the work, sorted by who does it. */
 export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
   const { facts, jobs, shared, failed } = await view;
   const groups = GROUPS.filter((g) => jobs[g.who].length > 0);
   return (
-    <div className="space-y-6">
+    <div className="arrive space-y-6">
       {facts.length > 0 && (
         <section aria-label="How the client is doing" className={cn(CARD, "grid gap-x-8 gap-y-5 p-5 sm:grid-cols-2 xl:grid-cols-4")}>
           {facts.map((f) => (
@@ -28,7 +34,10 @@ export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
       )}
       {groups.length > 0 ? (
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold tracking-tight">What to do</h2>
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Tasks to review</h2>
+            <p className="text-muted-foreground text-sm">{summary(Object.values(jobs).flat())}</p>
+          </div>
           <div className="grid items-start gap-4 lg:grid-cols-[repeat(var(--groups),minmax(0,1fr))]" style={{ "--groups": groups.length } as React.CSSProperties}>
             {groups.map(({ who, title, icon: Icon }) => (
               <div key={who} className={cn(CARD, "p-4")}>
@@ -48,7 +57,7 @@ export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
           </div>
         </section>
       ) : (
-        !failed.length && <p className="text-muted-foreground text-sm">Nothing waits right now.</p>
+        !failed.length && <p className="text-muted-foreground text-sm">Nothing to review right now. Everything is in order.</p>
       )}
       {shared.length > 0 && (
         <section className="space-y-3">
@@ -89,7 +98,7 @@ function FactCell({ fact: f }: { fact: Fact }) {
       {body}
     </Link>
   ) : (
-    <div>{body}</div>
+    <div data-tile>{body}</div>
   );
 }
 
@@ -102,7 +111,10 @@ export function JobRow({ job: j }: { job: Job }) {
           {j.value.toLocaleString()}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm leading-6 font-medium">{j.action}</span>
+          <span className="block text-sm leading-6 font-medium">
+            {j.action}
+            {j.urgent && <span className="ml-2 text-xs font-semibold text-red-600 dark:text-red-400">Urgent</span>}
+          </span>
           <span className="text-muted-foreground block text-xs">{j.why}</span>
           {!!j.vehicles?.length && (
             <span className="mt-1 block text-xs">

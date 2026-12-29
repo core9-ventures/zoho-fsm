@@ -4,6 +4,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { env } from "./env";
 import { BadRequestError, NotFoundError } from "./errors";
+import { holdsWhatItSays } from "./file-check";
 import { compressPhoto } from "./photo";
 import { logger } from "./logger";
 
@@ -104,6 +105,11 @@ export async function saveFile(companyId: string, file: File, opts: { compress?:
     );
 
   let bytes: Buffer = Buffer.from(await file.arrayBuffer());
+  if (!holdsWhatItSays(type, bytes)) {
+    logger.warn({ type }, "upload.type_mismatch");
+    if (isImage) throw new BadRequestError("This photo could not be read. Take it again or choose another one.", { file: ["Not a readable photo."] });
+    throw new BadRequestError("The content of this file does not match its type. Choose another file.", { file: ["Not the type it says."] });
+  }
   let thumb: Buffer | undefined;
   let contentType = type;
   if (isImage && opts.compress !== false) {

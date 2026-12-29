@@ -46,7 +46,7 @@ export function Mark({ client, i, className }: { client: ClientOption; i: number
   return (
     <span
       className={cn(
-        "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white",
+        "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-bold text-white",
         COLOURS[i % COLOURS.length],
         className,
       )}

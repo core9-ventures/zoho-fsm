@@ -97,7 +97,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
                     {c.name}
                   </Link>
                   <div className="mt-0.5">
-                    <Badge variant="secondary" className="text-[11px]">
+                    <Badge variant="secondary" className="text-xs">
                       {CUSTOMER_TYPE_LABEL[c.type]}
                     </Badge>
                   </div>
@@ -108,7 +108,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
                   ) : (
                     <div className="flex flex-wrap gap-1">
                       {c.projectNames.map((n) => (
-                        <Badge key={n} variant="outline" className="text-[11px]">
+                        <Badge key={n} variant="outline" className="text-xs">
                           {n}
                         </Badge>
                       ))}

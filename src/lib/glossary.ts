@@ -4,6 +4,8 @@
  * Keys are lower case, without a count, "*" or ":". `SCREEN_WORDS` is for a word that means something else on one screen.
  * A word everyone understands ("Cancel", "Email") has no entry on purpose.
  */
+import { TILES } from "./glossary-tiles";
+
 export const BUTTONS: Record<string, string> = {
   // Visits and vehicles
   "log service": "Opens the visit form for a service. Nothing counts until the form is submitted.",
@@ -214,6 +216,22 @@ export const BUTTONS: Record<string, string> = {
   "new screen": "Makes your own page of charts and numbers.",
   "add widget": "Adds a chart or number to this page.",
   "add filter": "Shows only the data that matches a rule.",
+  help: "Explains this screen, shows how to do a task, plays the training and answers questions.",
+  live: "New data appears by itself. You do not need to reload the page.",
+  clients: "All clients on one page. Open one to work in it.",
+  "open client list": "All clients on one page. Open one to work in it.",
+  notifications: "Messages for you, such as new jobs and requests.",
+  "all fleet types": "Choose which fleets you want to see. Everything on the page follows it.",
+  apply: "Shows the list with the choices you made.",
+  show: "Shows the list with the choices you made.",
+  save: "Keeps your changes.",
+  "save settings": "Keeps your changes. The bot uses them from now on.",
+  "load more": "Shows more rows of this list.",
+  "see all": "Opens the full list.",
+  "more numbers": "Shows the counters that are used less often.",
+  "device & city options": "The models, types and cities technicians can choose from.",
+  "update password": "Changes the password of your own login.",
+  log: "Opens the visit form for this vehicle.",
   assistant: "Ask a question or describe work in your own words. It prepares it for you to check.",
   "core9 assistant": "Ask a question or describe work in your own words. It prepares it for you to check.",
 };
@@ -255,6 +273,13 @@ export const FIELDS: Record<string, string> = {
   "removed device goes to": "Where the old device goes now, such as the store or repair.",
   "replacement device": "The serial number of the device you fitted instead.",
   remarks: "Anything others should know.",
+  sort: "Changes the order of the list.",
+  source: "How the request reached you.",
+  person: "Shows only what this person did.",
+  company: "Shows only the work of this company.",
+  "serial number": "The number that identifies the device. It is printed on it.",
+  "where is it": "The place where the device is now.",
+  "installed on": "The vehicle that has this device.",
   status: "How far this is. Point at the label in the list to see what it means.",
 
   // Jobs and people
@@ -331,7 +356,19 @@ export const FIELDS: Record<string, string> = {
 };
 
 /** Words that mean something else on one screen (and the screens under it). The longest address wins. */
-export const SCREEN_WORDS: Record<string, { buttons?: Record<string, string>; fields?: Record<string, string> }> = {
+export const SCREEN_WORDS: Record<string, { buttons?: Record<string, string>; fields?: Record<string, string>; tiles?: Record<string, string> }> = {
+  "/nd/redo": {
+    buttons: {
+      start: "Tells the others that you are working on this device.",
+      "check now": "Asks the system now if the watched devices are online.",
+      remove: "Stops watching this device.",
+    },
+    tiles: {
+      redo: "Devices that need a repair visit.",
+      removal: "Devices that were offline so long that they should come off the vehicle.",
+      history: "Repairs and removals that are finished.",
+    },
+  },
   "/ds/visit/plan": {
     buttons: {
       assign: "Gives this visit to a technician, with a day and a time.",
@@ -341,15 +378,10 @@ export const SCREEN_WORDS: Record<string, { buttons?: Record<string, string>; fi
     },
     fields: { "planned day": "The day the visit should happen. The bot suggests a time from this day on." },
   },
+  "/nd/entries": { tiles: { waiting: "The bot is still testing these devices." } },
+  "/work-orders": { tiles: { today: "Only the jobs of today." } },
   "/my-attendance": {
     buttons: { start: "Takes your picture and location, and starts your work at this place." },
-  },
-  "/nd/redo": {
-    buttons: {
-      start: "Tells the others that you are working on this device.",
-      "check now": "Asks the system now if the watched devices are online.",
-      remove: "Stops watching this device.",
-    },
   },
   "/ds/records": {
     buttons: { "correct it": "Opens the visit so you can fix what is wrong before it is sent." },
@@ -367,13 +399,15 @@ export const SCREEN_WORDS: Record<string, { buttons?: Record<string, string>; fi
   "/invoices": { fields: { due: "The last day the customer should pay." } },
 };
 
-export type WordKind = "buttons" | "fields";
+/** `tiles`: number tiles, section titles, lists and filters (glossary-tiles.ts). */
+export type WordKind = "buttons" | "fields" | "tiles";
 
-/** "  Region * " and "Move (12)" become "region" and "move". */
+/** "  Region * ", "Move (12)" and "Service · 3 missed" become "region", "move" and "service". */
 export const wordKey = (text: string) =>
   text
     .replace(/\s+/g, " ")
     .trim()
+    .replace(/ · .*$/, "")
     .replace(/\s*(\(\d[\d,]*\)|\*|:|…|\.)+$/g, "")
     .replace(/\s+[\d,]+$/, "")
     .toLowerCase();
@@ -387,6 +421,6 @@ export function wordMeaning(kind: WordKind, text: string, pathname: string): str
   const own = Object.keys(SCREEN_WORDS)
     .filter((s) => under(pathname, s) && SCREEN_WORDS[s][kind]?.[key])
     .sort((a, b) => b.length - a.length)[0];
-  const words = kind === "buttons" ? BUTTONS : FIELDS;
+  const words = { buttons: BUTTONS, fields: FIELDS, tiles: TILES }[kind];
   return own ? SCREEN_WORDS[own][kind]![key] : Object.hasOwn(words, key) ? words[key] : undefined;
 }

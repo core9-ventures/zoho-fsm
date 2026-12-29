@@ -4,6 +4,7 @@ import { AuthError } from "next-auth";
 import { signIn } from "@/auth";
 import { requireUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
+import { safePath } from "@/lib/safe-path";
 import { authService } from "./auth.service";
 import { changePasswordSchema, loginSchema } from "./auth.schema";
 
@@ -40,8 +41,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const parsed = loginSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
   if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
 
-  const callbackUrl = String(formData.get("callbackUrl") ?? "");
-  const redirectTo = callbackUrl.startsWith("/") && !callbackUrl.startsWith("//") ? callbackUrl : "/";
+  const redirectTo = safePath(String(formData.get("callbackUrl") ?? ""));
 
   try {
     // No server redirect: the browser does a full page load (below), so its address bar ends up on the real page.
@@ -50,7 +50,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   } catch (err) {
     if (err instanceof AuthError) {
       const code = (err as AuthError & { code?: string }).code;
-      if (code === "rate_limited") return { error: "Too many attempts. Wait a minute and try again." };
+      if (code === "rate_limited") return { error: "Too many attempts. Wait 15 minutes and try again." };
       return { error: "Invalid email or password." };
     }
     throw err;

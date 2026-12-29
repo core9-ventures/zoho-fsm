@@ -1,5 +1,6 @@
 "use client";
 
+import { csvCell } from "@/lib/csv";
 import { createContext, useContext, useState } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -45,10 +46,9 @@ export function RecordSelection({
   };
   const chosen = rows.filter((r) => sel.has(r.id));
   const exportCsv = () => {
-    const q = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
     const csv = [
       "Record id,Date,Vehicle,Transporter,Activity,Status",
-      ...chosen.map((r) => [r.id, r.date, r.plate, r.transporter, r.type, r.status].map(q).join(",")),
+      ...chosen.map((r) => [r.id, r.date, r.plate, r.transporter, r.type, r.status].map(csvCell).join(",")),
     ].join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));

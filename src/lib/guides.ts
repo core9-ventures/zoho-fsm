@@ -2,6 +2,11 @@
  * Help: what each screen is for (SCREENS), and tasks the app walks a person through step by step (TASKS).
  * A step points at something on the screen and never saves, sends or deletes anything: `press` is only for links and tabs.
  */
+import type { AppPermission } from "./permissions";
+
+/** What a person must be allowed to do (lib/guide-rights.ts). `top`: a super admin. `visits`: may log visits. */
+export type Right = AppPermission | "top" | "visits";
+
 export type Find = {
   /** The words on a button, link, tab or field name. */
   text?: string;
@@ -20,9 +25,12 @@ export type Step = {
   press?: boolean;
   /** Left out when it is not there, for example when this person may not log visits. */
   optional?: boolean;
+  /** Left out for people without this right. */
+  needs?: Right;
 };
 
-export type Task = { key: string; title: string; hint: string; steps: Step[] };
+/** `needs`: without this right the whole task is left out, because the person could not do it. */
+export type Task = { key: string; title: string; hint: string; needs?: Right; steps: Step[] };
 
 /** What a screen is for, by address. The longest matching address wins. */
 export const SCREENS: Record<string, string> = {
@@ -123,40 +131,44 @@ export const TASKS: Task[] = [
   },
   {
     key: "plan-job",
+    needs: "dispatch:edit",
     title: "Send a technician on a job",
     hint: "From the customer's request to the visit",
     steps: [
-      { at: "/requests", find: { text: "New request" }, title: "Write down the request", text: "Save what the customer needs. You can turn it into a job with Convert." },
-      { at: "/work-orders", find: { text: "New work order" }, title: "Or create the job directly", text: "Give it a customer, a title and a due date." },
+      { at: "/requests", needs: "requests:create", find: { text: "New request" }, title: "Write down the request", text: "Save what the customer needs. You can turn it into a job with Convert." },
+      { at: "/work-orders", needs: "workOrders:create", find: { text: "New work order" }, title: "Or create the job directly", text: "Give it a customer, a title and a due date." },
       { at: "/dispatch", find: heading, title: "Pick a person and a time", text: "Jobs without a time wait in a list. Schedule them, then press Dispatch to send the job to the technician's phone." },
       { at: "/live-map", find: heading, title: "See where they are", text: "The map shows technicians who share their location, and what they are working on." },
-      { at: "/work-orders", find: heading, title: "Check the work", text: "When the technician finishes, the job is Completed. Open it, check the work and close it." },
+      { at: "/work-orders", needs: "workOrders:close", find: heading, title: "Check the work", text: "When the technician finishes, the job is Completed. Open it, check the work and close it." },
     ],
   },
   {
     key: "plan-visit",
+    needs: "visits",
     title: "Plan a visit and assign it",
     hint: "Log it first, give it to a technician after",
     steps: [
       { at: "/ds/visit/plan", find: { text: "New visit" }, title: "Log the visit", text: "Pick the vehicle, what is needed and the day. You can stop here: the visit waits under To assign." },
-      { at: "/ds/visit/plan", find: { css: 'section[aria-label="Visits bot"]' }, optional: true, title: "Let the bot suggest", text: "It looks for the technician who can be there first. Check the list, then press Give or Approve all." },
-      { at: "/ds/visit/plan", find: { css: '[role="tablist"][aria-label="Planned visits"]' }, title: "Or assign it yourself", text: "Press Assign next to a visit and pick the person, day and time. It goes to their phone at once. These lists show where every visit stands." },
+      { at: "/ds/visit/plan", needs: "dispatch:edit", find: { css: 'section[aria-label="Visits bot"]' }, optional: true, title: "Let the bot suggest", text: "It looks for the technician who can be there first. Check the list, then press Give or Approve all." },
+      { at: "/ds/visit/plan", needs: "dispatch:edit", find: { css: '[role="tablist"][aria-label="Planned visits"]' }, title: "Or assign it yourself", text: "Press Assign next to a visit and pick the person, day and time. It goes to their phone at once. These lists show where every visit stands." },
       { at: "/ds/visit/plan", find: { text: "Record to finish" }, title: "Finish the record", text: "When the technician's job is done, complete the visit record and submit it. Only then does the service count." },
     ],
   },
   {
     key: "approve",
+    needs: "installations:edit",
     title: "Check and approve installations",
     hint: "What waits for an admin",
     steps: [
       { at: "/installations", find: heading, title: "All records", text: "Each record shows what was put in or taken out, with pictures. If something is wrong, open it and put it on hold with a reason." },
       { at: "/installations?status=ON_HOLD", find: heading, title: "On hold", text: "These wait for the technician, who reads your reason and corrects the record." },
-      { at: "/installations?status=IN_APPROVAL", find: heading, title: "Waiting for approval", text: "The technician has corrected these. Open one, check it and approve it. Only then is it finished." },
-      { at: "/installations/photo-changes", find: heading, title: "Picture changes", text: "A technician wants to replace a picture. Compare the old and the new one, then approve or refuse." },
+      { at: "/installations?status=IN_APPROVAL", needs: "top", find: heading, title: "Waiting for approval", text: "The technician has corrected these. Open one, check it and approve it. Only then is it finished." },
+      { at: "/installations/photo-changes", needs: "top", find: heading, title: "Picture changes", text: "A technician wants to replace a picture. Compare the old and the new one, then approve or refuse." },
     ],
   },
   {
     key: "attendance",
+    needs: "attendance:edit",
     title: "Set up attendance",
     hint: "Places, people and the daily list",
     steps: [
@@ -205,12 +217,13 @@ export const TASKS: Task[] = [
     hint: "Estimate, billing pack and invoice",
     steps: [
       { at: "/ds/invoicing", find: heading, title: "The billing pack", text: "Finished services of the quarter. Check that each one has its delivery paper, then mark them as billed." },
-      { at: "/estimates", find: heading, title: "Extra work needs an offer", text: "Make an estimate, send it, and create the job once the customer accepts." },
-      { at: "/invoices", find: heading, title: "Invoices and payments", text: "Issue the invoice and record each payment. Overdue ones are marked in red." },
+      { at: "/estimates", needs: "estimates:create", find: heading, title: "Extra work needs an offer", text: "Make an estimate, send it, and create the job once the customer accepts." },
+      { at: "/invoices", needs: "invoices:edit", find: heading, title: "Invoices and payments", text: "Issue the invoice and record each payment. Overdue ones are marked in red." },
     ],
   },
   {
     key: "people",
+    needs: "users:create",
     title: "Add a person and choose what they see",
     hint: "Users, roles and client access",
     steps: [
@@ -221,6 +234,7 @@ export const TASKS: Task[] = [
   },
   {
     key: "log-visit",
+    needs: "visits",
     title: "Record a visit",
     hint: "Pick the vehicle and say what you did",
     steps: [
@@ -267,13 +281,16 @@ export function aboutScreen(pathname: string): string | undefined {
   return best && SCREENS[best];
 }
 
-/** The tasks this person can follow: the first screen must be in their menu, and steps on other closed screens fall away. */
-export function tasksFor(hrefs: readonly string[] | "tech"): Task[] {
+/**
+ * The tasks this person can follow: the first screen must be in their menu and they must have the right to do it. Steps on
+ * other closed screens, or that ask for a right they do not have, fall away.
+ */
+export function tasksFor(hrefs: readonly string[] | "tech", may: (right: Right) => boolean = () => true): Task[] {
   if (hrefs === "tech") return TECH_TASKS;
   const open = new Set(hrefs.map(pathOf));
-  return TASKS.filter((t) => open.has(pathOf(t.steps[0].at ?? ""))).map((t) => ({
+  return TASKS.filter((t) => open.has(pathOf(t.steps[0].at ?? "")) && (!t.needs || may(t.needs))).map((t) => ({
     ...t,
-    steps: t.steps.filter((s) => !s.at || open.has(pathOf(s.at))),
+    steps: t.steps.filter((s) => (!s.at || open.has(pathOf(s.at))) && (!s.needs || may(s.needs))),
   }));
 }
 

@@ -52,7 +52,7 @@ export function PhotoChangeButton({ id, label, state }: { id: string; label: str
 
   if (state?.status === "PENDING")
     return (
-      <span className="absolute right-1 bottom-1 flex items-center gap-1 rounded bg-blue-600 px-1.5 py-0.5 text-[11px] font-medium text-white">
+      <span className="absolute right-1 bottom-1 flex items-center gap-1 rounded bg-blue-600 px-1.5 py-0.5 text-xs font-medium text-white">
         <Clock className="size-3" /> Waiting
       </span>
     );
@@ -101,7 +101,7 @@ export function PhotoChangeButton({ id, label, state }: { id: string; label: str
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`Edit ${label}`}
-        className="absolute right-1 bottom-1 flex items-center gap-1 rounded bg-black/65 px-1.5 py-1 text-[11px] font-medium text-white hover:bg-black/85"
+        className="absolute right-1 bottom-1 flex items-center gap-1 rounded bg-black/65 px-1.5 py-1 text-xs font-medium text-white hover:bg-black/85"
       >
         <Pencil className="size-3" /> Edit
       </button>

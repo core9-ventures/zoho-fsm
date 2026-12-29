@@ -24,6 +24,6 @@ export const parseList = (v: string | undefined) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-/** The caller's IP: first X-Forwarded-For hop (set by the reverse proxy), else X-Real-IP. */
+/** The caller's address, as the reverse proxy saw it (see lib/rate-limit.ts). */
 export const clientIp = (headers: Headers) =>
-  headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "unknown";
+  headers.get("x-real-ip")?.trim() || headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";

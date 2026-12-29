@@ -11,9 +11,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { HoldButton } from "@/components/hold-button";
 import { Button } from "@/components/ui/button";
 
-/** Confirmation for destructive or account-changing actions. `onConfirm` returning false keeps it open. */
+/** Confirmation for destructive or account-changing actions; a destructive one must be held. `onConfirm` returning false keeps it open. */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -52,10 +53,16 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <Button variant={destructive ? "destructive" : "default"} onClick={run} disabled={busy}>
-            {busy && <Loader2 className="animate-spin" />}
-            {confirmLabel}
-          </Button>
+          {destructive && !busy ? (
+            <HoldButton variant="destructive" onConfirm={run}>
+              Hold to {confirmLabel.charAt(0).toLowerCase() + confirmLabel.slice(1)}
+            </HoldButton>
+          ) : (
+            <Button variant={destructive ? "destructive" : "default"} onClick={run} disabled={busy}>
+              {busy && <Loader2 className="animate-spin" />}
+              {confirmLabel}
+            </Button>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -35,7 +35,7 @@ export default async function TechLayout({ children }: { children: React.ReactNo
         </div>
         <div className="ml-auto flex items-center gap-1">
           <LocationSharing />
-          <Guide hrefs="tech" />
+          <Guide hrefs="tech" menu="tech" person={session.user.id} />
           <ThemeToggle />
           <Link
             href="/api/session/end"

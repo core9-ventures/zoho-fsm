@@ -1,4 +1,5 @@
 import "server-only";
+import { csvCell } from "@/lib/csv";
 import ExcelJS from "exceljs";
 import { dbFor, type CurrentUser } from "@/lib/ds/auth";
 import { loadFleet } from "@/modules/ds/fleet";
@@ -51,11 +52,7 @@ export async function buildReport(user: CurrentUser, key: ReportKey) {
 
 /** CSV with the old portal's quoting (legacy pdf.js:63). */
 export function toCsv(head: string[], rows: Cell[][]) {
-  const cell = (x: Cell) => {
-    const s = String(x ?? "");
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return [head, ...rows].map((r) => r.map(cell).join(",")).join("\n");
+  return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
 }
 
 export async function toXlsx(title: string, head: string[], rows: Cell[][]) {

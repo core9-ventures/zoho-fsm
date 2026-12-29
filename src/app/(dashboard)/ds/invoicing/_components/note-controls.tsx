@@ -93,7 +93,7 @@ export function UnlinkNote({ note, record }: { note: string; record: string }) {
   const [pending, start] = useTransition();
   return (
     <button
-      className="text-muted-foreground text-[10px] hover:underline"
+      className="text-muted-foreground text-xs hover:underline"
       disabled={pending}
       onClick={() =>
         start(async () => {

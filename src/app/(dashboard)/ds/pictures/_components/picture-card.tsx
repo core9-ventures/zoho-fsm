@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
+import { Tilt } from "@/components/lean";
 import { NativeSelect } from "@/components/forms/field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ export function PictureCard({ picture: p, labels, canEdit }: { picture: Picture;
     <li className="bg-card flex flex-col overflow-hidden rounded-lg border">
       {p.state === "ok" ? (
         <a href={url} target="_blank" rel="noopener noreferrer" className="bg-muted block">
+          <Tilt>
           {/* eslint-disable-next-line @next/next/no-img-element -- private file route, not a static asset */}
           <img
             src={`${url}&thumb=1`}
@@ -37,6 +39,7 @@ export function PictureCard({ picture: p, labels, canEdit }: { picture: Picture;
             className={`aspect-[4/3] w-full object-contain ${pending ? "opacity-40" : ""}`}
             loading="lazy"
           />
+          </Tilt>
         </a>
       ) : (
         <div className="bg-muted text-muted-foreground flex aspect-[4/3] flex-col items-center justify-center gap-2 text-xs">

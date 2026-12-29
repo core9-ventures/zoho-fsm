@@ -2,6 +2,7 @@ import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { authConfig } from "./auth.config";
 import { authService, loginSchema } from "@/modules/auth";
+import { TooManyRequestsError } from "@/lib/errors";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 class RateLimitedSignin extends CredentialsSignin {
@@ -23,7 +24,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           throw new RateLimitedSignin();
         }
 
-        const user = await authService.verifyCredentials(parsed.data.email, parsed.data.password);
+        const user = await authService.verifyCredentials(parsed.data.email, parsed.data.password).catch((err) => {
+          throw err instanceof TooManyRequestsError ? new RateLimitedSignin() : err;
+        });
         if (!user) return null;
         return {
           id: user.id,

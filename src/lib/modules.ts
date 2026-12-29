@@ -30,7 +30,7 @@ export const MODULES: MenuModule[] = [
     hint: "The day at a glance",
     icon: "home",
     pages: [
-      { label: "To do", hint: "What waits for you, from every module", tabs: [home("To do")] },
+      { label: "Tasks to review", hint: "What needs your decision, urgent first", tabs: [home("Tasks to review")] },
       {
         label: "Numbers",
         hint: "Key figures across the fleet and operations",

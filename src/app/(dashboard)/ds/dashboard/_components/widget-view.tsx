@@ -31,7 +31,7 @@ function Line({ data }: { data: { label: string; v: number }[] }) {
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      <div className="text-muted-foreground flex justify-between text-[10px]">
+      <div className="text-muted-foreground flex justify-between text-xs">
         <span>{data[0]?.label}</span>
         <span>{data.at(-1)?.label}</span>
       </div>

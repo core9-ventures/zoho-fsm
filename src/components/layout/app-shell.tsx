@@ -29,6 +29,7 @@ import { CLIENTS_PAGE } from "@/lib/ds/client-tabs";
 import type { Design } from "@/lib/ds/design";
 import type { DsShell } from "@/lib/ds/shell";
 import { WidgetFrame } from "@/components/overview/screen-widgets";
+import { mayDo } from "@/lib/guide-rights";
 import { menuOf, menuOfClient, ndTabOf, tabOnScreen, widgetsFor } from "@/lib/menu";
 import { ExcelLink } from "@/components/overview/excel-link";
 import { exportFor } from "@/lib/page-export";
@@ -68,6 +69,7 @@ export function AppShell({
   const modules = onClients ? [] : menu;
   // Client people and the office get tasks for the screens in their own menu.
   const hrefs = useMemo(() => menu.flatMap((m) => m.pages.flatMap((p) => p.tabs.map((t) => t.href))), [menu]);
+  const may = useMemo(() => mayDo(user, ds), [user, ds]);
   const excel = exportFor(user, ds, menu, pathname);
   const frame = useMemo(
     () => ({ menu, on: widgetsFor(user, ds), scope: [user.email, ds?.customerId, ...(ds?.fleet ?? [])].join("|"), excel: excel?.inPage ? pathname : undefined }),
@@ -136,7 +138,7 @@ export function AppShell({
                 <FleetPicker key={ds.customerId} tree={ds.fleets} picked={ds.fleet} />
               )}
               {tools && (
-                <div className="min-w-24 flex-1 md:max-w-72">
+                <div className="min-w-24 flex-1 transition-[max-width] duration-300 ease-out motion-reduce:transition-none md:max-w-56 md:focus-within:max-w-96">
                   <GlobalSearch />
                 </div>
               )}
@@ -147,7 +149,7 @@ export function AppShell({
             {tools && <LiveUpdates />}
             {tools && <AskPanel />}
             {ds?.sharesPlace && <LocationSharing />}
-            <Guide hrefs={hrefs} />
+            <Guide hrefs={hrefs} may={may} menu={menu} person={ds?.userId ?? user.email} />
             <NotificationBell />
             <ThemeToggle />
             <SettingsGear menu={menu} pathname={pathname} />
@@ -199,7 +201,7 @@ function MobileNav({ ds }: { ds: DsShell }) {
           <Link
             key={href}
             href={href}
-            className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${on ? "text-primary font-medium" : "text-muted-foreground"}`}
+            className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${on ? "text-primary font-medium" : "text-muted-foreground"}`}
           >
             <span className={primary ? "bg-primary text-primary-foreground rounded-full p-1.5" : ""}>
               <Icon className="size-5" />

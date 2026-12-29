@@ -4,12 +4,19 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleHelp, Search, X } from
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { toast } from "sonner";
 import { EXPLAIN_OFF } from "@/components/explain-layer";
+import { GlideTabs } from "@/components/glide-tabs";
+import { KeepHeart } from "@/components/keep-heart";
+import { LessonList, LessonPlayer } from "@/components/training";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { explainedOn, findTarget, type Explained } from "@/lib/explain-dom";
-import { faqsFor, type Faq } from "@/lib/faqs";
-import { aboutScreen, isOn, tasksFor, type Step, type Task } from "@/lib/guides";
+import { audienceOf, faqsFor, type Faq } from "@/lib/faqs";
+import { aboutScreen, isOn, tasksFor, type Right, type Step, type Task } from "@/lib/guides";
+import type { MenuModule } from "@/lib/modules";
+import { trainingFor, type Lesson } from "@/lib/training";
+import { CLIENT_SCREENS } from "@/lib/training-client";
 import { cn } from "@/lib/utils";
 
 /** The place next to the page where the column goes (AppShell). Without it the column floats at the side. */
@@ -17,9 +24,16 @@ export const HELP_SLOT = "help-column";
 /** Kept for this browser tab, so the column and the open task survive a reload. */
 const OPEN = "core9.help.open";
 const RUNNING = "core9.help.step";
+/** The training lesson that plays, and its page. */
+const PLAYING = "core9.training.now";
+/** Answers this person marked with the heart: they come first. */
+const KEPT = "core9.help.kept";
+const OFFER = "training-offer";
+const OFFER_AFTER_MS = 4_000;
 const TABS = [
   ["screen", "This screen"],
   ["how", "How to"],
+  ["training", "Training"],
   ["faq", "Questions"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -47,23 +61,74 @@ const store = (kind: "localStorage" | "sessionStorage") => ({
 /**
  * Help: a button in the top bar that opens a column next to the page. It says what the screen is for and what its buttons
  * and fields do, walks through tasks step by step (lib/guides.ts) and answers questions (lib/faqs.ts). The page stays
- * usable all the time. `hrefs`: the menu of this person, which decides the tasks and questions they get.
+ * usable all the time. `hrefs`: the menu of this person, which decides the tasks and questions they get; `may` leaves out
+ * what they have no right to do. `menu` decides their training (lib/training.ts), and `person` keeps apart what several
+ * people on one computer have finished.
  */
-export function Guide({ hrefs }: { hrefs: readonly string[] | "tech" }) {
+export function Guide({ hrefs, may, menu, person }: { hrefs: readonly string[] | "tech"; may?: (right: Right) => boolean; menu: MenuModule[] | "tech"; person: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  /** Kept here, so leaving a task or a lesson returns to the list it came from. */
+  const [tab, setTab] = useState<Tab>("screen");
   const [run, setRun] = useState<Run | null>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const tasks = useMemo(() => tasksFor(hrefs), [hrefs]);
+  const tasks = useMemo(() => tasksFor(hrefs, may), [hrefs, may]);
   const task = run ? tasks.find((t) => t.key === run.key) : undefined;
+  const lessons = useMemo(() => trainingFor(menu), [menu]);
+  const [playing, setPlaying] = useState<{ key: string; stop: number } | null>(null);
+  const [done, setDone] = useState<string[]>([]);
+  const lesson = playing ? lessons.find((l) => l.key === playing.key) : undefined;
+  const doneKey = `core9.training.done.${person}`;
 
   useEffect(() => {
     setSlot(document.getElementById(HELP_SLOT) ?? document.body);
     setOpen(store("sessionStorage").get(OPEN) === "1");
     const [key, step] = (store("sessionStorage").get(RUNNING) ?? "").split("|");
     if (key) setRun({ key, step: Number(step) || 0 });
+    const [playKey, stop] = (store("sessionStorage").get(PLAYING) ?? "").split("|");
+    if (playKey) setPlaying({ key: playKey, stop: Number(stop) || 0 });
   }, []);
+  useEffect(() => setDone((store("localStorage").get(doneKey) ?? "").split("|").filter(Boolean)), [doneKey]);
+  const play = useCallback((next: { key: string; stop: number } | null) => {
+    setPlaying(next);
+    store("sessionStorage").set(PLAYING, next && `${next.key}|${next.stop}`);
+    if (!next) return;
+    toast.dismiss(OFFER);
+    setTab("training");
+    setOpen(true);
+    store("sessionStorage").set(OPEN, "1");
+  }, []);
+  const finish = (key: string) => {
+    const all = [...new Set([...done, key])];
+    setDone(all);
+    store("localStorage").set(doneKey, all.join("|"));
+    const after = lessons[lessons.findIndex((l) => l.key === key) + 1];
+    play(after ? { key: after.key, stop: 0 } : null);
+    if (!after) toast.success("Training finished. You can watch any part again under Help.");
+  };
+  // Offered one time to each person, never again on this computer.
+  const hasLessons = lessons.length > 0;
+  useEffect(() => {
+    const offered = `core9.training.offered.${person}`;
+    if (!hasLessons || store("localStorage").get(offered)) return;
+    const timer = window.setTimeout(() => {
+      store("localStorage").set(offered, "1");
+      // Somebody who already opened Help has found the training.
+      if (document.documentElement.hasAttribute("data-help-open")) return;
+      toast("Would you like a tour of the app?", {
+        id: OFFER,
+        description: "It shows the pages made for your work. You find it later under Help, Training.",
+        position: "bottom-right",
+        duration: 15_000,
+        closeButton: true,
+        action: { label: "Start", onClick: () => play({ key: lessonsNow.current[0].key, stop: 0 }) },
+      });
+    }, OFFER_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [hasLessons, person, play]);
+  const lessonsNow = useRef(lessons);
+  lessonsNow.current = lessons;
   // The left menu makes room on a smaller computer screen (globals.css).
   useEffect(() => {
     document.documentElement.toggleAttribute("data-help-open", open);
@@ -111,10 +176,27 @@ export function Guide({ hrefs }: { hrefs: readonly string[] | "tech" }) {
                 : "md:inset-x-auto md:top-14 md:right-0 md:max-h-none md:w-80 md:rounded-none md:border-t-0 md:border-l",
             )}
           >
-            {task && run ? (
+            {lesson && playing ? (
+              <LessonPlayer
+                key={lesson.key}
+                lesson={lesson}
+                first={playing.stop}
+                onStopChange={(stop) => play({ key: lesson.key, stop })}
+                onDone={() => finish(lesson.key)}
+                onLeave={() => play(null)}
+                close={
+                  <CloseButton
+                    onClose={() => {
+                      play(null);
+                      show(false);
+                    }}
+                  />
+                }
+              />
+            ) : task && run ? (
               <Steps key={task.key} task={task} step={Math.min(run.step, task.steps.length - 1)} pathname={pathname} onMove={move} onReturn={() => go(run)} onLeave={() => go(null)} onClose={() => show(false)} />
             ) : (
-              <Browse hrefs={hrefs} tasks={tasks} pathname={pathname} onTask={(key) => go({ key, step: 0 })} onGo={(href) => router.push(href)} onClose={() => show(false)} />
+              <Browse tab={tab} setTab={setTab} hrefs={hrefs} tasks={tasks} lessons={lessons} done={done} onPlay={(key) => play({ key, stop: 0 })} pathname={pathname} onTask={(key) => go({ key, step: 0 })} onGo={(href) => router.push(href)} onClose={() => show(false)} />
             )}
           </aside>,
           slot,
@@ -132,27 +214,47 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 }
 
 function Browse({
+  tab,
+  setTab,
   hrefs,
   tasks,
+  lessons,
+  done,
+  onPlay,
   pathname,
   onTask,
   onGo,
   onClose,
 }: {
+  tab: Tab;
+  setTab: (tab: Tab) => void;
   hrefs: readonly string[] | "tech";
   tasks: Task[];
+  lessons: Lesson[];
+  done: readonly string[];
+  onPlay: (key: string) => void;
   pathname: string;
   onTask: (key: string) => void;
   onGo: (href: string) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("screen");
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Explained[]>([]);
   const [name, setName] = useState("");
   const [lit, setLit] = useState<HTMLElement | null>(null);
   const [quiet, setQuiet] = useState(() => store("localStorage").get(EXPLAIN_OFF) === "1");
-  const faqs = useMemo(() => faqsFor(hrefs, pathname), [hrefs, pathname]);
+  const [kept, setKept] = useState<string[]>(() => (store("localStorage").get(KEPT) ?? "").split("\n").filter(Boolean));
+  // The order changes when Help opens, not under the finger that presses a heart.
+  const [first] = useState(kept);
+  const faqs = useMemo(() => {
+    const all = faqsFor(hrefs, pathname);
+    return [...all.filter((f) => first.includes(f.q)), ...all.filter((f) => !first.includes(f.q))];
+  }, [hrefs, pathname, first]);
+  const keep = (q: string) => {
+    const next = kept.includes(q) ? kept.filter((k) => k !== q) : [...kept, q];
+    setKept(next);
+    store("localStorage").set(KEPT, next.length ? next.join("\n") : null);
+  };
 
   // Tabs, dialogs and new screens change what there is to explain, so the page is read again while this is open.
   useEffect(() => {
@@ -195,7 +297,7 @@ function Browse({
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="What do you want to know?" aria-label="Search help" className="h-9 w-full min-w-0 bg-transparent text-sm outline-none" />
         </label>
         {!searching && (
-          <div role="tablist" aria-label="Help" className="flex gap-4 border-b">
+          <GlideTabs role="tablist" aria-label="Help" className="flex justify-between gap-2 border-b">
             {TABS.map(([key, label]) => (
               <button
                 key={key}
@@ -208,7 +310,7 @@ function Browse({
                 {label}
               </button>
             ))}
-          </div>
+          </GlideTabs>
         )}
       </div>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pt-1 pb-5">
@@ -216,7 +318,7 @@ function Browse({
         {!searching && tab === "screen" && (
           <div>
             <p className="font-medium">{name}</p>
-            <p className="text-muted-foreground mt-1 text-sm">{aboutScreen(pathname) ?? "Point at a button or a field to see what it does."}</p>
+            <p className="text-muted-foreground mt-1 text-sm">{(audienceOf(hrefs) === "client" && CLIENT_SCREENS[pathname]) || aboutScreen(pathname) || "Point at a button or a field to see what it does."}</p>
           </div>
         )}
         {(searching || tab === "screen") && showScreen.length > 0 && (
@@ -257,10 +359,12 @@ function Browse({
             </ul>
           </Part>
         )}
+        {!searching && tab === "how" && !showTasks.length && <p className="text-muted-foreground text-sm">There are no step by step tasks for your account yet.</p>}
+        {!searching && tab === "training" && <LessonList lessons={lessons} done={done} onPlay={onPlay} />}
         {(searching || tab === "faq") && showFaqs.length > 0 && (
           <div className="divide-y">
             {showFaqs.map((f) => (
-              <Question key={f.q} faq={f} canShow={!!f.task && tasks.some((t) => t.key === f.task)} elsewhere={!!f.at && !pathname.startsWith(f.at)} onTask={onTask} onGo={onGo} />
+              <Question key={f.q} faq={f} kept={kept.includes(f.q)} onKeep={() => keep(f.q)} canShow={!!f.task && tasks.some((t) => t.key === f.task)} elsewhere={!!f.at && !pathname.startsWith(f.at)} onTask={onTask} onGo={onGo} />
             ))}
           </div>
         )}
@@ -289,7 +393,7 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-function Question({ faq, canShow, elsewhere, onTask, onGo }: { faq: Faq; canShow: boolean; elsewhere: boolean; onTask: (key: string) => void; onGo: (href: string) => void }) {
+function Question({ faq, kept, onKeep, canShow, elsewhere, onTask, onGo }: { faq: Faq; kept: boolean; onKeep: () => void; canShow: boolean; elsewhere: boolean; onTask: (key: string) => void; onGo: (href: string) => void }) {
   return (
     <details className="group/q py-2.5">
       <summary className="flex cursor-pointer list-none items-start gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
@@ -297,6 +401,7 @@ function Question({ faq, canShow, elsewhere, onTask, onGo }: { faq: Faq; canShow
         <ChevronDown aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0 transition-transform group-open/q:rotate-180" />
       </summary>
       <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">{faq.a}</p>
+      <KeepHeart on={kept} onPress={onKeep} />
       {canShow ? (
         <Button size="sm" variant="outline" className="mt-2" onClick={() => onTask(faq.task!)}>
           Show me how <ArrowRight />

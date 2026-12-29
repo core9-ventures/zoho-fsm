@@ -129,7 +129,7 @@ function ModuleButton({ module: m, on, pathname }: { module: MenuModule; on: boo
           sideOffset={6}
           collisionPadding={12}
           className={cn(
-            "bg-popover text-popover-foreground z-50 max-h-(--radix-hover-card-content-available-height) overflow-y-auto rounded-xl border p-3 shadow-lg",
+            "bg-popover text-popover-foreground motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 z-50 max-h-(--radix-hover-card-content-available-height) origin-(--radix-hover-card-content-transform-origin) overflow-y-auto rounded-xl border p-3 shadow-lg",
             screens > 8 ? "w-[34rem]" : "w-72",
           )}
         >
@@ -207,7 +207,7 @@ function ModuleScreens({
       >
         <Icon aria-hidden className={cn("size-4 shrink-0", !rail && "mt-0.5", current === href ? "text-primary" : "opacity-70")} />
         {rail ? (
-          <span className="text-[11px] leading-tight">{label}</span>
+          <span className="text-xs leading-tight">{label}</span>
         ) : (
           <span className="min-w-0">
             <span className="block">{label}</span>

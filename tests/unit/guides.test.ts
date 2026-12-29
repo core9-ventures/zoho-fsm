@@ -1,8 +1,10 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { audienceOf, FAQS, faqsFor } from "@/lib/faqs";
 import { BUTTONS, FIELDS, SCREEN_WORDS, wordKey, wordMeaning } from "@/lib/glossary";
+import { mayDo } from "@/lib/guide-rights";
+import { TILES } from "@/lib/glossary-tiles";
 import { aboutScreen, isOn, SCREENS, TASKS, tasksFor, TECH_TASKS } from "@/lib/guides";
 import { CUSTOMER_MODULES, FIELD_MODULES, MODULES, ND_TECH_MODULES } from "@/lib/modules";
 
@@ -36,6 +38,19 @@ describe("guide", () => {
     expect(client[0].steps.some((s) => s.at === "/ds/invoicing")).toBe(false);
     expect(tasksFor([])).toEqual([]);
     expect(tasksFor("tech")).toBe(TECH_TASKS);
+  });
+
+  it("leaves out what a person has no right to do", () => {
+    const office = MODULES.flatMap((m) => m.pages.flatMap((p) => p.tabs.map((t) => t.href)));
+    const keys = (role: string, permissions: string[] | null, canCreate = true) =>
+      tasksFor(office, mayDo({ role, customRoleId: permissions && "r1", permissions: (permissions ?? []) as never[] }, { canCreate }));
+    expect(keys("ADMIN", null)).toEqual(TASKS.filter((t) => office.includes(t.steps[0].at!)));
+    const dispatcher = keys("DISPATCHER", null);
+    expect(dispatcher.map((t) => t.key)).not.toContain("people");
+    expect(dispatcher.find((t) => t.key === "approve")!.steps.some((s) => s.needs === "top")).toBe(false);
+    const looks = keys("ADMIN", ["dispatch:view", "installations:view"], false).map((t) => t.key);
+    for (const k of ["plan-job", "plan-visit", "approve", "attendance", "people", "log-visit"]) expect(looks).not.toContain(k);
+    expect(looks).toContain("health");
   });
 
   it("does not take the move screen for a vehicle", () => {
@@ -87,14 +102,24 @@ describe("glossary", () => {
     expect(wordMeaning("buttons", "constructor", "/")).toBeUndefined();
   });
 
+  it("explains every number tile", () => {
+    const files = readdirSync(join(process.cwd(), "src"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx") || f.includes("overview.service"));
+    const labels = files.flatMap((f) => {
+      const code = readFileSync(join(process.cwd(), "src", f), "utf8");
+      return [...code.matchAll(/<Kpi\s+label="([^"]+)"|n\.add\([^{\n]+\{ label: "([^"]+)"|out\.facts\.push\(\{ label: "([^"]+)"/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+    });
+    expect(labels.length).toBeGreaterThan(80);
+    expect([...new Set(labels)].filter((l) => !wordMeaning("tiles", l, "/") && !wordMeaning("buttons", l, "/"))).toEqual([]);
+  });
+
   it("uses the words of the screen first", () => {
     expect(wordMeaning("buttons", "Start", "/my-attendance")).not.toBe(BUTTONS.start);
     expect(wordMeaning("buttons", "Start", "/my-jobs")).toBe(BUTTONS.start);
   });
 
   it("has keys that can be found, and short text without long dashes", () => {
-    const own = Object.values(SCREEN_WORDS).flatMap((s) => [s.buttons ?? {}, s.fields ?? {}]);
-    for (const [key, text] of [BUTTONS, FIELDS, ...own].flatMap((w) => Object.entries(w))) {
+    const own = Object.values(SCREEN_WORDS).flatMap((s) => [s.buttons ?? {}, s.fields ?? {}, s.tiles ?? {}]);
+    for (const [key, text] of [BUTTONS, FIELDS, TILES, ...own].flatMap((w) => Object.entries(w))) {
       expect(wordKey(key), key).toBe(key);
       expect(text.length, key).toBeLessThan(130);
       expect(text, key).not.toMatch(/[—–]/);
