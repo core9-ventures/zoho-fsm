@@ -45,6 +45,7 @@ export const TENANT_MODELS = new Set<string>([
   "NdMessageRead",
   "NdTestConfig",
   "NdFixedDevice",
+  "NdInstalled",
   "NdDeviceTask",
   "NdFixedRule",
   "TowerVehicle",

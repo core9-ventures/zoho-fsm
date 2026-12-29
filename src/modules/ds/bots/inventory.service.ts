@@ -1,6 +1,6 @@
 import "server-only";
 import type { CurrentUser } from "@/lib/ds/auth";
-import { clientShortName, ownDevices } from "@/lib/ds/clients";
+import { clientShortName, CORE9_OWNED, ownDevices, ownDevicesElsewhere } from "@/lib/ds/clients";
 import { systemDb, withAuditNote, type AppDb } from "@/lib/ds/db";
 import { BadRequestError, ConflictError } from "@/lib/ds/errors";
 import { canWriteDevices } from "@/lib/ds/permissions";
@@ -10,7 +10,7 @@ import { loadFleet } from "@/modules/ds/fleet";
 import { readLast, saveLast } from "@/modules/ds/integrations/jobtracker";
 import { dayOrEmpty } from "@/modules/nd";
 import { healthOf, TOWER_HOURS } from "@/modules/tower";
-import { cleanRows, LIST_KEY, matchSpares, planRow, READY, type KnownDevice, type PlanRow, type SavedList } from "./inventory.rules";
+import { cleanRows, cleanSerial, inUseAt, LIST_KEY, matchSpares, planRow, READY, type KnownDevice, type PlanRow, type SavedList } from "./inventory.rules";
 
 /**
  * The bot of the Inventory screen. It keeps the uploaded list of sold devices until every device on it is settled, and
@@ -22,6 +22,7 @@ export const LONG_REPAIR_DAYS = 30;
 const MAX_ROWS = 5000;
 const MAX_MATCHES = 20;
 const WHY = "Inventory bot: list of sold devices not in use";
+const WHY_OWNER = "Inventory bot: owner recorded";
 
 /** Core9's office only: a client cannot change who owns a device. */
 export const canUseInventoryBot = (u: CurrentUser) => u.core9 && canWriteDevices(u);
@@ -44,6 +45,20 @@ async function whereNow(user: CurrentUser, db: AppDb, serials: string[]): Promis
   const cars = new Map(
     (await db.vehicle.findMany({ where: { code: { in: vids } }, select: { code: true, plate: true, tower: true } })).map((v) => [v.code, v]),
   );
+  // A device at another client: that client's name and vehicle, so a person can see where it is.
+  const away = rows.filter((d) => d.customerId && d.customerId !== user.client.id);
+  const [names, far] = away.length
+    ? await Promise.all([
+        systemDb("inventory bot: names of the other clients", user.id).customer.findMany({ where: { companyId: user.client.companyId, id: { in: away.map((d) => d.customerId!) } }, select: { id: true, name: true } }),
+        systemDb("inventory bot: vehicles of the other clients", user.id).vehicle.findMany({
+          where: { companyId: user.client.companyId, deletedAt: null, customerId: { in: away.map((d) => d.customerId!) }, code: { in: away.flatMap((d) => d.vid ?? []) } },
+          select: { customerId: true, code: true, plate: true },
+        }),
+      ])
+    : [[], []];
+  const nameOf = new Map(names.map((c) => [c.id, c.name]));
+  const farPlate = new Map(far.map((v) => [`${v.customerId}|${v.code}`, v.plate]));
+  const elsewhere = ownDevicesElsewhere(user.client);
   const out: Where = new Map();
   for (const d of rows) {
     // The derived state: a device can be installed by a visit without a move of its own.
@@ -56,14 +71,18 @@ async function whereNow(user: CurrentUser, db: AppDb, serials: string[]): Promis
       place: d.customerId === user.client.id ? "client" : d.customerId ? "other" : "stock",
       stage: now.stage ?? null,
       vid: now.vid ?? (d.customerId ? null : d.status === "USED" ? (d.assetId ?? "used") : null),
-      plate: car?.plate ?? null,
-      owner: d.ownership,
+      plate: car?.plate ?? farPlate.get(`${d.customerId}|${d.vid}`) ?? null,
+      client: nameOf.get(d.customerId ?? ""),
+      // Its owner is written with the client's name there; here that is the client's own.
+      owner: d.customerId && d.customerId !== user.client.id && d.ownership === elsewhere ? ownDevices(user.client) : d.ownership,
       location: now.location ?? null,
       online: health === "WORKING" || health === "SILENT" ? true : health === "OFFLINE" || health === "NOT_FOUND" ? false : null,
     };
     // One number can be there twice (FSM stock and a client): this client's own row counts first.
     const before = out.get(d.deviceId);
-    if (!before || known.place === "client") out.set(d.deviceId, known);
+    // At two other clients: the one that is on a vehicle, and still has no owner, counts.
+    const rank = (k: KnownDevice) => (k.place === "client" ? 4 : 0) + (k.stage === "Installed" ? 2 : 0) + (k.owner !== ownDevices(user.client) ? 1 : 0);
+    if (!before || rank(known) > rank(before)) out.set(d.deviceId, known);
   }
   return out;
 }
@@ -96,6 +115,17 @@ async function setPlace(user: CurrentUser, db: AppDb, serial: string, soldOn: st
   });
 }
 
+/** Writes the owner of many devices of this client in one step, with a line in the log for each. */
+async function setOwners(user: CurrentUser, db: AppDb, serials: string[], to: string) {
+  await db.$withTx(async () => {
+    const found = await db.device.findMany({ where: { deviceId: { in: serials }, archived: false }, select: { id: true, deviceId: true, ownership: true } });
+    await withAuditNote({ skip: true }, () => db.device.updateMany({ where: { id: { in: found.map((d) => d.id) } }, data: { ownership: to } }));
+    await db.auditLog.createMany({
+      data: found.map((d) => ({ companyId: user.client.companyId, customerId: user.client.id, entityType: "Device", entityId: d.id, action: `Owner ${d.ownership || "not recorded"} → ${to}`, label: d.deviceId, reason: WHY_OWNER, byName: user.fullName, userId: user.id })),
+    });
+  });
+}
+
 export const inventoryBot = {
   /** Everything the bot has to say on the screen. */
   async state(user: CurrentUser, db: AppDb) {
@@ -118,6 +148,7 @@ export const inventoryBot = {
         file: open.list.file,
         at: open.list.at,
         by: open.list.by,
+        owner: of("OWNER"),
         ready: of(...READY),
         off: of("OFF"),
         ask: of("ASK"),
@@ -131,6 +162,11 @@ export const inventoryBot = {
         .filter((d) => d.stage === "Removed")
         .map((d) => ({ serial: d.serial, place: d.location ?? "", owner: (d.ownership as string) || "" }))
         .sort((a, b) => a.serial.localeCompare(b.serial)),
+      /** On a vehicle, and nobody said whose they are. A device of the open list waits for that list. */
+      noOwner: fleet.devices
+        .filter((d) => d.stage === "Installed" && !d.ownership && !open.where.has(d.serial))
+        .map((d) => ({ serial: d.serial, plate: (d.vid && fleet.vmap[d.vid]?.plate) || "" }))
+        .sort((a, b) => a.plate.localeCompare(b.plate)),
       waiting: waiting.length,
       ownSpares,
       otherSpares: spares.length - ownSpares,
@@ -147,11 +183,19 @@ export const inventoryBot = {
       {
         serial: { header: "Device number", aliases: ["Device", "Device ID", "Device no", "Serial Number", "Serial", "Serial no"], required: true },
         soldOn: { header: "Sold on", aliases: ["Sold date", "Sale date", "Date"] },
+        car: { header: "Vehicle", aliases: ["Vehicle no", "Vehicle number", "Plate"] },
+        place: { header: "Device location", aliases: ["Location", "Place"] },
       },
       "The file has no rows.",
       MAX_ROWS,
     );
-    const rows = cleanRows(table.map((r) => ({ serial: r.serial.trim().slice(0, 60), soldOn: dayOrEmpty(r.soldOn) })));
+    const rows = cleanRows(
+      table.map((r) => {
+        const inUse = inUseAt(r.place);
+        const car = r.car.trim().slice(0, 40);
+        return { serial: cleanSerial(r.serial), soldOn: dayOrEmpty(r.soldOn), ...(inUse !== undefined && { inUse }), ...(car && { car }) };
+      }),
+    ).filter((r) => /\d/.test(r.serial));
     if (!rows.length) throw new BadRequestError("No row has a device number.");
     const list: SavedList = { file: file.name.slice(0, 120), at: new Date().toISOString(), by: user.fullName, rows };
     await saveLast(db, user.client, LIST_KEY, list);
@@ -198,13 +242,37 @@ export const inventoryBot = {
     return { done: n, failed };
   },
 
-  /** off: take it off its vehicle and into the client's store. keep: it stays there, only the owner changes. drop: leave it as it is. */
-  async decide(user: CurrentUser, db: AppDb, serials: string[], what: "off" | "keep" | "drop") {
+  /**
+   * off: take it off its vehicle and into the client's store. keep: it stays there, only the owner changes. owner: the
+   * same for the devices the list has on a vehicle, also those on a vehicle of another client. drop: leave it as it is.
+   */
+  async decide(user: CurrentUser, db: AppDb, serials: string[], what: "off" | "keep" | "owner" | "drop") {
     const { list, plan, where } = await openPlan(user, db);
     if (!list) throw new ConflictError("There is no open list.");
     const asked = new Set(serials);
-    const rows = plan.filter((r) => asked.has(r.serial) && (what === "drop" || r.step === "OFF" || r.step === "ASK"));
+    const rows = plan.filter((r) => asked.has(r.serial) && (what === "drop" || (what === "owner" ? r.step === "OWNER" : r.step === "OFF" || r.step === "ASK")));
     if (!rows.length) throw new ConflictError("These devices are already settled.");
+    const right = plan.filter((r) => r.step === "DONE").map((r) => r.serial);
+    if (what === "owner") {
+      const here = rows.filter((r) => where.get(r.serial)?.place === "client").map((r) => r.serial);
+      const far = rows.filter((r) => where.get(r.serial)?.place === "other").map((r) => r.serial);
+      if (here.length) await setOwners(user, db, here, ownDevices(user.client));
+      // At another client only the owner changes: the device and its vehicle stay there.
+      if (far.length) {
+        const at = { companyId: user.client.companyId, deviceId: { in: far }, stage: "Installed", deletedAt: null, AND: [{ customerId: { not: null } }, { customerId: { not: user.client.id } }] };
+        const sys = systemDb("inventory bot: owner of devices in use at another client", user.id);
+        await sys.$withTx(async () => {
+          const found = await sys.device.findMany({ where: at, select: { id: true, deviceId: true, customerId: true, ownership: true } });
+          const to = ownDevicesElsewhere(user.client);
+          await withAuditNote({ skip: true }, () => sys.device.updateMany({ where: { id: { in: found.map((d) => d.id) } }, data: { ownership: to } }));
+          await sys.auditLog.createMany({
+            data: found.map((d) => ({ companyId: user.client.companyId, customerId: d.customerId, entityType: "Device", entityId: d.id, action: `Owner ${d.ownership || "not recorded"} → ${to}`, label: d.deviceId, reason: WHY_OWNER, byName: user.fullName, userId: user.id })),
+          });
+        });
+      }
+      await settle(user, db, list, new Set([...rows.map((r) => r.serial), ...right]));
+      return { done: rows.length };
+    }
     await db.$withTx(async () => {
       for (const r of rows) {
         const d = where.get(r.serial);
@@ -216,7 +284,17 @@ export const inventoryBot = {
       }
       return null;
     });
-    await settle(user, db, list, new Set(rows.map((r) => r.serial)));
+    await settle(user, db, list, new Set([...rows.map((r) => r.serial), ...right]));
+    return { done: rows.length };
+  },
+
+  /** Approve: whose the devices without an owner are. Only those that still have none. */
+  async owners(user: CurrentUser, db: AppDb, serials: string[], whose: "client" | "core9") {
+    const { noOwner } = await inventoryBot.state(user, db);
+    const asked = new Set(serials);
+    const rows = noOwner.filter((d) => asked.has(d.serial)).map((d) => d.serial);
+    if (!rows.length) throw new ConflictError("These devices already have an owner.");
+    await setOwners(user, db, rows, whose === "core9" ? CORE9_OWNED : ownDevices(user.client));
     return { done: rows.length };
   },
 

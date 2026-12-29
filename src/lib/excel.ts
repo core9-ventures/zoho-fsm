@@ -61,7 +61,7 @@ export async function readUpload(file: File): Promise<ArrayBuffer> {
 
 /**
  * Reads the first sheet (or the sheet named `sheetName`) of an Excel file. The header row may list the columns in any
- * order and with other capital letters or spacing; columns that are not in `columns` are ignored (so an exported file
+ * order and with other capital letters or spacing, and a title may stand above it (first 10 rows); columns that are not in `columns` are ignored (so an exported file
  * can be uploaded again).
  */
 export async function readTable<K extends string>(
@@ -83,16 +83,23 @@ export async function readTable<K extends string>(
   if (!ws) throw new BadRequestError("The file has no sheet.", { file: ["The file has no sheet."] });
 
   const keys = Object.keys(columns) as K[];
-  const at: Partial<Record<K, number>> = {};
-  ws.getRow(1).eachCell((cell, col) => {
-    const name = squash(cellText(cell.value));
-    for (const key of keys) {
-      const names = [columns[key].header, ...(columns[key].aliases ?? [])].map(squash);
-      if (at[key] === undefined && names.includes(name)) at[key] = col;
-    }
-  });
-  const missing = keys.filter((k) => columns[k].required && at[k] === undefined);
-  if (missing.length > 0) {
+  const headerAt = (n: number) => {
+    const found: Partial<Record<K, number>> = {};
+    ws.getRow(n).eachCell((cell, col) => {
+      const name = squash(cellText(cell.value));
+      for (const key of keys) {
+        const names = [columns[key].header, ...(columns[key].aliases ?? [])].map(squash);
+        if (found[key] === undefined && names.includes(name)) found[key] = col;
+      }
+    });
+    return found;
+  };
+  const complete = (found: Partial<Record<K, number>>) => keys.every((k) => !columns[k].required || found[k] !== undefined);
+  let header = 1;
+  while (header < Math.min(10, ws.rowCount) && !complete(headerAt(header))) header++;
+  if (!complete(headerAt(header))) header = 1;
+  const at = headerAt(header);
+  if (!complete(at)) {
     const message = `The first row must have the columns: ${keys
       .filter((k) => columns[k].required)
       .map((k) => columns[k].header)
@@ -101,7 +108,7 @@ export async function readTable<K extends string>(
   }
 
   const rows: TableRow<K>[] = [];
-  for (let n = 2; n <= ws.rowCount; n++) {
+  for (let n = header + 1; n <= ws.rowCount; n++) {
     const r = ws.getRow(n);
     const row = { row: n } as TableRow<K>;
     let any = false;

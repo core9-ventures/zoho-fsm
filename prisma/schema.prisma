@@ -186,6 +186,7 @@ model Company {
   ndFixedDevices          NdFixedDevice[]
   ndDeviceTasks           NdDeviceTask[]
   ndFixedRule             NdFixedRule?
+  ndInstalled             NdInstalled[]
   towerVehicles           TowerVehicle[]
   towerAlerts             TowerAlert[]
   towerCases              TowerCase[]
@@ -1470,6 +1471,8 @@ model NdFixedDevice {
   site         String?
   transporter  String?
   installedOn  DateTime? @db.Date
+  /// False: here only for its removal, because the vehicle makes no trips (NdInstalled). The offline check skips it.
+  permanent    Boolean   @default(true)
   /// Off when the device was removed from the vehicle, or taken off the list.
   isActive     Boolean   @default(true)
   /// OK | REDO | REMOVAL | NOT_FOUND | WAITING (not read yet)
@@ -1509,12 +1512,45 @@ model NdDeviceTask {
   byName      String?
   openedAt    DateTime      @default(now()) @db.Timestamptz(3)
   closedAt    DateTime?     @db.Timestamptz(3)
-  /// BACK_ONLINE | REMOVED | TO_REMOVAL | TAKEN_OFF
+  /// BACK_ONLINE | REMOVED | TO_REMOVAL | TAKEN_OFF | BACK_ON_TRIPS
   closeReason String?
   updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
 
   @@index([companyId, kind, closedAt])
   @@index([deviceRefId])
+}
+
+/// Non Dedicated: every vehicle with a device (DriveSense vehicle list) and its last trip, to find devices that were
+/// installed long ago on vehicles that make no trips.
+model NdInstalled {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  /// The vehicle number without spaces and dashes.
+  key           String
+  vehicleNo     String
+  deviceId      String    @default("")
+  fleet         String?
+  installedOn   DateTime? @db.Date
+  /// Off when the device was taken out.
+  isActive      Boolean   @default(true)
+  lastTripAt    DateTime? @db.Timestamptz(3)
+  lastTripSite  String?
+  /// The period whose trips were read (empty: not read yet, so nothing is known).
+  tripsFrom     DateTime? @db.Timestamptz(3)
+  tripsTo       DateTime? @db.Timestamptz(3)
+  lastSeenAt    DateTime? @db.Timestamptz(3)
+  seenCheckedAt DateTime? @db.Timestamptz(3)
+  /// REMOVE | PERMANENT | LEAVE (until quietUntil); empty: waiting for a person.
+  decision      String?
+  decidedBy     String?
+  decidedAt     DateTime? @db.Timestamptz(3)
+  quietUntil    DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([companyId, key])
+  @@index([companyId, isActive, decision])
 }
 
 /// Non Dedicated: when a permanent device goes to redo and to removal, and who is told. One row per company.
@@ -1526,6 +1562,8 @@ model NdFixedRule {
   redoDays       Int      @default(10)
   /// More than this many days offline: removal.
   removalDays    Int      @default(30)
+  /// A device counts as installed long ago after more than this many days (the list of vehicles without trips).
+  installedDays  Int      @default(30)
   /// Users told about new redo and removal tasks (empty: every Admin and Dispatcher).
   redoUserIds    String[] @default([])
   removalUserIds String[] @default([])
@@ -2015,4 +2053,16 @@ model TowerCase {
   updatedAt DateTime  @updatedAt @db.Timestamptz(3)
 
   @@index([companyId, closedAt])
+}
+
+/// The login of another system, typed in on Settings, Connections. For the whole app, not for one company.
+model Connection {
+  key       String    @id
+  /// Encrypted (lib/ds/secret-box.ts).
+  sealed    String
+  changedBy String
+  changedAt DateTime  @default(now()) @db.Timestamptz(3)
+  testedAt  DateTime? @db.Timestamptz(3)
+  testOk    Boolean?
+  testNote  String?
 }

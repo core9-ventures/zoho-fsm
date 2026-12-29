@@ -5,8 +5,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { runAction } from "@/lib/action";
 import { logger } from "@/lib/logger";
+import { ndSourceIsLive } from "./nd.data";
 import { ndFixedPasteSchema, ndFixedRuleSchema, ndTaskActionSchema } from "./nd.fixed";
 import { ndFixedService } from "./nd.fixed.service";
+import { ndIdleDecisionSchema } from "./nd.idle";
+import { ndIdleService } from "./nd.idle.service";
 import { ndTestConfigSchema } from "./nd.schema";
 import { ndService } from "./nd.service";
 
@@ -84,10 +87,29 @@ export async function saveFixedRuleAction(input: unknown) {
   return res;
 }
 
+/** Installed long ago, no trips: the vehicle list, and what a person decides. */
+export async function importInstalledVehiclesAction(form: FormData) {
+  const file = z.custom<File>((f) => f instanceof File && f.size > 0, "Choose an Excel file.");
+  const res = await runAction({ roles: OFFICE, permission: "nd:create", input: file }, form.get("file"), ({ db, user, input }) =>
+    ndIdleService.importFile(db, user, input),
+  );
+  if (res.ok) revalidatePath(REDO_PAGE);
+  return res;
+}
+
+export async function decideIdleVehiclesAction(input: unknown) {
+  const res = await runAction({ roles: OFFICE, permission: "nd:edit", input: ndIdleDecisionSchema }, input, ({ db, user, input }) =>
+    ndIdleService.decide(db, user, input),
+  );
+  if (res.ok) revalidatePath(REDO_PAGE);
+  return res;
+}
+
 /** Checks the devices now. A long list goes on after the answer, so the click does not wait for minutes. */
 export async function checkFixedDevicesAction() {
   const res = await runAction({ roles: OFFICE, permission: "nd:edit", input: z.undefined() }, undefined, async ({ db, user }) => {
-    const n = await db.ndFixedDevice.count({ where: { isActive: true } });
+    if (ndSourceIsLive()) after(() => ndIdleService.check(db, user.companyId!).catch((err) => logger.error({ err }, "nd.idle.check_failed")));
+    const n = await db.ndFixedDevice.count({ where: { isActive: true, permanent: true } });
     if (n <= 40) return { running: false as const, ...(await ndFixedService.check(db, user.companyId!)) };
     after(() => ndFixedService.check(db, user.companyId!).catch((err) => logger.error({ err }, "nd.fixed.check_failed")));
     return { running: true as const, devices: n };

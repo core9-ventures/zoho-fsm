@@ -1,6 +1,7 @@
 import "server-only";
 import { createDb, systemDb, tenantContext } from "@/lib/ds/db";
 import { logger } from "@/lib/ds/logger";
+import { withSaved } from "@/lib/saved-settings";
 import { hetuAccounts, hetuAccountStatus, hetuEveryMinutes } from "./hetu-sql";
 import { syncHetu, type HetuSummary } from "./hetu-sync";
 import { companiesOf, importJobTracker, readLast, type JobsClient, type JobTrackerSummary } from "./jobtracker";
@@ -60,16 +61,15 @@ export async function integrationStatus(db: ReturnType<typeof createDb>, clientK
   ]);
   return {
     hetu,
-    jobTracker: { companies, last: jt, auto: !!process.env.JOBTRACKER_EXPORT_URL, everyMinutes: jobTrackerEveryMinutes() },
+    jobTracker: { companies, last: jt, auto: !!withSaved(process.env).JOBTRACKER_EXPORT_URL, everyMinutes: jobTrackerEveryMinutes() },
     zoho: { on: !!conn.source, connection: conn, last: zo, everyMinutes: zohoEveryMinutes() },
   };
 }
 
 /** Scheduled Job Tracker pull for every client with companies: only when JOBTRACKER_EXPORT_URL is set (a download link for the same .xlsx). */
 export async function pullJobTracker() {
-  const url = process.env.JOBTRACKER_EXPORT_URL;
+  const { JOBTRACKER_EXPORT_URL: url, JOBTRACKER_AUTH_HEADER: auth } = withSaved(process.env);
   if (!url) return;
-  const auth = process.env.JOBTRACKER_AUTH_HEADER;
   try {
     const r = await fetch(url, { headers: auth ? { Authorization: auth } : {} });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -101,18 +101,13 @@ export async function runZohoSync() {
 
 /** Started once by the background worker (src/worker), like the old server's timers at boot. */
 export function startIntegrationJobs() {
-  if (process.env.JOBTRACKER_EXPORT_URL) {
-    setTimeout(pullJobTracker, 20_000);
-    setInterval(pullJobTracker, jobTrackerEveryMinutes() * 60_000);
-    logger.info({ everyMinutes: jobTrackerEveryMinutes() }, "jobtracker.schedule_on");
-  }
-  if (hetuAccounts().length) {
-    const run = () => void runHetuSync().catch((err) => logger.error({ err: String(err) }, "hetu.sync_failed"));
-    setTimeout(run, 40_000);
-    setInterval(run, hetuEveryMinutes() * 60_000);
-    logger.info({ everyMinutes: hetuEveryMinutes(), accounts: hetuAccounts().map((a) => a.key) }, "hetu.schedule_on");
-  }
-  // Always scheduled: each run checks whether Zoho is connected, so connecting in the portal needs no restart.
+  // Always scheduled: each run checks whether its system is connected, so connecting in the portal needs no restart.
+  setTimeout(pullJobTracker, 20_000);
+  setInterval(pullJobTracker, jobTrackerEveryMinutes() * 60_000);
+  const run = () => void runHetuSync().catch((err) => logger.error({ err: String(err) }, "hetu.sync_failed"));
+  setTimeout(run, 40_000);
+  setInterval(run, hetuEveryMinutes() * 60_000);
+  logger.info({ jobTracker: !!withSaved(process.env).JOBTRACKER_EXPORT_URL, adms: hetuAccounts().map((a) => a.key) }, "integrations.schedule_on");
   setTimeout(runZohoSync, 30_000);
   setInterval(runZohoSync, zohoEveryMinutes() * 60_000);
 }

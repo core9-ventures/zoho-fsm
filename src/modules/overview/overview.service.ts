@@ -18,7 +18,7 @@ import { lastMonths, monthLabel, recordsPerMonth } from "@/modules/ds/fleet/reco
 import { oldData } from "@/modules/ds/old-data/old-data.service";
 import { picturesService } from "@/modules/ds/pictures/pictures.service";
 import { usersService } from "@/modules/ds/users";
-import { ND_STATUS_LABEL, ndFixedService, ndService, siteName } from "@/modules/nd";
+import { ND_STATUS_LABEL, ndFixedService, ndIdleService, ndService, ndSourceIsLive, siteName } from "@/modules/nd";
 import { photoChangesService } from "@/modules/photo-changes";
 import { canSeeMoney, reportsService } from "@/modules/reports";
 import { inHealthTab, SAFETY_TYPES, SCORE_DAYS, TOWER_HOURS, towerScope, towerService, type HealthTab } from "@/modules/tower";
@@ -300,7 +300,7 @@ async function pictures(c: OverviewContext): Promise<Dash> {
   const all = await picturesService.all(dsOf(c), fleet);
   const n = counters(c);
   const page = "/ds/pictures";
-  const withPicture = new Set(all.map((p) => p.visit.code));
+  const withPicture = new Set(all.flatMap((p) => p.visit.code || []));
   const bare = thisQuarter(fleet, [...INSTALL_TYPES, ...SERVICE_TYPES]).filter((r) => !withPicture.has(r.id));
   n.add(page, "", { label: "Pictures", value: all.length, hint: `On ${plural(withPicture.size, "visit")}` });
   n.add(page, "label=none", { label: "Without a label", value: all.filter((p) => !p.category).length, hint: "Before, After or another label", tone: "a" });
@@ -451,6 +451,9 @@ async function trackedWhere(c: OverviewContext) {
 }
 
 async function trips(c: OverviewContext): Promise<Dash> {
+  // Sample trips are for trying the Trip monitoring page: nobody may be sent to call a transporter about them.
+  if (!ndSourceIsLive())
+    return { counters: [], charts: [], note: "DriveSense is not connected, so there are no real trips to show yet." };
   const watch = await ndService.tamperWatch(dbFor(c.user), c.user);
   const page = "/nd/tamper";
   if (watch.error && !watch.trips.length) return { counters: [], charts: [], note: `The trips could not be read. ${watch.error}` };
@@ -518,7 +521,7 @@ async function testing(c: OverviewContext): Promise<Dash> {
 }
 
 async function permanent(c: OverviewContext): Promise<Dash> {
-  const { devices, tasks, rule } = await ndFixedService.overview(dbFor(c.user));
+  const [{ devices, tasks, rule }, idle] = await Promise.all([ndFixedService.overview(dbFor(c.user)), ndIdleService.overview(dbFor(c.user))]);
   const page = "/nd/redo";
   const stage = (s: string) => devices.filter((d) => d.stage === s);
   const off = [...stage("REDO"), ...stage("REMOVAL")].sort((a, b) => b.days - a.days);
@@ -528,6 +531,7 @@ async function permanent(c: OverviewContext): Promise<Dash> {
   n.add(page, "", { label: "Working", value: stage("OK").length, hint: `Offline ${rule.redoDays} days or less`, tone: "g" });
   n.add(page, "tab=redo", { label: "To redo", value: open("REDO"), hint: `Offline more than ${rule.redoDays} days`, tone: "a", todo: "Fix the device", who: "visit" });
   n.add(page, "tab=removal", { label: "To remove", value: open("REMOVAL"), hint: `Offline more than ${rule.removalDays} days`, tone: "r", todo: "Take the device out", who: "visit" });
+  if (idle.total) n.add(page, "tab=idle", { label: "Installed, no trips", value: idle.waiting.length, hint: `No trip for more than ${rule.redoDays} days`, tone: "a", todo: "Decide: take it out, or permanent", who: "office" });
   return {
     counters: n.list,
     whole: ND,

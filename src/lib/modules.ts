@@ -83,7 +83,7 @@ export const MODULES: MenuModule[] = [
   {
     key: "nd-recovery",
     label: "Device recovery",
-    hint: "Permanent devices that went offline",
+    hint: "Devices that are offline or make no trips",
     icon: "recovery",
     pages: [
       {
@@ -93,6 +93,7 @@ export const MODULES: MenuModule[] = [
         tabs: [
           fsm("Redo", "/nd/redo"),
           fsm("Removal", "/nd/redo?tab=removal", "/nd/redo"),
+          fsm("Installed, no trips", "/nd/redo?tab=idle", "/nd/redo"),
           fsm("Permanent devices", "/nd/redo?tab=devices", "/nd/redo"),
           fsm("History", "/nd/redo?tab=history", "/nd/redo"),
         ],
@@ -259,6 +260,7 @@ export const MODULES: MenuModule[] = [
         hint: "Accounts, roles and sign-in history",
         tabs: [fsm("Users", "/users"), fsm("Roles", "/roles"), ds("Client access", "users")],
       },
+      { label: "Connections", hint: "Logins of the systems we read from", tabs: [fsm("Connections", "/settings/connections")] },
       {
         key: "settings/admin",
         label: "Administration",

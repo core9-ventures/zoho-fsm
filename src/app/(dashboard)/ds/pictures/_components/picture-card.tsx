@@ -55,10 +55,10 @@ export function PictureCard({ picture: p, labels, canEdit }: { picture: Picture;
       )}
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div className="flex items-start justify-between gap-2">
-          <Link href={`/ds/records/${encodeURIComponent(p.visit.code)}`} className="min-w-0 hover:underline">
+          <Link href={p.folder ? `/ds/fleet/${encodeURIComponent(p.visit.vid)}` : `/ds/records/${encodeURIComponent(p.visit.code)}`} className="min-w-0 hover:underline">
             <span className="block truncate font-mono text-sm font-medium">{p.visit.plate}</span>
             <span className="text-muted-foreground block truncate text-xs">
-              {p.visit.type} · {formatDay(p.visit.date)}
+              {p.visit.type} · {p.visit.date ? formatDay(p.visit.date) : "no date"}
             </span>
           </Link>
           {p.old && <Badge variant="secondary">Old portal</Badge>}

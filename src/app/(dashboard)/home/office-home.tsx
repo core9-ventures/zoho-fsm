@@ -21,7 +21,7 @@ const summary = (jobs: Job[]) => {
 
 /** Home for the office: how the client is doing, then the work, sorted by who does it. */
 export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
-  const { facts, jobs, shared, failed } = await view;
+  const { facts, jobs, shared, failed, missing } = await view;
   const groups = GROUPS.filter((g) => jobs[g.who].length > 0);
   return (
     <div className="arrive space-y-6">
@@ -57,7 +57,7 @@ export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
           </div>
         </section>
       ) : (
-        !failed.length && <p className="text-muted-foreground text-sm">Nothing to review right now. Everything is in order.</p>
+        !failed.length && !missing && <p className="text-muted-foreground text-sm">Nothing to review right now. Everything is in order.</p>
       )}
       {shared.length > 0 && (
         <section className="space-y-3">
@@ -70,6 +70,11 @@ export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
             ))}
           </ul>
         </section>
+      )}
+      {missing && (
+        <p role="status" className="text-muted-foreground text-sm">
+          {missing}
+        </p>
       )}
       {failed.length > 0 && (
         <p role="status" className="text-muted-foreground text-sm">

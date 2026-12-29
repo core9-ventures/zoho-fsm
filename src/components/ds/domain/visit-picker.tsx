@@ -45,7 +45,7 @@ export function VisitPicker({ vehicles, entry }: { vehicles: V[]; /** Already ch
       <Input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Type a plate, e.g. JW-9522"
+        placeholder="Type a plate, e.g. JW-1234"
         inputMode="search"
         autoComplete="off"
         autoFocus

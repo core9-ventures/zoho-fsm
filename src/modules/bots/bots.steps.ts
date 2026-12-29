@@ -64,6 +64,7 @@ export const BOT_STEPS: Record<BotKey, Record<string, Steps>> = {
     redo: { button: true, do: "Make a job to send a technician to repair the device.", next: "If the device comes online again, the task closes. If it stays offline much longer, it moves to Take out." },
     removal: { button: true, do: "Make a job to take the device off the vehicle.", next: "The device goes back to the store for checking and can be used again." },
     again: { button: true, do: "Read what the last visit found, then make a new job.", next: "The task stays open until the device is online or taken out." },
+    idle: { do: "Open the list, tick the vehicles and choose: Take device out, It is permanent, or Leave for now.", next: "Take device out sends it to the removals team. A permanent device is then watched for being offline." },
     odd: { do: "Open the list and correct the vehicle or device number.", next: "The bot can then watch the device." },
   },
 };

@@ -11,7 +11,7 @@ type Person = { role: AppRole; customRoleId: string | null; permissions: readonl
 export function menuOf(user: Person, ds: (Pick<DsShell, "nav" | "canCreate" | "view"> & { customer?: boolean; field?: boolean }) | null): MenuModule[] {
   const fsm = navFor(user.role).filter((item) => {
     if (!user.customRoleId) return true;
-    if (item.href === "/roles") return false;
+    if (item.href === "/roles" || item.href === "/settings/connections") return false;
     const permission = permissionForPage(item.href);
     return !!permission && hasPermission(user.permissions, permission);
   });

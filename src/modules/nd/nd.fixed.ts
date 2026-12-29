@@ -87,6 +87,7 @@ export const ndFixedRuleSchema = z
     removalDays: z.coerce.number().int().min(2).max(730),
     redoUserIds: z.array(z.string().max(40)).max(50).default([]),
     removalUserIds: z.array(z.string().max(40)).max(50).default([]),
+    installedDays: z.coerce.number().int().min(1).max(730).optional(),
   })
   .refine((r) => r.removalDays > r.redoDays, {
     path: ["removalDays"],

@@ -7,6 +7,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@
 import { isTopAdmin } from "@/lib/roles";
 import { plateId } from "@/modules/ds/vehicles/vehicles.rules";
 import { extraAfter, type MoveInput } from "./moves.rules";
+import { OLD_PICTURE } from "@/modules/ds/pictures/old-pictures.rules";
 
 /**
  * Moves vehicles to another fleet, or to another client with their devices, visits, tickets and history. Everything
@@ -105,6 +106,7 @@ async function run(tx: Tx, m: Move, note?: Note): Promise<MoveResult> {
     const visitIds = { in: visits.map((r) => r.id) };
     await tx.serviceRecord.updateMany({ where: { id: visitIds }, data });
     await tx.attachment.updateMany({ where: { companyId, customerId: from.id, entityType: "RECORD", entityId: visitIds }, data });
+    await tx.attachment.updateMany({ where: { companyId, customerId: from.id, entityType: OLD_PICTURE, entityId: { in: rows.map((v) => v.id) } }, data });
     await tx.correction.updateMany({ where: { id: { in: fixes.map((r) => r.id) } }, data });
     await tx.ticket.updateMany({ where: { id: { in: tickets.map((t) => t.id) } }, data });
     await tx.device.updateMany({ where: { id: { in: devices.map((d) => d.id) } }, data });

@@ -21,6 +21,7 @@ import {
   type NdTaskAction,
   type NdTaskKind,
 } from "./nd.fixed";
+import { ND_INSTALLED_DAYS } from "./nd.idle";
 import { ND_SILENT_TYPES } from "./nd.schema";
 import { pkTimeAgo, vehicleKey } from "./nd.source";
 
@@ -39,6 +40,7 @@ async function rules(db: AppDb) {
   return {
     redoDays: row?.redoDays ?? ND_FIXED_DEFAULTS.redoDays,
     removalDays: row?.removalDays ?? ND_FIXED_DEFAULTS.removalDays,
+    installedDays: row?.installedDays ?? ND_INSTALLED_DAYS,
     redoUserIds: row?.redoUserIds ?? [],
     removalUserIds: row?.removalUserIds ?? [],
   };
@@ -53,19 +55,19 @@ const staff = (db: AppDb) =>
   });
 
 /** Tells the chosen people about new tasks (everybody in the office when none is chosen, or none of them is active). */
-async function tell(db: AppDb, companyId: string, kind: NdTaskKind, chosen: string[], vehicles: string[], days: number) {
+async function tell(db: AppDb, companyId: string, kind: NdTaskKind, chosen: string[], vehicles: string[], why: string) {
   if (!vehicles.length) return;
   const all = await staff(db);
   const picked = all.filter((u) => chosen.includes(u.id));
   const n = vehicles.length;
-  const what = `${n} permanent device${n === 1 ? "" : "s"}`;
+  const what = `${n} device${n === 1 ? "" : "s"}`;
   const list = vehicles.slice(0, 5).join(", ") + (n > 5 ? ` and ${n - 5} more` : "");
   await db.notification.createMany({
     data: (picked.length ? picked : all).map((u) => ({
       companyId,
       userId: u.id,
       title: kind === "REDO" ? `Redo needed: ${what}` : `Remove ${what}`,
-      body: `${list}: offline for more than ${days} days.`,
+      body: `${list}: ${why}.`,
       link: `${PAGE}?tab=${kind.toLowerCase()}`,
     })),
   });
@@ -92,10 +94,10 @@ async function findVehicles(db: AppDb, rows: { id: string; deviceId: string }[])
 async function check(db: AppDb, companyId: string): Promise<NdCheckSummary> {
   const sum: NdCheckSummary = { checked: 0, noAnswer: 0, notFound: 0, redo: 0, removal: 0, backOnline: 0 };
   const rule = await rules(db);
-  const unnamed = await db.ndFixedDevice.findMany({ where: { isActive: true, vehicleNo: "" }, select: { id: true, deviceId: true } });
+  const unnamed = await db.ndFixedDevice.findMany({ where: { isActive: true, permanent: true, vehicleNo: "" }, select: { id: true, deviceId: true } });
   await findVehicles(db, unnamed);
   const devices = await db.ndFixedDevice.findMany({
-    where: { isActive: true, vehicleNo: { not: "" } },
+    where: { isActive: true, permanent: true, vehicleNo: { not: "" } },
     include: { tasks: { where: { closedAt: null }, take: 1 } },
   });
   if (!devices.length) return sum;
@@ -170,8 +172,8 @@ async function check(db: AppDb, companyId: string): Promise<NdCheckSummary> {
   }
   sum.redo = told.REDO.length;
   sum.removal = told.REMOVAL.length;
-  await tell(db, companyId, "REDO", rule.redoUserIds, told.REDO, rule.redoDays);
-  await tell(db, companyId, "REMOVAL", rule.removalUserIds, told.REMOVAL, rule.removalDays);
+  await tell(db, companyId, "REDO", rule.redoUserIds, told.REDO, `offline for more than ${rule.redoDays} days`);
+  await tell(db, companyId, "REMOVAL", rule.removalUserIds, told.REMOVAL, `offline for more than ${rule.removalDays} days`);
   logger.info({ companyId, ...sum }, "nd.fixed.checked");
   return sum;
 }
@@ -218,6 +220,7 @@ async function add(db: AppDb, user: CurrentUser, input: NdFixedInput[]) {
           ...(r.site && { site: r.site }),
           ...(r.transporter && { transporter: r.transporter }),
           ...(r.installedOn && { installedOn: dateOrNull(r.installedOn) }),
+          permanent: true,
           ...(!old.isActive && { isActive: true, stage: "WAITING", lastSeenAt: null, checkedAt: null, checkError: null, createdAt: new Date() }),
         },
       });
@@ -232,11 +235,16 @@ export const ndFixedService = {
   staff,
   check,
 
+  /** Tells the removals team about devices a person sent to them (no trips). */
+  async tellRemoval(db: AppDb, companyId: string, vehicles: string[]) {
+    await tell(db, companyId, "REMOVAL", (await rules(db)).removalUserIds, vehicles, "installed long ago, and no trips");
+  },
+
   /** Everything the page shows. */
   async overview(db: AppDb) {
     const [rule, devices, tasks, people] = await Promise.all([
       rules(db),
-      db.ndFixedDevice.findMany({ where: { isActive: true }, orderBy: [{ vehicleNo: "asc" }, { deviceId: "asc" }] }),
+      db.ndFixedDevice.findMany({ where: { isActive: true, permanent: true }, orderBy: [{ vehicleNo: "asc" }, { deviceId: "asc" }] }),
       db.ndDeviceTask.findMany({ where: { closedAt: null }, include: { device: true }, orderBy: { openedAt: "asc" } }),
       staff(db),
     ]);
@@ -292,8 +300,11 @@ export const ndFixedService = {
   /** Takes a device off the list (its history stays). */
   async takeOff(db: AppDb, user: CurrentUser, id: string) {
     await db.$withTx(async () => {
-      const done = await db.ndFixedDevice.updateMany({ where: { id, isActive: true }, data: { isActive: false } });
-      if (!done.count) throw new NotFoundError("This device is no longer on the list.");
+      const device = await db.ndFixedDevice.findFirst({ where: { id, isActive: true } });
+      if (!device) throw new NotFoundError("This device is no longer on the list.");
+      await db.ndFixedDevice.update({ where: { id }, data: { isActive: false } });
+      // Not permanent after all: it can show again among the vehicles without trips.
+      await db.ndInstalled.updateMany({ where: { key: device.key }, data: { decision: null, quietUntil: null } });
       await db.ndDeviceTask.updateMany({
         where: { deviceRefId: id, closedAt: null },
         data: { status: "CLOSED", closedAt: new Date(), closeReason: "TAKEN_OFF", byName: user.fullName },
@@ -302,7 +313,7 @@ export const ndFixedService = {
   },
 
   async taskAction(db: AppDb, user: CurrentUser, input: NdTaskAction) {
-    const task = await db.ndDeviceTask.findFirst({ where: { id: input.id } });
+    const task = await db.ndDeviceTask.findFirst({ where: { id: input.id }, include: { device: { select: { key: true } } } });
     if (!task) throw new NotFoundError("This task was not found.");
     if (task.closedAt) throw new BadRequestError("This task is already closed.");
     if (input.action === "fixed" && task.kind !== "REDO") throw new BadRequestError("Only a redo can be marked as fixed.");
@@ -317,7 +328,9 @@ export const ndFixedService = {
           : { status: input.action === "start" ? "STARTED" : "FIXED", byName: user.fullName, ...note },
       });
       if (!done.count) throw new BadRequestError("This task was closed a moment ago.");
-      if (removed) await db.ndFixedDevice.updateMany({ where: { id: task.deviceRefId }, data: { isActive: false } });
+      if (!removed) return;
+      await db.ndFixedDevice.updateMany({ where: { id: task.deviceRefId }, data: { isActive: false } });
+      await db.ndInstalled.updateMany({ where: { key: task.device.key }, data: { isActive: false } });
     });
   },
 
@@ -342,7 +355,7 @@ export const ndFixedService = {
 export async function checkFixedDevices() {
   if (!ndSourceIsLive()) return;
   const rows = await systemDb("hourly ND permanent device check").ndFixedDevice.findMany({
-    where: { isActive: true, company: { isActive: true, deletedAt: null } },
+    where: { isActive: true, permanent: true, company: { isActive: true, deletedAt: null } },
     distinct: ["companyId"],
     select: { companyId: true },
   });

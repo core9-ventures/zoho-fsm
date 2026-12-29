@@ -29,6 +29,8 @@ export const ndSource = {
   /** When each permanent device was last online (keyed by vehicleKey), with "no answer" kept apart. */
   deviceReadings: (vehicleNos: string[]) =>
     driveSenseConfigured() ? driveSenseTamper.deviceReadings(vehicleNos) : dummySource.deviceReadings(vehicleNos),
+  /** Every trip that started in this period (vehicle, device, plant and time). Throws when any part cannot be read. */
+  tripsStarted: (from: Date, to: Date) => (driveSenseConfigured() ? driveSenseSource.tripsStarted(from, to) : dummySource.tripsStarted(from, to)),
   /** The vehicle a device is on (null: on none; undefined: no answer). */
   plateOfDevice: async (deviceId: string): Promise<string | null | undefined> =>
     driveSenseConfigured() ? driveSenseAlerts.plateOfDevice(deviceId) : dummySource.plateOfDevice(deviceId),

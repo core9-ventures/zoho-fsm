@@ -11,6 +11,8 @@ import { can, canWriteRecords } from "@/lib/ds/permissions";
 import { loadFleet } from "@/modules/ds/fleet";
 import { EV_CATS } from "@/modules/ds/fleet/derive";
 import { picturesService } from "@/modules/ds/pictures/pictures.service";
+import { canUploadOldPictures } from "@/modules/ds/pictures/old-pictures.service";
+import { OldPictures } from "./_components/old-pictures";
 import { PictureCard } from "./_components/picture-card";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
@@ -38,7 +40,8 @@ export default async function PicturesPage({ searchParams }: { searchParams: Pro
   const shows: Record<string, (p: (typeof found)[number]) => boolean> = {
     "": () => true,
     old: (p) => p.old,
-    new: (p) => !p.old,
+    folder: (p) => p.folder,
+    new: (p) => !p.old && !p.folder,
     broken: (p) => p.state !== "ok",
   };
   const rows = found.filter(shows[show] ?? shows[""]);
@@ -52,9 +55,10 @@ export default async function PicturesPage({ searchParams }: { searchParams: Pro
     <div className="space-y-4">
       <PageHeader
         title="Photo library"
-        note="Every picture of the visits. Photos are turned upright by themselves; use the turn buttons for one that is still on its side."
+        note="Every picture of the visits, and old pictures by vehicle. Photos are turned upright by themselves; use the turn buttons for one that is still on its side."
       />
 
+      {canUploadOldPictures(user) && <OldPictures client={user.client.name} />}
       <ScreenWidgets />
       <form className="flex flex-wrap items-center gap-2" action={PATH}>
         <div className="relative">
@@ -93,6 +97,7 @@ export default async function PicturesPage({ searchParams }: { searchParams: Pro
         options={[
           { value: "", label: "All", count: found.length },
           { value: "old", label: "From the old portal", count: found.filter(shows.old).length },
+          { value: "folder", label: "Uploaded folders", count: found.filter(shows.folder).length },
           { value: "new", label: "Made in this app", count: found.filter(shows.new).length },
           { value: "broken", label: "Cannot be shown", count: found.filter(shows.broken).length },
         ]}

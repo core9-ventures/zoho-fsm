@@ -2,9 +2,10 @@ import "server-only";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { withSaved } from "@/lib/saved-settings";
 import type { NdDeviceReading } from "./nd.fixed";
 import { hetu, type HetuAlert } from "./nd.hetu";
-import { rememberSites, vehicleKey, type NdSite, type NdVehicle } from "./nd.source";
+import { rememberSites, vehicleKey, type NdSite, type NdTripStart, type NdVehicle } from "./nd.source";
 
 /**
  * Hetu first (fresh alerts, no DriveSense sync delay), DriveSense when Hetu is not set up or does not answer. When
@@ -53,44 +54,71 @@ const TESTABLE_TRIPS = new Set(["created"]);
 /** Trips on the road: the Tamper watch page looks at their alerts. */
 const RUNNING_TRIP = "in progress";
 
-export const driveSenseConfigured = () =>
-  Boolean(env.DRIVESENSE_API_URL && env.DRIVESENSE_USERNAME && env.DRIVESENSE_PASSWORD) && env.NODE_ENV !== "test";
+let loginKey = "";
+/** The login now (Settings, Connections, or .env). When it changed, what was read with the old one is forgotten. */
+function login() {
+  const { DRIVESENSE_API_URL: url = "", DRIVESENSE_USERNAME: username = "", DRIVESENSE_PASSWORD: password = "" } = withSaved(env);
+  const key = JSON.stringify([url, username, password]);
+  if (key !== loginKey) {
+    loginKey = key;
+    token = null;
+    signingIn = null;
+    cache.clear();
+  }
+  return { url, username, password };
+}
 
-const base = () => (env.DRIVESENSE_API_URL!.endsWith("/") ? env.DRIVESENSE_API_URL! : `${env.DRIVESENSE_API_URL}/`);
+export const driveSenseConfigured = () => {
+  const l = login();
+  return Boolean(l.url && l.username && l.password) && env.NODE_ENV !== "test";
+};
+
+const slash = (url: string) => (url.endsWith("/") ? url : `${url}/`);
+const base = () => slash(login().url);
 
 let token: { value: string; until: number } | null = null;
 let signingIn: Promise<string> | null = null;
 
-async function signIn(): Promise<string> {
+/** Signs in with this login and gives the token. */
+export async function signInToDriveSense(l: { url: string; username: string; password: string }): Promise<string> {
   let res: Response;
   try {
-    res = await fetch(`${base()}Users/authenticate`, {
+    res = await fetch(`${slash(l.url)}Users/authenticate`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ username: env.DRIVESENSE_USERNAME, password: env.DRIVESENSE_PASSWORD }),
+      body: JSON.stringify({ username: l.username, password: l.password }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });
   } catch (err) {
     logger.warn({ err }, "drivesense.signin.unreachable");
-    throw new DriveSenseError("DriveSense could not be reached. Check DRIVESENSE_API_URL and the network.");
+    throw new DriveSenseError("DriveSense could not be reached. Check the API address and the network.");
   }
   if (!res.ok) {
     logger.warn({ status: res.status }, "drivesense.signin.failed");
-    throw new DriveSenseError("DriveSense refused the sign-in. Check DRIVESENSE_USERNAME and DRIVESENSE_PASSWORD.");
+    throw new DriveSenseError("DriveSense refused the sign-in. Check the user name and the password.");
   }
   if (!(res.headers.get("content-type") ?? "").includes("json")) {
     throw new DriveSenseError(
-      "DRIVESENSE_API_URL answers with a web page, not the DriveSense API. Use the API address (for example https://backend.….com/api/).",
+      "This address answers with a web page, not the DriveSense API. Use the API address (for example https://backend.….com/api/).",
     );
   }
   const body = (await res.json().catch(() => null)) as { token?: string } | null;
-  if (!body?.token) throw new DriveSenseError("DriveSense signed in but sent no token. Check DRIVESENSE_API_URL is the DriveSense API.");
-  token = { value: body.token, until: Date.now() + TOKEN_HOURS * 3_600_000 };
+  if (!body?.token) throw new DriveSenseError("DriveSense signed in but sent no token. Check that the address is the DriveSense API.");
   return body.token;
 }
 
+async function signIn(): Promise<string> {
+  const l = login();
+  const key = loginKey;
+  const value = await signInToDriveSense(l);
+  // The login may have changed meanwhile: then this token is not kept.
+  if (key === loginKey) token = { value, until: Date.now() + TOKEN_HOURS * 3_600_000 };
+  return value;
+}
+
 async function currentToken(fresh = false): Promise<string> {
+  login();
   if (!fresh && token && token.until > Date.now()) return token.value;
   signingIn ??= signIn().finally(() => {
     signingIn = null;
@@ -559,6 +587,7 @@ export const driveSenseTamper = { alertList, latestAlerts, lastPositions, device
 
 const cache = new Map<string, { until: number; value: Promise<unknown> }>();
 function cached<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
+  login();
   const hit = cache.get(key);
   if (hit && hit.until > Date.now()) return hit.value as Promise<T>;
   const value = load();
@@ -638,10 +667,50 @@ async function trips(site: string | undefined, kind: "created" | "running" = "cr
   return [...byVehicle.values()].sort((a, b) => a.vehicleNo.localeCompare(b.vehicleNo));
 }
 
+/** Trips entered but never driven. A trip with no start time counts only when its status says it ran. */
+const NOT_DRIVEN = /^(created|deleted|cancell?ed|rejected|)$/i;
+const TRIP_PAGE = 1000;
+
+/** Every trip that started in the period, read week by week. Any part that fails throws: half a history looks idle. */
+async function tripsStarted(from: Date, to: Date): Promise<NdTripStart[]> {
+  const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  const out: NdTripStart[] = [];
+  const seen = new Set<number>();
+  for (let a = from.getTime(); a <= to.getTime(); a += 7 * 86_400_000) {
+    const end = new Date(Math.min(to.getTime(), a + 6 * 86_400_000));
+    // Page by page until one brings nothing new, because the server may send fewer rows than asked.
+    for (let page = 1; ; page++) {
+      if (page > 100) throw new DriveSenseError("DriveSense sent too many trips to read.");
+      const q = new URLSearchParams({
+        startDate: `${day(new Date(a))}T00:00:00`,
+        endDate: `${day(end)}T23:59:59`,
+        pageNumber: String(page),
+        pageSize: String(TRIP_PAGE),
+      });
+      const result = await get<{ trips?: Trip[] } | null>(`NdData/GetAllTripOrdersbyDate?${q}`, false, 40_000);
+      if (!Array.isArray(result?.trips)) {
+        if (page > 1) break;
+        throw new DriveSenseError("DriveSense sent no trip list.");
+      }
+      const fresh = result.trips.filter((t) => !seen.has(t.tripId));
+      if (!fresh.length) break;
+      for (const t of fresh) {
+        seen.add(t.tripId);
+        const vehicleNo = (t.vehicleNumber || t.transporterVehicleNo || "").trim();
+        const at = pkStamp(t.inProgressOn) ?? pkStamp(t.actualDispatchDate) ?? (NOT_DRIVEN.test((t.status ?? "").trim()) ? null : pkStamp(t.dispatchDate));
+        if (!vehicleNo || !at || /^(deleted|cancell?ed)$/i.test((t.status ?? "").trim())) continue;
+        out.push({ vehicleNo, deviceId: t.deviceNo?.trim() ?? "", site: t.plantCode?.trim() || null, at: new Date(`${at.replace(" ", "T")}+05:00`) });
+      }
+    }
+  }
+  return out;
+}
+
 /** The last plant list DriveSense gave, used while it does not answer (the plants rarely change). */
 let lastPlants: NdSite[] | null = null;
 
 export const driveSenseSource = {
+  tripsStarted,
   async sites(): Promise<NdSite[]> {
     try {
       return await this.freshSites();

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { IdleList, UploadVehicles } from "./idle-list";
 import { AddDevices, CheckNow, RuleSettings, TakeOff, TaskButtons } from "./redo-controls";
 import { SearchInput } from "@/components/data-table/search-input";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { ndFixedService, ndSourceIsLive, offlineDays, siteName, vehicleKey } from "@/modules/nd";
+import { ND_LEAVE_DAYS, ND_TRIP_HISTORY_DAYS, ndFixedService, ndIdleService, ndSourceIsLive, offlineDays, siteName, vehicleKey } from "@/modules/nd";
 import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
@@ -27,8 +28,8 @@ type Device = {
   createdAt: Date;
 };
 
-const TABS = ["redo", "removal", "devices", "history"] as const;
-const LIST_NAME: Record<(typeof TABS)[number], string> = { redo: "Redo", removal: "Removal", devices: "All permanent devices", history: "History" };
+const TABS = ["redo", "removal", "idle", "devices", "history"] as const;
+const LIST_NAME: Record<(typeof TABS)[number], string> = { redo: "Redo", removal: "Removal", idle: "Installed, no trips", devices: "All permanent devices", history: "History" };
 const MAX_ROWS = 300;
 
 const time = (d: Date) =>
@@ -54,6 +55,7 @@ const REASON: Record<string, string> = {
   REMOVED: "Device removed",
   TO_REMOVAL: "Moved to removal",
   TAKEN_OFF: "Taken off the list",
+  BACK_ON_TRIPS: "On trips again",
 };
 
 export default async function NdRedoPage({ searchParams }: { searchParams: SearchParams }) {
@@ -62,7 +64,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/nd/redo");
   const can = (p: "nd:create" | "nd:edit") => !user.customRoleId || hasPermission(user.permissions, p);
-  const { rule, people, devices, tasks, closed } = await ndFixedService.overview(dbFor(user));
+  const [{ rule, people, devices, tasks, closed }, idle] = await Promise.all([ndFixedService.overview(dbFor(user)), ndIdleService.overview(dbFor(user))]);
 
   const tab = TABS.find((t) => t === sp.tab) ?? "redo";
   const search = typeof sp.search === "string" ? sp.search.trim().toLowerCase() : "";
@@ -80,13 +82,21 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
     { label: "Permanent devices", value: devices.length, hint: `${working} working`, tab: "devices", tone: "" },
     { label: "Needs redo", value: redo.length, hint: `Offline more than ${rule.redoDays} days`, tab: "redo", tone: redo.length ? "text-amber-600 dark:text-amber-400" : "" },
     { label: "Needs removal", value: removal.length, hint: `Offline more than ${rule.removalDays} days`, tab: "removal", tone: removal.length ? "text-red-600 dark:text-red-400" : "" },
+    {
+      label: "Installed, no trips",
+      value: idle.waiting.length,
+      hint: idle.unread ? "Trips not read yet" : `No trip for more than ${rule.redoDays} days`,
+      tab: "idle",
+      tone: idle.waiting.length ? "text-amber-600 dark:text-amber-400" : "",
+    },
     { label: "Could not be read", value: look, hint: "Not counted as offline", tab: "devices", tone: "" },
   ];
 
   const queue = (tab === "removal" ? removal : redo).filter((t) => matches(t.device));
   const list = devices.filter(matches);
   const past = closed.filter((t) => matches(t.device));
-  const total = tab === "devices" ? list.length : tab === "history" ? past.length : queue.length;
+  const parked = idle.waiting.filter((r) => !search || [r.vehicleNo, r.deviceId, r.fleet ?? ""].some((v) => v.toLowerCase().includes(search)));
+  const total = tab === "idle" ? parked.length : tab === "devices" ? list.length : tab === "history" ? past.length : queue.length;
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
@@ -94,7 +104,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
         <div className="max-w-2xl">
           <h1 className="text-2xl font-semibold tracking-tight">Device recovery</h1>
           <p className="text-muted-foreground text-sm">
-            Vehicles with a permanent device. The bot sends the offline ones to the redo team or the removals team.{" "}
+            Permanent devices that went offline, and devices on vehicles that make no trips.{" "}
             {ndSourceIsLive()
               ? "Checked every hour with DriveSense and Hetu."
               : "Sample data: DriveSense is not connected here, so nothing is checked by itself."}
@@ -102,11 +112,11 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground text-xs">{newest ? `Last check ${time(newest)}` : "Not checked yet"}</span>
-          {can("nd:edit") && <CheckNow disabled={devices.length === 0} />}
+          {can("nd:edit") && <CheckNow disabled={devices.length === 0 && idle.total === 0} />}
           {user.role === "ADMIN" && can("nd:edit") && (
             <RuleSettings rule={rule} people={people.map((p) => ({ id: p.id, fullName: p.fullName, roleTitle: p.roleTitle }))} />
           )}
-          {can("nd:create") && <AddDevices />}
+          {can("nd:create") && (tab === "idle" ? <UploadVehicles /> : <AddDevices />)}
         </div>
       </div>
 
@@ -132,6 +142,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
             [
               ["redo", "Redo", redo.length],
               ["removal", "Removal", removal.length],
+              ["idle", "Installed, no trips", idle.waiting.length],
               ["devices", "All permanent devices", devices.length],
               ["history", "History", null],
             ] as const
@@ -154,7 +165,44 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
         </div>
       </div>
 
+      {tab === "idle" && (
+        <p className="text-muted-foreground max-w-3xl text-sm">
+          Devices installed more than {rule.installedDays} days ago, on vehicles with no trip for more than {rule.redoDays} days. Take the device out, or say that
+          it is permanent. Leave for now hides it for {ND_LEAVE_DAYS} days.
+          {idle.total > 0 &&
+            (idle.unread
+              ? ` ${idle.unread.toLocaleString()} of ${idle.total.toLocaleString()} vehicles are still waiting for their trips from DriveSense; ${idle.installedLong.toLocaleString()} are installed long enough to be checked.`
+              : ` ${idle.total.toLocaleString()} vehicles followed${idle.readTo ? `, trips read up to ${time(idle.readTo)}` : ""}.`)}
+        </p>
+      )}
+
       <Card className="overflow-hidden p-0">
+        {tab === "idle" && (
+          <IdleList
+            canEdit={can("nd:edit")}
+            empty={
+              !idle.total
+                ? "No vehicle list yet. Download Vehicle Information from DriveSense and upload it with the button above."
+                : search
+                  ? "Nothing matches the search."
+                  : idle.unread
+                    ? "The trips are not read yet. This list fills by itself once DriveSense is connected."
+                    : "Every device that was installed long ago is on trips."
+            }
+            rows={parked.slice(0, MAX_ROWS).map((r) => ({
+              id: r.id,
+              vehicle: r.vehicleNo,
+              device: r.deviceId,
+              fleet: r.fleet ?? "Not given",
+              installed: r.installedOn ? day(r.installedOn) : "Date not given",
+              installedAgo: r.installed === null ? "" : `${r.installed} days ago`,
+              idle: `${r.atLeast ? "More than " : ""}${r.idle} days`,
+              lastTrip: r.lastTripAt ? `Last trip ${day(r.lastTripAt)}` : r.atLeast ? `None in the last ${ND_TRIP_HISTORY_DAYS} days` : "None since it was installed",
+              online: r.seenCheckedAt ? (r.lastSeenAt ? time(r.lastSeenAt) : "Never") : "Not read yet",
+              long: r.state === "LONG",
+            }))}
+          />
+        )}
         {(tab === "redo" || tab === "removal") && (
           <Table>
             <TableHeader>
@@ -184,7 +232,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
               {queue.slice(0, MAX_ROWS).map((t) => (
                 <TableRow key={t.id}>
                   <VehicleCell d={t.device} />
-                  <OfflineCell d={t.device} tone={tab === "removal" ? "text-red-700 dark:text-red-300" : "text-amber-700 dark:text-amber-300"} />
+                  {t.device.permanent ? <OfflineCell d={t.device} tone={tab === "removal" ? "text-red-700 dark:text-red-300" : "text-amber-700 dark:text-amber-300"} /> : <NoTripsCell days={t.offlineDays} />}
                   <PlaceCell d={t.device} />
                   <TableCell>
                     <p>{STATUS[t.status] ?? t.status}</p>
@@ -257,7 +305,7 @@ export default async function NdRedoPage({ searchParams }: { searchParams: Searc
                   <VehicleCell d={t.device} />
                   <TableCell>
                     <p>{t.kind === "REDO" ? "Redo" : "Removal"}</p>
-                    <p className="text-muted-foreground text-xs">offline {t.offlineDays} days</p>
+                    <p className="text-muted-foreground text-xs">{t.device.permanent ? "offline" : "no trips for"} {t.offlineDays} days</p>
                   </TableCell>
                   <TableCell>
                     <p>{REASON[t.closeReason ?? ""] ?? "Closed"}</p>
@@ -312,6 +360,15 @@ function OfflineCell({ d, tone = "" }: { d: Device; tone?: string }) {
       <p className="text-muted-foreground text-xs">
         {d.lastSeenAt ? `Last online ${time(d.lastSeenAt)}` : `Never online, counted from ${d.installedOn ? "installation" : "the day it was added"}`}
       </p>
+    </TableCell>
+  );
+}
+
+function NoTripsCell({ days }: { days: number }) {
+  return (
+    <TableCell>
+      <p className="font-medium text-red-700 tabular-nums dark:text-red-300">{days} days</p>
+      <p className="text-muted-foreground text-xs">Without a trip when it was sent here</p>
     </TableCell>
   );
 }

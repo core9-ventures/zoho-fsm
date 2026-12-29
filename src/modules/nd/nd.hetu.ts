@@ -1,6 +1,7 @@
 import "server-only";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
+import { withSaved } from "@/lib/saved-settings";
 import { vehicleKey } from "./nd.source";
 
 /**
@@ -46,16 +47,17 @@ const RENEW_SECONDS = 1800;
 const BORROW_MS = 5 * 60_000;
 
 
-/** Hetu settings from .env: own sign-in when HETU_APP_CID/SECRET are set, otherwise the token borrowed via `borrow`. */
-export function hetuSettingsFromEnv(borrow: (() => Promise<string>) | null): HetuSettings | null {
-  if (!env.HETU_API_URL || env.NODE_ENV === "test") return null;
-  if (env.HETU_APP_CID && env.HETU_APP_SECRET) {
+/** Hetu settings (Settings, Connections, or .env): own sign-in when HETU_APP_CID/SECRET are set, otherwise the token borrowed via `borrow`. */
+export function hetuSettingsNow(borrow: (() => Promise<string>) | null): HetuSettings | null {
+  const e = withSaved(env);
+  if (!e.HETU_API_URL || e.NODE_ENV === "test") return null;
+  if (e.HETU_APP_CID && e.HETU_APP_SECRET) {
     return {
-      url: env.HETU_API_URL,
-      token: { kind: "login", loginPath: env.HETU_LOGIN_PATH || "sys/login", appCid: env.HETU_APP_CID, appSecret: env.HETU_APP_SECRET },
+      url: e.HETU_API_URL,
+      token: { kind: "login", loginPath: e.HETU_LOGIN_PATH || "sys/login", appCid: e.HETU_APP_CID, appSecret: e.HETU_APP_SECRET },
     };
   }
-  return borrow ? { url: env.HETU_API_URL, token: { kind: "borrow", load: borrow } } : null;
+  return borrow ? { url: e.HETU_API_URL, token: { kind: "borrow", load: borrow } } : null;
 }
 
 /** "YYYY-MM-DD HH:mm:ss" from a Hetu time, or null. */
@@ -111,7 +113,7 @@ export function createHetuClient(settings: HetuSettings, fetchImpl: typeof fetch
     const data = body.data as { Authorization?: string; expiresIn?: number | string } | undefined;
     if (body.code !== 200 || !data?.Authorization) {
       logger.warn({ code: body.code }, "hetu.signin.failed");
-      throw new HetuError("Hetu refused the sign-in. Check HETU_APP_CID and HETU_APP_SECRET.");
+      throw new HetuError("Hetu refused the sign-in. Check the App ID and the App secret.");
     }
     // The docs call expiresIn both "seconds" (example 86399) and "ms timestamp": a huge number is a time to expire at.
     const n = Number(data.expiresIn) || 7200;
@@ -202,19 +204,33 @@ export function createHetuClient(settings: HetuSettings, fetchImpl: typeof fetch
     return (Array.isArray(rows) ? rows : []).filter((r) => r.alarmNo === alert.alarmNo).length;
   }
 
-  return { alerts, fileCount };
+  /** Signs in, and counts the devices this account may read (null: signed in, but the list did not answer). */
+  async function check(): Promise<number | null> {
+    const auth = await currentToken(true);
+    const body = await call(`${base}device/list`, {
+      method: "POST",
+      headers: { Authorization: auth, "content-type": "application/json", accept: "application/json", "Accept-Language": "en-US" },
+      body: "{}",
+    }).catch(() => null);
+    return body?.code === 200 && Array.isArray(body.data) ? body.data.length : null;
+  }
+
+  return { alerts, fileCount, check };
 }
 
 export type HetuClient = ReturnType<typeof createHetuClient>;
 
-let client: HetuClient | null | undefined;
+let client: HetuClient | null = null;
+let clientKey = "";
 /**
- * The Hetu client from .env, or null when Hetu is not set up (then DriveSense is used). `borrow` gets the Hetu token
+ * The Hetu client (a new one when the login changes), or null when Hetu is not set up (then DriveSense is used). `borrow` gets the Hetu token
  * from DriveSense (null when DriveSense is not set up either).
  */
 export function hetu(borrow: (() => Promise<string>) | null): HetuClient | null {
-  if (client === undefined) {
-    const settings = hetuSettingsFromEnv(borrow);
+  const settings = hetuSettingsNow(borrow);
+  const key = JSON.stringify(settings);
+  if (key !== clientKey) {
+    clientKey = key;
     client = settings ? createHetuClient(settings) : null;
   }
   return client;

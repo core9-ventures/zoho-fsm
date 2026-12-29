@@ -18,7 +18,7 @@ import { picturesService } from "@/modules/ds/pictures/pictures.service";
 import { usersService } from "@/modules/ds/users";
 import type { Place } from "@/lib/geo";
 import { fieldService, jobStops } from "@/modules/field";
-import { ND_STATUS_LABEL, ndFixedService, ndService, siteName } from "@/modules/nd";
+import { ND_STATUS_LABEL, ndFixedService, ndIdleService, ndService, siteName } from "@/modules/nd";
 import type { Dash } from "@/modules/overview";
 import { reportsService } from "@/modules/reports";
 import { rolesService } from "@/modules/roles";
@@ -445,6 +445,7 @@ const BUILD: Record<string, Build> = {
   },
   "/nd/redo": async ({ user }) => {
     const { devices, tasks, closed, rule } = await ndFixedService.overview(dbFor(user));
+    const idle = await ndIdleService.overview(dbFor(user));
     const state: Record<string, string> = {
       OK: "Working",
       REDO: `To redo (offline more than ${rule.redoDays} days)`,
@@ -453,7 +454,7 @@ const BUILD: Record<string, Build> = {
       WAITING: "Not read yet",
     };
     const step: Record<string, string> = { OPEN: "To do", STARTED: "Started", FIXED: "Fixed, waiting to see it online", CLOSED: "Closed" };
-    const why: Record<string, string> = { BACK_ONLINE: "Back online", REMOVED: "Removed", TO_REMOVAL: "Sent to removal", TAKEN_OFF: "Taken off the list" };
+    const why: Record<string, string> = { BACK_ONLINE: "Back online", REMOVED: "Removed", TO_REMOVAL: "Sent to removal", TAKEN_OFF: "Taken off the list", BACK_ON_TRIPS: "On trips again" };
     const task = (t: (typeof tasks)[number]): Cell[] => [
       t.kind === "REMOVAL" ? "Removal" : "Redo",
       t.device.vehicleNo,
@@ -468,6 +469,12 @@ const BUILD: Record<string, Build> = {
     ];
     const head = ["Work", "Vehicle", "Device", "Plant", "Transporter", "Step", "Days offline when opened", "Note", "Last changed by", "Opened"];
     return [
+      sheet(
+        "Installed, no trips",
+        ["Vehicle", "Device", "Fleet", "Installed on", "Days since installed", "Days without a trip", "Last trip", "Last online"],
+        idle.waiting.map((d) => [d.vehicleNo, d.deviceId, d.fleet, day(d.installedOn), d.installed, `${d.atLeast ? "More than " : ""}${d.idle}`, time(d.lastTripAt), time(d.lastSeenAt)]),
+        [1, 2],
+      ),
       sheet(
         "Permanent devices",
         ["Vehicle", "Device", "Plant", "Transporter", "Installed on", "State", "Days offline", "Last online", "Last read"],

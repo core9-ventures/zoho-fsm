@@ -44,6 +44,7 @@ const SCREEN_ICONS: Record<string, LucideIcon> = {
   "/nd/entries": ClipboardCheck,
   "/nd/redo": Wrench,
   "/nd/redo?tab=removal": PackageOpen,
+  "/nd/redo?tab=idle": CirclePause,
   "/nd/redo?tab=devices": Cpu,
   "/nd/redo?tab=history": History,
   "/nd/chat": MessagesSquare,

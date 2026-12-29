@@ -13,7 +13,7 @@ export {
   type ZohoSummary,
 } from "./zoho";
 export { connectZoho, chooseZohoOrg, disconnectZoho, zohoConnection, zohoCreds } from "./zoho-connect";
-export { hetuAccounts, hetuRead } from "./hetu-sql";
+export { hetuAccounts, hetuRead, hetuSettings } from "./hetu-sql";
 export {
   integrationStatus,
   startIntegrationJobs,

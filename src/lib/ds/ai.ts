@@ -1,10 +1,11 @@
 import "server-only";
+import { withSaved } from "@/lib/saved-settings";
 import { logger } from "./logger";
 
 /**
  * AI model chain (legacy server/lib/ai/index.js + providers/openai.js): any OpenAI-compatible /chat/completions
  * endpoint — Core9's own model on vLLM / Ollama / TGI / LiteLLM, or a hosted API — tried in order: main, then backups.
- * Keys and endpoints stay on the server.
+ * Keys and endpoints stay on the server. The main model can also be set on Settings, Connections.
  *
  *   LLM_BASE_URL  LLM_MODEL  LLM_MODEL_QUICK  LLM_API_KEY  LLM_AZURE=1
  *   LLM_FALLBACKS=[{"base":"…","model":"…","key":"…"}]   LLM_TOOLS=0 (no tool calling)   LLM_TIMEOUT_MS
@@ -22,7 +23,7 @@ export type ChatMessage = {
 export type ToolSpec = { type: "function"; function: { name: string; description: string; parameters: object } };
 
 function chain(): { models: Model[]; tools: boolean; timeoutMs: number; prefix: string; extra: object } {
-  const E = process.env;
+  const E = withSaved(process.env);
   const main: Model = {
     base: (E.LLM_BASE_URL ?? "").replace(/\/$/, ""),
     model: E.LLM_MODEL ?? "",
@@ -70,6 +71,20 @@ export const aiLimits = () => {
   };
 };
 
+/** One short question to this model, to see that the address, the name and the key are right. */
+export async function testModel(m: { base: string; model: string; key: string; azure?: boolean }): Promise<void> {
+  const r = await fetch(`${m.base.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(m.key && (m.azure ? { "api-key": m.key } : { Authorization: `Bearer ${m.key}` })) },
+    body: JSON.stringify({ model: m.model, messages: [{ role: "user", content: "Answer with the word OK." }] }),
+    signal: AbortSignal.timeout(45_000),
+  });
+  const j = (await r.json().catch(() => null)) as { choices?: unknown[] } | null;
+  if (r.status === 401 || r.status === 403) throw new Error(m.key ? "The service refused the API key." : "The service needs an API key, and none is saved.");
+  if (r.status === 404) throw new Error("Nothing found there. Check the address and the model name.");
+  if (!r.ok || !j?.choices?.length) throw new Error(`The service did not give an answer (${r.status}).`);
+}
+
 export class AiNotConfigured extends Error {}
 
 /** One chat completion, trying each model in turn. Returns the assistant message (with tool_calls if any). */
@@ -80,7 +95,7 @@ export async function chat(
 ): Promise<ChatMessage> {
   const c = chain();
   if (!c.models.length)
-    throw new AiNotConfigured("No AI model is configured on this server (LLM_BASE_URL, LLM_MODEL).");
+    throw new AiNotConfigured("No AI model is connected yet (Settings, Connections).");
   const msgs = [...(c.prefix ? [{ role: "system" as const, content: c.prefix }] : []), ...messages.slice(-40)];
   let last: unknown;
   for (const m of c.models) {

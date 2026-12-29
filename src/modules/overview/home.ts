@@ -7,13 +7,14 @@ import { dbFor } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import type { MenuModule, MenuPage } from "@/lib/modules";
 import { todayIn } from "@/lib/tz";
+import { ndSourceIsLive } from "@/modules/nd";
 import { DRIVER_DAY, NOISY_DAY, OFFLINE_AGES, offlineAge, SCORE_DAYS, towerScope, towerService, type OfflineAge, type TowerVehicleRow } from "@/modules/tower";
 
 /** One job on Home: how many, what to do, and why or on which vehicles. */
 export type Job = { value: number | string; action: string; why: string; vehicles?: string[]; href: string; urgent: boolean };
 /** How the client is doing, in one figure. `share`: 0 to 100, drawn as a bar. */
 export type Fact = { label: string; value: string; note: string; share?: number; href?: string };
-export type HomeView = { facts: Fact[]; jobs: Record<Who, Job[]>; shared: Job[]; failed: string[] };
+export type HomeView = { facts: Fact[]; jobs: Record<Who, Job[]>; shared: Job[]; failed: string[]; /** Why part of it is unknown. */ missing?: string };
 
 const TZ = "Asia/Karachi";
 /** Read here in their own words, so the counters of these screens are not repeated. */
@@ -86,6 +87,7 @@ export async function ndHomeOf(menu: MenuModule[], c: OverviewContext): Promise<
   const dashes = await Promise.all(pages.map((p) => settled<Dash>(p.label, out.failed, dashOf(p.key!, c))));
   for (const k of dashes.flatMap((d) => d?.counters.slice(0, 1) ?? [])) out.facts.push({ label: k.label, value: k.value.toLocaleString(), note: k.hint, href: k.href });
   addJobs(out, pages, dashes);
+  if (!ndSourceIsLive() && pages.some((p) => p.key === "nd/trips")) out.missing = "DriveSense is not connected, so trips and warnings are not known.";
   return out;
 }
 

@@ -117,7 +117,7 @@ export function AddDevices() {
   );
 }
 
-type Rule = { redoDays: number; removalDays: number; redoUserIds: string[]; removalUserIds: string[] };
+type Rule = { redoDays: number; removalDays: number; installedDays: number; redoUserIds: string[]; removalUserIds: string[] };
 type Person = { id: string; fullName: string; roleTitle: string | null };
 
 export function RuleSettings({ rule, people }: { rule: Rule; people: Person[] }) {
@@ -150,7 +150,7 @@ export function RuleSettings({ rule, people }: { rule: Rule; people: Person[] })
       </div>
     </fieldset>
   );
-  const days = (key: "redoDays" | "removalDays", label: string) => (
+  const days = (key: "redoDays" | "removalDays" | "installedDays", label: string) => (
     <div className="space-y-1.5">
       <Label htmlFor={key}>{label}</Label>
       <Input
@@ -178,11 +178,12 @@ export function RuleSettings({ rule, people }: { rule: Rule; people: Person[] })
       <DialogContent className="max-h-[90svh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Limits and teams</DialogTitle>
-          <DialogDescription>When a device goes to redo or removal, and who gets the notification.</DialogDescription>
+          <DialogDescription>When a device goes to redo or removal, and who gets the notification. The first two limits also count the days without a trip.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
           {days("redoDays", "Redo after more than (days)")}
           {days("removalDays", "Removal after more than (days)")}
+          {days("installedDays", "Installed long ago: more than (days)")}
         </div>
         {team("redoUserIds", "Redo team (ND staff)")}
         {team("removalUserIds", "Removals team")}
@@ -225,7 +226,7 @@ export function TaskButtons({ id, kind, status, vehicle }: { id: string; kind: s
               <AlertDialogDescription>
                 {redo
                   ? "The task closes by itself when the vehicle is seen online again."
-                  : "The task closes and the device leaves the permanent list. Its history stays."}
+                  : "The task closes and the bot stops following this device. Its history stays."}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Note (optional)" aria-label="Note" />

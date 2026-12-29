@@ -111,7 +111,7 @@ async function loadFleetScope(tx: Tx, ctx: Extract<DbContext, { kind: "tenant" }
   const base = { companyId: ctx.companyId, customerId: ctx.customerId, deletedAt: null };
   const vehicles = await tx.vehicle.findMany({
     where: { ...base, ...vehicleFleetWhere(ctx.fleets ?? []) },
-    select: { code: true, transporter: true },
+    select: { id: true, code: true, transporter: true },
   });
   const vehicleCodes = vehicles.map((v) => v.code);
   const records = await tx.serviceRecord.findMany({
@@ -122,6 +122,7 @@ async function loadFleetScope(tx: Tx, ctx: Extract<DbContext, { kind: "tenant" }
     select: { id: true, code: true },
   });
   return {
+    vehicleIds: vehicles.map((v) => v.id),
     vehicleCodes,
     transporters: [...new Set(vehicles.map((v) => v.transporter).filter((t): t is string => !!t))],
     recordIds: records.map((r) => r.id),
