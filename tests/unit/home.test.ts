@@ -74,6 +74,21 @@ describe("Home for the office", () => {
     ]);
   });
 
+  it("shows the control tower: health, safety and trends of the picked client", async () => {
+    mocks.alertCounts.mockResolvedValue({ perDay: Array(14).fill(10), highNew: 7, serious: new Map() });
+    mocks.cases.mockResolvedValue([{ closedAt: null, vehicle: { plate: "A" } }, { closedAt: at, vehicle: { plate: "B" } }]);
+    mocks.dashOf.mockImplementation(async (key: string) => ({ counters: key === "tower/trends" ? [counter("rate"), counter("critical"), counter("risky")] : [], charts: [] }));
+    const { tower } = await homeOf(modules, context("ul"));
+    expect(tower?.map((t) => [t.title, ...t.numbers.map((k) => k.value)])).toEqual([["Vehicle health", 2, 1], ["Safety alerts", 7, 1], ["Trend analysis", 5, 5]]);
+    expect(tower?.[0].chart).toMatchObject({ parts: [{ value: 1 }, { value: 1 }, { value: 2 }] });
+  });
+
+  it("leaves out the control tower pages a person may not open, and without a picked client", async () => {
+    const some = { ...context("ul"), open: (href: string) => href === "/tower/health" } as unknown as Args[1];
+    expect((await homeOf(modules, some)).tower?.map((t) => t.title)).toEqual(["Vehicle health"]);
+    expect((await homeOf(modules, { ...context("ul"), ds: null } as unknown as Args[1])).tower).toBeUndefined();
+  });
+
   it("gives every client a card of its own vehicles, urgent work first", async () => {
     const of = (customerId: string, row: object) => ({ ...row, customerId });
     mocks.health.mockResolvedValue([of("1", car("A", "WORKING")), of("1", car("B", "OFFLINE", 5)), of("1", car("C", "OFFLINE", 20)), of("2", car("D", "WORKING"))]);

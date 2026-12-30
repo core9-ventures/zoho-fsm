@@ -1,20 +1,22 @@
 import "server-only";
 import { dashOf, fleetOf, type OverviewContext } from "./overview.service";
-import { lastDays } from "./overview.time";
-import type { Dash, Who } from "./overview.types";
+import { dayLabel, lastDays } from "./overview.time";
+import type { Chart, Counter, Dash, Who } from "./overview.types";
 import { workPages } from "./todo";
 import { dbFor } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import type { MenuModule, MenuPage } from "@/lib/modules";
 import { todayIn } from "@/lib/tz";
 import { ndSourceIsLive } from "@/modules/nd";
-import { DRIVER_DAY, NOISY_DAY, OFFLINE_AGES, offlineAge, SCORE_DAYS, towerScope, towerService, type OfflineAge, type TowerVehicleRow } from "@/modules/tower";
+import { DRIVER_DAY, inHealthTab, NOISY_DAY, OFFLINE_AGES, offlineAge, SCORE_DAYS, towerScope, towerService, type OfflineAge, type TowerVehicleRow } from "@/modules/tower";
 
 /** One job on Home: how many, what to do, and why or on which vehicles. */
 export type Job = { value: number | string; action: string; why: string; vehicles?: string[]; href: string; urgent: boolean };
 /** How the client is doing, in one figure. `share`: 0 to 100, drawn as a bar. */
 export type Fact = { label: string; value: string; note: string; share?: number; href?: string };
-export type HomeView = { facts: Fact[]; jobs: Record<Who, Job[]>; shared: Job[]; failed: string[]; /** Why part of it is unknown. */ missing?: string };
+/** One page of the Control tower on Home: two numbers and its chart, or why there are none. */
+export type TowerCard = { title: string; href: string; numbers: Counter[]; chart?: Chart; note?: string };
+export type HomeView = { facts: Fact[]; tower?: TowerCard[]; jobs: Record<Who, Job[]>; shared: Job[]; failed: string[]; /** Why part of it is unknown. */ missing?: string };
 
 const TZ = "Asia/Karachi";
 /** Read here in their own words, so the counters of these screens are not repeated. */
@@ -101,11 +103,12 @@ export async function homeOf(modules: MenuModule[], c: OverviewContext): Promise
   const view = ds ? towerScope(ds) : {};
   // Whole days only, so a morning is not compared with a full day.
   const days = lastDays(todayIn(TZ), 15).slice(0, 14);
-  const [vehicles, alerts, cases, fleet, ...dashes] = await Promise.all([
+  const [vehicles, alerts, cases, fleet, trends, ...dashes] = await Promise.all([
     c.open("/tower/health") ? settled("Vehicle health", out.failed, towerService.health(db, c.user, view)) : null,
     c.open("/tower/safety") ? settled("Safety alerts", out.failed, towerService.alertCounts(db, c.user, days, view)) : null,
     c.open("/tower/safety") ? settled("Follow-ups", out.failed, towerService.cases(db, c.user, view)) : null,
     ds && c.open("/ds/fleet") ? settled("Vehicles", out.failed, fleetOf(c)) : null,
+    ds && c.open("/tower/trends") ? settled("Trend analysis", out.failed, dashOf("tower/trends", c)) : null,
     ...pages.map((p) => settled<Dash>(p.label, out.failed, dashOf(p.key!, c))),
   ]);
 
@@ -125,8 +128,55 @@ export async function homeOf(modules: MenuModule[], c: OverviewContext): Promise
   if (open.length)
     out.jobs.call.push({ value: open.length, action: "Close the follow-ups", why: "Safety cases still open", vehicles: open.map((x) => x.vehicle.plate), href: "/tower/safety?tab=cases", urgent: false });
 
+  // Always one client: without a picked client there is nothing to show here.
+  if (ds) out.tower = towerCards(vehicles, alerts && { days, ...alerts }, open.length, trends);
   addJobs(out, pages, dashes);
   return out;
+}
+
+function towerCards(
+  vehicles: TowerVehicleRow[] | null,
+  alerts: { days: string[]; perDay: number[]; highNew: number } | null,
+  followUps: number,
+  trends: Dash | null,
+): TowerCard[] {
+  const cards: TowerCard[] = [];
+  if (vehicles) {
+    const page = "/tower/health";
+    const state = (s: TowerVehicleRow["state"]) => vehicles.filter((r) => r.state === s).length;
+    const [working, silent, offline] = [state("WORKING"), state("SILENT"), state("OFFLINE")];
+    cards.push({
+      title: "Vehicle health",
+      href: page,
+      numbers: [
+        { label: "Offline", value: offline, hint: "No signal", tone: "r", href: `${page}?tab=offline` },
+        { label: "Camera blocked", value: vehicles.filter((r) => inHealthTab(r, "camera")).length, hint: "Last 48 hours", tone: "a", href: `${page}?tab=camera` },
+      ],
+      chart: {
+        kind: "share",
+        title: "Vehicles now",
+        parts: [
+          { label: "Working", value: working, tone: "g" },
+          { label: "Not alerting", value: silent, tone: "a", href: `${page}?tab=silent` },
+          { label: "Offline", value: offline, tone: "r", href: `${page}?tab=offline` },
+        ],
+      },
+    });
+  }
+  if (alerts) {
+    const page = "/tower/safety";
+    cards.push({
+      title: "Safety alerts",
+      href: page,
+      numbers: [
+        { label: "High, not reviewed", value: alerts.highNew, hint: `Last ${SCORE_DAYS} days`, tone: "r", href: `${page}?tab=alerts&severity=HIGH&status=NEW` },
+        { label: "Open follow-ups", value: followUps, hint: "Not closed yet", tone: "a", href: `${page}?tab=cases` },
+      ],
+      chart: { kind: "columns", title: "Driving alerts per day", rows: alerts.days.map((d, i) => ({ label: dayLabel(d), value: alerts.perDay[i] })) },
+    });
+  }
+  if (trends) cards.push({ title: "Trend analysis", href: "/tower/trends", numbers: trends.counters.slice(0, 2), chart: trends.charts[0], note: trends.note });
+  return cards;
 }
 
 function health(out: HomeView, rows: TowerVehicleRow[]) {

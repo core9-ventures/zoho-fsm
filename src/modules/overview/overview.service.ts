@@ -395,6 +395,7 @@ async function trends(c: OverviewContext): Promise<Dash> {
   const page = "/tower/trends";
   const { from, to } = periodOf("6m", "", "");
   const { t, priority } = await trendsService.view(dbFor(c.user), c.user, c.ds ? towerScope(c.ds) : {}, { from, to });
+  if (!t.vehicles.length) return { counters: [], charts: [], whole: !c.ds, note: "No alert history has been read for this client yet." };
   const one = (n: number) => Math.round(n * 10) / 10;
   const n = counters(c);
   n.add(page, "", { label: "Violations per vehicle a month", value: one(t.rate), hint: "Last 6 months" });
