@@ -73,6 +73,24 @@ export const CONNECTIONS: ConnectionDef[] = [
     clears: ["LLM_MODEL_QUICK", "LLM_AZURE"],
   },
   {
+    key: "files",
+    name: "Alert pictures",
+    use: "The pictures and videos the camera bot looks at",
+    note: "The server that holds the pictures of the alerts. The test opens one real picture.",
+    fields: [{ key: "HETU_FILES_URL", label: "Address", placeholder: "https://…/", hint: "The part of a picture's address that comes before ftp/." }],
+  },
+  {
+    key: "mail",
+    name: "Email (Zoho)",
+    use: "Reports sent by email",
+    note: "From Zoho ZeptoMail: open your Mail Agent, then its API settings. The test sends no email.",
+    fields: [
+      { key: "MAIL_API_URL", label: "API address", placeholder: "https://…/v1.1/email", hint: "As shown next to the key in ZeptoMail." },
+      { key: "MAIL_API_KEY", label: "API key", secret: true },
+      { key: "MAIL_FROM", label: "Send from", placeholder: "reports@yourcompany.com", hint: "Its domain must be verified in ZeptoMail." },
+    ],
+  },
+  {
     key: "jobtracker",
     name: "Job Tracker",
     use: "New visits from the Job Tracker, without uploading its file",

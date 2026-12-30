@@ -13,6 +13,7 @@ import { rememberSites, vehicleKey, type NdSite, type NdTripStart, type NdVehicl
  */
 /** The Hetu client, with the token borrowed from DriveSense unless .env gives Hetu's own app ID and secret. */
 const hetuClient = () => hetu(driveSenseConfigured() ? hetuToken : null);
+export const hetuNow = hetuClient;
 
 async function fromHetu<T>(what: string, load: (h: NonNullable<ReturnType<typeof hetu>>) => Promise<T>): Promise<T | undefined> {
   const h = hetuClient();

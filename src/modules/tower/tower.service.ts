@@ -11,6 +11,7 @@ import { ndSource, ndSourceIsLive } from "@/modules/nd/nd.data";
 import type { NdDeviceReading } from "@/modules/nd/nd.fixed";
 import { ND_SILENT_TYPES } from "@/modules/nd/nd.schema";
 import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
+import { CAMERA_ISSUES } from "./camera.rules";
 import {
   CAMERA_TYPE,
   CASE_STAGES,
@@ -180,7 +181,12 @@ async function health(db: AppDb, user: CurrentUser, f: TowerFilter = {}) {
   const [vehicles, blocks] = await Promise.all([
     db.vehicle.findMany({
       where: { ...following(companyId), ...(f.customerId && { customerId: f.customerId }) },
-      select: { ...vehicleSelect, tower: true },
+      select: {
+        ...vehicleSelect,
+        tower: true,
+        // What the camera bot found, without what a person called wrong.
+        cameraChecks: { where: { state: { in: CAMERA_ISSUES }, OR: [{ review: null }, { review: "RIGHT" }] }, orderBy: { channel: "asc" as const } },
+      },
       orderBy: { plate: "asc" },
     }),
     db.towerAlert.groupBy({
@@ -202,7 +208,7 @@ async function health(db: AppDb, user: CurrentUser, f: TowerFilter = {}) {
       const state: HealthState = healthOf(v.tower);
       const cam = state === "OUT" ? undefined : blocked.get(v.id);
       const faults = state === "OUT" ? [] : faultsOf(broken.get(v.id) ?? []);
-      return { ...v, state, blocked: cam?._count ?? 0, blockedAt: cam?._max.at ?? null, faults };
+      return { ...v, state, cameras: state === "OUT" ? [] : v.cameraChecks, blocked: cam?._count ?? 0, blockedAt: cam?._max.at ?? null, faults };
     });
 }
 export type TowerVehicleRow = Awaited<ReturnType<typeof health>>[number];

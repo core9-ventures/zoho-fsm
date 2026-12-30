@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { backInUseAction, moveCaseAction, openCaseAction, reviewAlertAction, takeOutOfUseAction } from "@/modules/tower/tower.actions";
+import { backInUseAction, moveCaseAction, openCaseAction, reviewAlertAction, reviewCameraAction, takeOutOfUseAction } from "@/modules/tower/tower.actions";
 import { OUTCOME_LABEL, OUTCOMES } from "@/modules/tower/tower.rules";
 
 type Result = { ok: true } | { ok: false; error: string; fieldErrors?: Record<string, string[] | undefined> };
@@ -69,6 +69,23 @@ export function ReviewButtons({ id, status }: { id: string; status: string }) {
           False alert
         </Button>
       )}
+    </div>
+  );
+}
+
+/** Is the camera bot right? "Not right" takes the finding off the list until the camera changes. */
+export function CameraReview({ id, review }: { id: string; review: string | null }) {
+  const { pending, run } = useRun();
+  return (
+    <div className="flex gap-1.5">
+      {review !== "RIGHT" && (
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => reviewCameraAction({ id, review: "RIGHT" }), "Confirmed.")}>
+          Right
+        </Button>
+      )}
+      <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => reviewCameraAction({ id, review: "WRONG" }), "Taken off the list.")}>
+        Not right
+      </Button>
     </div>
   );
 }

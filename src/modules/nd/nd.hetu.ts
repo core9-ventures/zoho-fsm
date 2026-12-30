@@ -215,7 +215,13 @@ export function createHetuClient(settings: HetuSettings, fetchImpl: typeof fetch
     return body?.code === 200 && Array.isArray(body.data) ? body.data.length : null;
   }
 
-  return { alerts, fileCount, check };
+  /** The address of the live video of one camera. Opening it starts the video, as in Hetu's own screen. */
+  const liveUrl = (vehicleNo: string, channel: number) =>
+    get<string>("video/monitor/realtimeUrl", { licenseNum: vehicleNo, mediaType: "1", channelNum: String(channel), streamType: "1" }).then((u) =>
+      typeof u === "string" && u ? u : null,
+    );
+
+  return { alerts, fileCount, check, liveUrl };
 }
 
 export type HetuClient = ReturnType<typeof createHetuClient>;

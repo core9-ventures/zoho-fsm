@@ -261,6 +261,7 @@ export const MODULES: MenuModule[] = [
         tabs: [fsm("Users", "/users"), fsm("Roles", "/roles"), ds("Client access", "users")],
       },
       { label: "Connections", hint: "Logins of the systems we read from", tabs: [fsm("Connections", "/settings/connections")] },
+      { label: "Scheduled emails", hint: "Reports sent to chosen people", tabs: [fsm("Scheduled emails", "/settings/emails")] },
       {
         key: "settings/admin",
         label: "Administration",

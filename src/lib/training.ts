@@ -200,6 +200,9 @@ export const SCENES: Record<string, Scene[]> = {
     look("main section", "One card for each system", "Working means its data comes in. Not connected means its data is missing in the app."),
     see("Set up", "Enter a login", "The login is tested first and then saved encrypted. Nobody can read the password again."),
   ],
+  "/settings/emails": [
+    see("New scheduled email", "Send a report by itself", "Choose the client, the people, the days and the time. Each email holds one client only."),
+  ],
   "/checklists": [see("New template", "Make a checklist", "Write the steps once. Technicians tick them off on every job of that kind.")],
   "/companies": [look(rows, "Companies", "Each company has its own people and data. They never see each other.")],
   "/mobile-app": [see("Version", "A new version", "Upload the app file and say what changed. Technicians read it in the app.")],

@@ -8,6 +8,8 @@
  *   location-cleanup  every night 02:30 UTC  → delete GPS points older than 30 days
  *   nd-device-check   every hour at :15      → read when each permanent ND device was last online; open redo and removal tasks
  *   photos-prepare    every hour at :05      → turn waiting photos upright, compress them, make their preview
+ *   camera-check      every 10 minutes      → from 07:00: the AI looks at the cameras of every vehicle, once a day
+ *   report-emails     every 5 minutes       → send the reports that are due (Settings, Scheduled emails)
  *   tower-read        every hour at :35      → read the health and driving alerts of every vehicle for the Control tower
  *   DriveSense service (ds-job): Job Tracker pull, ADMS and Zoho Desk sync, each when it is connected, on their own
  *   timers (JOBTRACKER_SYNC_MINUTES, HETU_SYNC_MINUTES, ZOHO_SYNC_MINUTES)
@@ -19,13 +21,16 @@ import { logger } from "@/lib/logger";
 import { companiesDueNow, locationCleanup, runCompanyDaily } from "@/modules/automation";
 import { checkFixedDevices, checkInstalledVehicles } from "@/modules/nd";
 import { photosService } from "@/modules/photos";
+import { sendDueReports } from "@/modules/report-emails";
 // Not the module index: it also holds the page scope, which loads the sign-in code and cannot run outside Next.js.
 // eslint-disable-next-line no-restricted-imports
 import { readTower } from "@/modules/tower/tower.service";
+// eslint-disable-next-line no-restricted-imports
+import { runCameraBot } from "@/modules/tower/camera.service";
 import { startConnections } from "@/modules/connections/connections.store";
 import { startIntegrationJobs } from "@/modules/ds/integrations/integrations.service";
 
-const QUEUES = ["tick", "company-daily", "location-cleanup", "nd-device-check", "tower-read", "photos-prepare"] as const;
+const QUEUES = ["tick", "company-daily", "location-cleanup", "nd-device-check", "tower-read", "photos-prepare", "report-emails", "camera-check"] as const;
 
 /** pg-boss needs rights to create its own schema, so it uses the owner connection unless told otherwise. */
 function connectionString() {
@@ -71,7 +76,17 @@ async function main() {
     await photosService.prepareWaiting();
   });
 
+  await boss.work("report-emails", async () => {
+    await sendDueReports();
+  });
+
+  await boss.work("camera-check", async () => {
+    await runCameraBot();
+  });
+
   await boss.schedule("tick", "0 * * * *");
+  await boss.schedule("camera-check", "*/10 * * * *", {}, { expireInMinutes: 30, retryLimit: 0 });
+  await boss.schedule("report-emails", "*/5 * * * *", {}, { retryLimit: 0 });
   // The first run after the old data arrives can be long: it stops by itself after 45 minutes and goes on next hour.
   await boss.schedule("photos-prepare", "5 * * * *", {}, { expireInMinutes: 55, retryLimit: 0 });
   await boss.schedule("nd-device-check", "15 * * * *");

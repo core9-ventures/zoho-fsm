@@ -22,7 +22,7 @@ export type ChatMessage = {
 };
 export type ToolSpec = { type: "function"; function: { name: string; description: string; parameters: object } };
 
-function chain(): { models: Model[]; tools: boolean; timeoutMs: number; prefix: string; extra: object } {
+function chain(): { main: Model | null; models: Model[]; tools: boolean; timeoutMs: number; prefix: string; extra: object } {
   const E = withSaved(process.env);
   const main: Model = {
     base: (E.LLM_BASE_URL ?? "").replace(/\/$/, ""),
@@ -52,6 +52,7 @@ function chain(): { models: Model[]; tools: boolean; timeoutMs: number; prefix: 
     logger.warn("LLM_EXTRA_BODY is not valid JSON; ignored.");
   }
   return {
+    main: main.base && main.model ? main : null,
     models: [main, ...backups].filter((m) => m.base && m.model),
     tools: E.LLM_TOOLS !== "0",
     timeoutMs: Number(E.LLM_TIMEOUT_MS || 90_000),
@@ -85,6 +86,9 @@ export async function testModel(m: { base: string; model: string; key: string; a
   if (!r.ok || !j?.choices?.length) throw new Error(`The service did not give an answer (${r.status}).`);
 }
 
+/** The main model is set and can see pictures. */
+export const mainModelReady = () => !!chain().main && process.env.LLM_VISION !== "0";
+
 export class AiNotConfigured extends Error {}
 
 /** One chat completion, trying each model in turn. Returns the assistant message (with tool_calls if any). */
@@ -92,13 +96,16 @@ export async function chat(
   messages: ChatMessage[],
   tools?: ToolSpec[],
   tier: "main" | "quick" = "main",
+  /** mainOnly: what is sent may not go to a backup model. */
+  opts: { mainOnly?: boolean } = {},
 ): Promise<ChatMessage> {
   const c = chain();
-  if (!c.models.length)
+  const models = opts.mainOnly ? (c.main ? [c.main] : []) : c.models;
+  if (!models.length)
     throw new AiNotConfigured("No AI model is connected yet (Settings, Connections).");
   const msgs = [...(c.prefix ? [{ role: "system" as const, content: c.prefix }] : []), ...messages.slice(-40)];
   let last: unknown;
-  for (const m of c.models) {
+  for (const m of models) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), c.timeoutMs);
     try {
