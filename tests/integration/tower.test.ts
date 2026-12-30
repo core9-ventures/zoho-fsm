@@ -77,6 +77,28 @@ describe("control tower", () => {
     expect((await towerService.read(db, companyId)).alerts).toBe(0);
   });
 
+  it("reads a vehicle from its own database, and asks DriveSense only for the others", async () => {
+    const other = await owner.vehicle.create({ data: { companyId, customerId: (await owner.vehicle.findFirstOrThrow({ where: { companyId } })).customerId, code: "DB-7", plate: "DB-7", inRegister: true } });
+    answers({}, new Error("not asked"));
+    const adms = {
+      readings: new Map<string, NdDeviceReading>([["DB7", { state: "seen", at: hoursAgo(1), deviceId: "X7" }]]),
+      alerts: new Map([["DB7", [{ alarmNo: "db-1", vehicleNo: "DB-7", alarmType: "smoke", at: pkTimeAgo(30), location: null }]]]),
+      alertsUnread: new Set<string>(),
+      failed: ["Magnum"],
+    };
+    expect(await towerService.read(db, companyId, adms)).toMatchObject({ vehicles: 6, alerts: 1, notFound: 0 });
+    expect((await states())["DB-7"]).toBe("WORKING");
+    // Unread alerts keep the time of the last good reading.
+    const before = await owner.towerVehicle.findUniqueOrThrow({ where: { vehicleId: other.id } });
+    await towerService.read(db, companyId, { ...adms, alerts: new Map(), alertsUnread: new Set(["DB7"]) });
+    expect((await owner.towerVehicle.findUniqueOrThrow({ where: { vehicleId: other.id } })).alertsReadAt).toEqual(before.alertsReadAt);
+    // Every database answered and none has the others.
+    expect((await towerService.read(db, companyId, { ...adms, failed: [] })).notFound).toBe(5);
+    await owner.vehicle.delete({ where: { id: other.id } });
+    answers(good, []);
+    await towerService.read(db, companyId);
+  });
+
   it("keeps the last known state when a reading fails, and failed alerts make nobody silent", async () => {
     answers({ "OFF-2": { state: "seen", at: hoursAgo(0.2) } }, new Error("down"));
     expect(await towerService.read(db, companyId)).toMatchObject({ noAnswer: 4, alertsFailed: 5 });

@@ -11,8 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { ndSourceIsLive } from "@/modules/nd";
-import { HEALTH_TABS, inHealthTab, OFFLINE_AGES, offlineAge, TOWER_HOURS, towerService, towerView, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
+import { HEALTH_TABS, inHealthTab, OFFLINE_AGES, offlineAge, TOWER_HOURS, towerIsLive, towerService, towerView, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
 import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
@@ -56,7 +55,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
           </a>
         </Button>
       </div>
-      <Freshness live={ndSourceIsLive()} at={newest} />
+      <Freshness live={towerIsLive()} at={newest} />
       <Pills
         label="Client"
         items={clients.map((c) => ({ label: c.shortName ?? c.name, href: link({ customer: c.id }), on: client?.id === c.id }))}

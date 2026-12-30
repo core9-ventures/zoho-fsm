@@ -7,7 +7,6 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { ndSourceIsLive } from "@/modules/nd";
 import {
   CASE_STAGE_LABEL,
   DRIVER_DAY,
@@ -22,6 +21,7 @@ import {
   typesOf,
   type Severity,
   type TowerVehicleRow,
+  towerIsLive,
 } from "@/modules/tower";
 import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
@@ -89,7 +89,7 @@ export default async function TowerSafetyPage({ searchParams }: { searchParams: 
           Driving alerts of the last {SCORE_DAYS} days. Alerts belong to vehicles; no driver names are shown or stored.
         </p>
       </div>
-      <Freshness live={ndSourceIsLive()} at={newest} />
+      <Freshness live={towerIsLive()} at={newest} />
       <Pills
         label="Client"
         items={clients.map((c) => ({ label: c.shortName ?? c.name, href: link({ customer: c.id }), on: client?.id === c.id }))}

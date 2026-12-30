@@ -4,8 +4,11 @@ import { createDb, systemDb, tenantContext, type AppDb } from "@/lib/db";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { dateOrNull } from "@/lib/validation";
+import { readAdmsHealth, type AdmsAlert, type AdmsHealth } from "@/modules/ds/integrations/adms-health";
+import { hetuAccounts } from "@/modules/ds/integrations/hetu-sql";
 import { NOT_REMOVED } from "@/modules/ds/vehicles/vehicles.rules";
 import { ndSource, ndSourceIsLive } from "@/modules/nd/nd.data";
+import type { NdDeviceReading } from "@/modules/nd/nd.fixed";
 import { ND_SILENT_TYPES } from "@/modules/nd/nd.schema";
 import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
 import {
@@ -26,8 +29,9 @@ import type { z } from "zod";
 import type { moveCaseSchema, openCaseSchema, outSchema, reviewSchema } from "./tower.rules";
 
 /**
- * Control tower. The worker reads every vehicle of the register from DriveSense and Hetu once an hour and stores the
- * answer; the pages show what is stored. Nothing is ever written to DriveSense or Hetu.
+ * Control tower. The worker reads every vehicle of the register once an hour and stores the answer; the pages show what
+ * is stored. Each vehicle is read from its own ADMS database; one that is in none of them is asked from DriveSense and
+ * Hetu. Nothing is ever written to any of them.
  */
 
 const HOUR = 3_600_000;
@@ -67,8 +71,8 @@ const log = (db: AppDb, user: CurrentUser, entityType: string, entityId: string,
 
 export type TowerRead = { vehicles: number; noAnswer: number; notFound: number; alerts: number; alertsFailed: number };
 
-/** Reads every followed vehicle once. No answer is stored as an error and never as offline. */
-async function read(db: AppDb, companyId: string): Promise<TowerRead> {
+/** Reads every followed vehicle once. No answer is stored as an error and never as offline. `adms`: null when no database is set up. */
+async function read(db: AppDb, companyId: string, adms: AdmsHealth | null = null): Promise<TowerRead> {
   const sum: TowerRead = { vehicles: 0, noAnswer: 0, notFound: 0, alerts: 0, alertsFailed: 0 };
   const all = (
     await db.vehicle.findMany({ where: following(companyId), select: { id: true, plate: true, tower: true }, orderBy: { id: "asc" } })
@@ -77,27 +81,51 @@ async function read(db: AppDb, companyId: string): Promise<TowerRead> {
 
   for (let i = 0; i < all.length; i += BATCH) {
     const batch = all.slice(i, i + BATCH);
-    const plates = [...new Set(batch.map((v) => v.plate.trim()))];
+    // DriveSense is asked only for the vehicles that the databases do not have, and only when it is connected (its stand-in is sample data).
+    const askDs = !adms || ndSourceIsLive();
+    const plates = askDs ? [...new Set(batch.filter((v) => !adms?.readings.has(vehicleKey(v.plate))).map((v) => v.plate.trim()))] : [];
     const now = new Date();
     // From the oldest alert reading of this batch, with two hours over; at least 48 hours for a vehicle never read.
     const oldest = Math.min(...batch.map((v) => v.tower?.alertsReadAt?.getTime() ?? now.getTime() - TOWER_HOURS * HOUR));
     const hours = Math.min(7 * 24, Math.ceil((now.getTime() - oldest) / HOUR) + 2);
     const [readings, alerts, faults] = await Promise.all([
-      ndSource.deviceReadings(plates),
-      ndSource.alertList(plates, ND_SILENT_TYPES, pkTimeAgo(hours * 60)).catch((err) => {
+      plates.length ? ndSource.deviceReadings(plates) : new Map<string, NdDeviceReading>(),
+      !plates.length ? [] : ndSource.alertList(plates, ND_SILENT_TYPES, pkTimeAgo(hours * 60)).catch((err) => {
         logger.warn({ err, companyId }, "tower.alerts_not_read");
         return null;
       }),
       // Asked for apart: a fault of the device is no sign that its cameras work, so it never counts as an alert.
-      ndSource.alertList(plates, FAULT_KEYS, pkTimeAgo(hours * 60)).catch((err) => {
+      !plates.length ? [] : ndSource.alertList(plates, FAULT_KEYS, pkTimeAgo(hours * 60)).catch((err) => {
         logger.warn({ err, companyId }, "tower.faults_not_read");
         return [];
       }),
     ]);
-    const byKey = new Map<string, NonNullable<typeof alerts>>();
+    const byKey = new Map<string, AdmsAlert[]>();
     for (const a of alerts ?? []) {
       const key = vehicleKey(a.vehicleNo);
       byKey.set(key, [...(byKey.get(key) ?? []), a]);
+    }
+    const faultsByKey = new Map<string, AdmsAlert[]>();
+    for (const a of faults) {
+      const key = vehicleKey(a.vehicleNo);
+      if (FAULTS.has(a.alarmType)) faultsByKey.set(key, [...(faultsByKey.get(key) ?? []), a]);
+    }
+    const alertsRead = new Set<string>();
+    for (const key of new Set(batch.map((v) => vehicleKey(v.plate)))) {
+      const own = adms?.readings.get(key);
+      if (!own) {
+        // A database that did not answer may have the vehicle, so "not in DriveSense" is not certain.
+        if (adms?.failed.length && readings.get(key)?.state === "not-found") readings.set(key, { state: "failed" });
+        else if (alerts && askDs) alertsRead.add(key);
+        // Every database answered and none has it, and there is no DriveSense to ask.
+        else if (!askDs && !adms?.failed.length) readings.set(key, { state: "not-found" });
+        continue;
+      }
+      readings.set(key, own);
+      const mine = adms?.alerts.get(key) ?? [];
+      byKey.set(key, mine.filter((a) => !FAULTS.has(a.alarmType)));
+      faultsByKey.set(key, mine.filter((a) => FAULTS.has(a.alarmType)));
+      if (!adms?.alertsUnread.has(key)) alertsRead.add(key);
     }
 
     for (const v of batch) {
@@ -112,7 +140,7 @@ async function read(db: AppDb, companyId: string): Promise<TowerRead> {
       const data = {
         ...(answered && { found: x.state !== "not-found", checkedAt: now }),
         ...(answered && x.state !== "not-found" && { deviceId: x.deviceId ?? null }),
-        ...(alerts && { alertsReadAt: now }),
+        ...(alertsRead.has(key) && { alertsReadAt: now }),
         lastAlertAt: newest,
         // An alert also proves the vehicle is online.
         lastSeenAt: newest && (!seen || newest > seen) ? newest : seen,
@@ -124,17 +152,12 @@ async function read(db: AppDb, companyId: string): Promise<TowerRead> {
         update: data,
       });
     }
-    const faultsByKey = new Map<string, typeof faults>();
-    for (const a of faults) {
-      const key = vehicleKey(a.vehicleNo);
-      if (FAULTS.has(a.alarmType)) faultsByKey.set(key, [...(faultsByKey.get(key) ?? []), a]);
-    }
     const rows = batch.flatMap((v) =>
       [...(byKey.get(vehicleKey(v.plate)) ?? []).filter((a) => KEEP.has(a.alarmType)), ...(faultsByKey.get(vehicleKey(v.plate)) ?? [])]
         .map((a) => ({ companyId, vehicleId: v.id, alarmNo: a.alarmNo, type: a.alarmType, at: pkDate(a.at), location: a.location })),
     );
     if (rows.length) sum.alerts += (await db.towerAlert.createMany({ data: rows, skipDuplicates: true })).count;
-    if (!alerts) sum.alertsFailed += batch.length;
+    sum.alertsFailed += batch.filter((v) => !alertsRead.has(vehicleKey(v.plate))).length;
   }
   logger.info({ companyId, ...sum }, "tower.read");
   return sum;
@@ -367,9 +390,14 @@ export const towerService = {
   },
 };
 
+/** Whether the tower has anything to read from: an ADMS database or DriveSense. */
+export const towerIsLive = () => hetuAccounts().length > 0 || ndSourceIsLive();
+
 /** The hourly reading of every company with vehicles (worker). Never runs on the dummy data. */
 export async function readTower() {
-  if (!ndSourceIsLive()) return;
+  if (!towerIsLive()) return;
+  // Always the full window: a vehicle that was unknown until now needs its older alerts too.
+  const adms = await readAdmsHealth([...ND_SILENT_TYPES, ...FAULT_KEYS], pkTimeAgo((TOWER_HOURS + 2) * 60));
   const rows = await systemDb("hourly control tower reading").vehicle.findMany({
     where: { archived: false, deletedAt: null, company: { isActive: true, deletedAt: null } },
     distinct: ["companyId"],
@@ -377,7 +405,7 @@ export async function readTower() {
   });
   for (const { companyId } of rows) {
     try {
-      await read(createDb(tenantContext(companyId, null)), companyId);
+      await read(createDb(tenantContext(companyId, null)), companyId, adms);
     } catch (err) {
       logger.error({ err, companyId }, "tower.read_failed");
     }

@@ -1,0 +1,66 @@
+/** Online status and alerts from the ADMS databases, with made-up answers instead of the real databases. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { HetuSettings } from "@/modules/ds/integrations/hetu-sql";
+
+type Answer = Record<string, unknown>[] | Error;
+const db: Record<string, { positions: Answer; alerts: Answer }> = {};
+let keys = ["ul", "mg"];
+vi.mock("@/modules/ds/integrations/hetu-sql", async (real) => ({
+  ...(await real<typeof import("@/modules/ds/integrations/hetu-sql")>()),
+  hetuAccounts: () => keys.map((key) => ({ key, name: key, settings: { database: key } as HetuSettings })),
+  hetuRead: async (s: HetuSettings, query: string) => {
+    const a = /VehicleAlarm/.test(query) ? db[s.database].alerts : db[s.database].positions;
+    if (a instanceof Error) throw a;
+    return a;
+  },
+}));
+import { ADMS_POSITIONS_SQL, admsAlertsSql, readAdmsHealth } from "@/modules/ds/integrations/adms-health";
+import { assertReadOnly } from "@/modules/ds/integrations/hetu-sql";
+
+const pos = (LicenseNum: string, LastAt: string | null) => ({ LicenseNum, DeviceNum: "D1", LastAt });
+const alert = (LicenseNum: string) => ({ AlarmNo: "A1", LicenseNum, AlarmType: "smoke", At: "2026-12-30 10:00:00", Location: null });
+const read = () => readAdmsHealth(["smoke", "smoke"], "2026-12-28 10:00:00");
+
+beforeEach(() => {
+  keys = ["ul", "mg"];
+  db.ul = { positions: [pos("UL-1", "2026-12-30 13:00:00"), pos("UL-2", null), pos("BOTH-3", "2026-12-01 08:00:00")], alerts: [alert("UL 1")] };
+  db.mg = { positions: [pos("BOTH 3", "2026-12-30 09:00:00")], alerts: [] };
+});
+
+describe("ADMS health", () => {
+  it("only reads", () => {
+    expect(() => assertReadOnly(ADMS_POSITIONS_SQL)).not.toThrow();
+    expect(() => assertReadOnly(admsAlertsSql(3))).not.toThrow();
+    expect(admsAlertsSql(3)).toContain("(@t0, @t1, @t2)");
+  });
+
+  it("reads Pakistan time, and the newest position of a vehicle in two accounts counts", async () => {
+    const r = (await read())!;
+    expect(r.readings.get("UL1")).toEqual({ state: "seen", at: new Date("2026-12-30T08:00:00Z"), deviceId: "D1" });
+    expect(r.readings.get("UL2")).toEqual({ state: "never", deviceId: "D1" });
+    expect(r.readings.get("BOTH3")).toMatchObject({ at: new Date("2026-12-30T04:00:00Z") });
+    expect(r.alerts.get("UL1")).toHaveLength(1);
+    expect(r.failed).toEqual([]);
+  });
+
+  it("names an account that does not answer or is empty, and goes on with the others", async () => {
+    db.ul.positions = new Error("down");
+    expect(await read()).toMatchObject({ failed: ["ul"] });
+    db.ul.positions = [];
+    const r = (await read())!;
+    expect(r.failed).toEqual(["ul"]);
+    expect([...r.readings.keys()]).toEqual(["BOTH3"]);
+  });
+
+  it("marks the vehicles whose alerts could not be read", async () => {
+    db.ul.alerts = new Error("no such table");
+    const r = (await read())!;
+    expect(r.readings.get("UL1")).toMatchObject({ state: "seen" });
+    expect([...r.alertsUnread].sort()).toEqual(["BOTH3", "UL1", "UL2"]);
+  });
+
+  it("is off without an account", async () => {
+    keys = [];
+    expect(await read()).toBeNull();
+  });
+});
