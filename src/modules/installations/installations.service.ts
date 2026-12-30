@@ -35,6 +35,7 @@ import {
   type InstallationBase,
   CLIENT_APPROVAL_REQUIRED,
   CITY_REQUIRED,
+  CONNECTION_SLOT,
   INSTALLATION_KINDS,
   createInstallationSchema,
   holdReasonWith,
@@ -75,6 +76,13 @@ function mediaOf(a: {
     author: null,
     authorId: a.createdById,
   };
+}
+
+/** Does the office hide the Connection photo of removals? Technicians always see what they took. */
+async function hidesConnection(db: AppDb, actor: CurrentUser) {
+  if (actor.role === "TECHNICIAN" || !actor.companyId) return false;
+  const c = await db.company.findFirst({ where: { id: actor.companyId }, select: { hideRemovalConnectionPhoto: true } });
+  return !!c?.hideRemovalConnectionPhoto;
 }
 
 async function mineOrThrow(db: AppDb, actor: CurrentUser, id: string) {
@@ -782,11 +790,15 @@ export const installationsService = {
       ? await db.attachment.findMany({
           where: { entityType: ENTITY, entityId: { in: rows.map((r) => r.id) } },
           orderBy: { createdAt: "asc" },
-          select: { id: true, entityId: true, kind: true },
+          select: { id: true, entityId: true, kind: true, slot: true },
         })
       : [];
     const byId = new Map<string, typeof photos>();
-    for (const p of photos) byId.set(p.entityId, [...(byId.get(p.entityId) ?? []), p]);
+    const removals = (await hidesConnection(db, actor))
+      ? new Set(rows.filter((r) => kindOf(r.kind) === "REMOVAL").map((r) => r.id))
+      : new Set<string>();
+    for (const p of photos)
+      if (!(p.slot === CONNECTION_SLOT && removals.has(p.entityId))) byId.set(p.entityId, [...(byId.get(p.entityId) ?? []), p]);
     const authors = await db.user.findMany({
       where: { id: { in: [...new Set(rows.map((r) => r.createdById).filter((x): x is string => !!x))] } },
       select: { id: true, fullName: true },
@@ -855,15 +867,19 @@ export const installationsService = {
       where: { id },
       include: { customer: { select: { name: true } } },
     });
-    const files = await db.attachment.findMany({
-      where: { entityType: ENTITY, entityId: id },
-      orderBy: { createdAt: "asc" },
-    });
+    const hideConnectionPhoto = kindOf(r.kind) === "REMOVAL" && (await hidesConnection(db, actor));
+    const files = (
+      await db.attachment.findMany({
+        where: { entityType: ENTITY, entityId: id },
+        orderBy: { createdAt: "asc" },
+      })
+    ).filter((f) => !(hideConnectionPhoto && f.slot === CONNECTION_SLOT));
     const author = r.createdById
       ? await db.user.findFirst({ where: { id: r.createdById }, select: { fullName: true } })
       : null;
     return {
       id: r.id,
+      hideConnectionPhoto,
       customerId: r.customerId,
       vehicleNo: r.vehicleNo,
       deviceId: r.deviceId,

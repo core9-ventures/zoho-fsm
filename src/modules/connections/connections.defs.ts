@@ -25,7 +25,7 @@ export type ConnectionDef = {
 const adms = (key: string, name: string, clients: string, prefix: string): ConnectionDef => ({
   key,
   name,
-  use: `Vehicles, devices and new installations of ${clients}`,
+  use: `Vehicles, devices, new installations and online status of ${clients}`,
   note: "Use a login that can only read: the app never writes to ADMS. Once saved, new installations come in by themselves.",
   fields: [
     { key: `${prefix}_SERVER`, label: "Server", placeholder: "server address, port" },

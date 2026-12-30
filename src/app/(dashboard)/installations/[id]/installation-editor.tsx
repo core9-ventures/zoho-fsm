@@ -28,16 +28,26 @@ import {
 
 type Errors = Record<string, string>;
 
-/** Every detail of an installation, editable, with the photo area (add, replace, remove). */
+/** View only: the fields cannot be changed but stay as readable as normal text. */
+const VIEW_ONLY =
+  "[&_button]:hidden [&_:disabled]:cursor-default! [&_:disabled]:border-transparent! [&_:disabled]:opacity-100!";
+
+/**
+ * Every detail of an installation, with the photo area (add, replace, remove). Someone whose role only has "View"
+ * sees the same details and photos, but nothing can be changed.
+ */
 export function InstallationEditor({
   installation: i,
   customers,
   deviceOptions,
+  canEdit,
 }: {
   installation: InstallationDetail;
   customers: CustomerChoice[];
   /** The Device model and Device type lists the office keeps. */
   deviceOptions: DeviceOptionNames;
+  /** The role may edit installations (the server checks this again on every change). */
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -83,6 +93,7 @@ export function InstallationEditor({
 
   function save(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) return;
     start(async () => {
       const res = await updateInstallationAction(i.id, {
         customerId,
@@ -120,90 +131,100 @@ export function InstallationEditor({
     <form onSubmit={save} noValidate className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Details</CardTitle>
+          <CardTitle className="text-base">
+            Details{!canEdit && <span className="text-muted-foreground text-sm font-normal"> (view only)</span>}
+          </CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <Field label="Type" htmlFor="kind">
-            <NativeSelect id="kind" value={kind} onChange={(e) => setKind(kindOf(e.target.value))}>
-              {INSTALLATION_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {KIND_LABEL[k]}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Vehicle No." htmlFor="vehicleNo" error={errors.vehicleNo}>
-            <Input id="vehicleNo" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} />
-          </Field>
-          <Field label="Device ID" htmlFor="deviceId" error={errors.deviceId}>
-            <Input id="deviceId" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
-          </Field>
-          <Field label="Company Name" htmlFor="company" error={errors.customerId}>
-            <NativeSelect id="company" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
-              <option value="">Choose a company…</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Date" htmlFor="date" error={errors.installDate}>
-            <Input id="date" type="date" value={installDate} onChange={(e) => setInstallDate(e.target.value)} />
-          </Field>
-          <Field label="City" htmlFor="city" error={errors.city}>
-            <NativeSelect id="city" value={city} onChange={(e) => setCity(e.target.value)}>
-              <option value="">No city</option>
-              {withCurrent(deviceOptions.cities?.length ? deviceOptions.cities : DEFAULT_CITIES, city).map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <LocationField
-            value={location}
-            onChange={setLocation}
-            pin={pin}
-            onPin={(p) => {
-              setLatitude(p ? p.lat.toFixed(6) : "");
-              setLongitude(p ? p.lng.toFixed(6) : "");
-            }}
-            sites={customers.find((c) => c.id === customerId)?.sites ?? []}
-            sitesEmpty="This company has no saved sites"
-            error={errors.location}
-            className="sm:col-span-2"
-          />
-          <Field label="Latitude" htmlFor="lat" error={errors.latitude}>
-            <Input id="lat" inputMode="decimal" value={latitude} onChange={(e) => setLatitude(e.target.value)} />
-          </Field>
-          <Field label="Longitude" htmlFor="lng" error={errors.longitude}>
-            <Input id="lng" inputMode="decimal" value={longitude} onChange={(e) => setLongitude(e.target.value)} />
-          </Field>
-          <Field label="Device model" htmlFor="deviceType" error={errors.deviceType}>
-            <NativeSelect id="deviceType" value={deviceType} onChange={(e) => setDeviceType(e.target.value)}>
-              {withCurrent(deviceOptions.models, deviceType).map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Device type" htmlFor="deviceBrand">
-            <NativeSelect id="deviceBrand" value={deviceBrand} onChange={(e) => setDeviceBrand(e.target.value)}>
-              {withCurrent(deviceOptions.types, deviceBrand).map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="SIM No." htmlFor="simNo" error={errors.simNo}>
-            <Input id="simNo" value={simNo} onChange={(e) => setSimNo(e.target.value)} />
-          </Field>
-          <Field label="IMEI" htmlFor="imei" error={errors.imei}>
-            <Input id="imei" inputMode="numeric" maxLength={15} value={imei} onChange={(e) => setImei(e.target.value.replace(/\D/g, ""))} />
-          </Field>
+        <CardContent>
+          <fieldset disabled={!canEdit} className={`grid min-w-0 gap-4 sm:grid-cols-2 ${canEdit ? "" : VIEW_ONLY}`}>
+            <Field label="Type" htmlFor="kind">
+              <NativeSelect id="kind" value={kind} onChange={(e) => setKind(kindOf(e.target.value))}>
+                {INSTALLATION_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {KIND_LABEL[k]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="Vehicle No." htmlFor="vehicleNo" error={errors.vehicleNo}>
+              <Input id="vehicleNo" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} />
+            </Field>
+            <Field label="Device ID" htmlFor="deviceId" error={errors.deviceId}>
+              <Input id="deviceId" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
+            </Field>
+            <Field label="Company Name" htmlFor="company" error={errors.customerId}>
+              <NativeSelect id="company" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+                <option value="">Choose a company…</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="Date" htmlFor="date" error={errors.installDate}>
+              <Input id="date" type="date" value={installDate} onChange={(e) => setInstallDate(e.target.value)} />
+            </Field>
+            <Field label="City" htmlFor="city" error={errors.city}>
+              <NativeSelect id="city" value={city} onChange={(e) => setCity(e.target.value)}>
+                <option value="">No city</option>
+                {withCurrent(deviceOptions.cities?.length ? deviceOptions.cities : DEFAULT_CITIES, city).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <LocationField
+              value={location}
+              onChange={setLocation}
+              pin={pin}
+              onPin={(p) => {
+                setLatitude(p ? p.lat.toFixed(6) : "");
+                setLongitude(p ? p.lng.toFixed(6) : "");
+              }}
+              sites={canEdit ? (customers.find((c) => c.id === customerId)?.sites ?? []) : undefined}
+              sitesEmpty="This company has no saved sites"
+              error={errors.location}
+              className="sm:col-span-2"
+            />
+            <Field label="Latitude" htmlFor="lat" error={errors.latitude}>
+              <Input id="lat" inputMode="decimal" value={latitude} onChange={(e) => setLatitude(e.target.value)} />
+            </Field>
+            <Field label="Longitude" htmlFor="lng" error={errors.longitude}>
+              <Input id="lng" inputMode="decimal" value={longitude} onChange={(e) => setLongitude(e.target.value)} />
+            </Field>
+            <Field label="Device model" htmlFor="deviceType" error={errors.deviceType}>
+              <NativeSelect id="deviceType" value={deviceType} onChange={(e) => setDeviceType(e.target.value)}>
+                {withCurrent(deviceOptions.models, deviceType).map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="Device type" htmlFor="deviceBrand">
+              <NativeSelect id="deviceBrand" value={deviceBrand} onChange={(e) => setDeviceBrand(e.target.value)}>
+                {withCurrent(deviceOptions.types, deviceBrand).map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="SIM No." htmlFor="simNo" error={errors.simNo}>
+              <Input id="simNo" value={simNo} onChange={(e) => setSimNo(e.target.value)} />
+            </Field>
+            <Field label="IMEI" htmlFor="imei" error={errors.imei}>
+              <Input
+                id="imei"
+                inputMode="numeric"
+                maxLength={15}
+                value={imei}
+                onChange={(e) => setImei(e.target.value.replace(/\D/g, ""))}
+              />
+            </Field>
+          </fieldset>
         </CardContent>
       </Card>
 
@@ -223,7 +244,7 @@ export function InstallationEditor({
               </span>
             </CardTitle>
           </button>
-          {showChecklist && (
+          {canEdit && showChecklist && (
             <Button
               type="button"
               variant="outline"
@@ -237,10 +258,15 @@ export function InstallationEditor({
         {showChecklist && (
           <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
             {CHECKLIST.map((item, n) => (
-              <label key={item} htmlFor={`check-${n}`} className="flex cursor-pointer items-start gap-2 text-sm">
+              <label
+                key={item}
+                htmlFor={`check-${n}`}
+                className={`flex items-start gap-2 text-sm ${canEdit ? "cursor-pointer" : ""}`}
+              >
                 <Checkbox
                   id={`check-${n}`}
                   checked={checked.includes(item)}
+                  disabled={!canEdit}
                   onCheckedChange={(v) =>
                     setChecked((list) => (v === true ? [...list, item] : list.filter((x) => x !== item)))
                   }
@@ -255,36 +281,41 @@ export function InstallationEditor({
 
       <SlotListCard
         files={i.files}
-        parts={installationParts(kind)}
+        parts={installationParts(kind, i.hideConnectionPhoto)}
         video={{ label: "Device", maxSeconds: INSTALLATION_VIDEO_SECONDS }}
         api={api}
-        closed={false}
+        closed={!canEdit}
         meId=""
-        canDeleteAny
+        canDeleteAny={canEdit}
         otherPhotos={i.photos.map((p) => ({ id: p.id, fileName: p.fileName, authorId: p.authorId, slot: p.slot }))}
         title="Installation photos"
       />
 
-      <Field label="Client approved by" htmlFor="clientApprovedBy" error={errors.clientApprovedBy}>
-        <Input
-          id="clientApprovedBy"
-          placeholder="Name of the client's person (POC)"
-          maxLength={100}
-          value={clientApprovedBy}
-          onChange={(e) => setClientApprovedBy(e.target.value)}
-        />
-      </Field>
+      <fieldset disabled={!canEdit} className={`min-w-0 space-y-4 ${canEdit ? "" : VIEW_ONLY}`}>
+        <Field label="Client approved by" htmlFor="clientApprovedBy" error={errors.clientApprovedBy}>
+          <Input
+            id="clientApprovedBy"
+            placeholder="Name of the client's person (POC)"
+            maxLength={100}
+            value={clientApprovedBy}
+            onChange={(e) => setClientApprovedBy(e.target.value)}
+          />
+        </Field>
 
-      <Field label="Notes" htmlFor="notes" error={errors.notes}>
-        <Textarea id="notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </Field>
+        <Field label="Notes" htmlFor="notes" error={errors.notes}>
+          <Textarea id="notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </Field>
+      </fieldset>
 
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : "Save changes"}
-      </Button>
+      {canEdit && (
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : "Save changes"}
+        </Button>
+      )}
     </form>
   );
 }
 
 /** The list with the record's current value added when the office has since turned it off or renamed it. */
-const withCurrent = (list: string[], current: string) => (current && !list.includes(current) ? [...list, current] : list);
+const withCurrent = (list: string[], current: string) =>
+  current && !list.includes(current) ? [...list, current] : list;
