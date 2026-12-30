@@ -710,3 +710,41 @@ describe("order of records of a vehicle", () => {
     expect(found).toMatchObject({ kind: "INSTALLATION", latestKind: "UNINSTALLATION" });
   });
 });
+
+describe("hiding the Connection photo of removals", () => {
+  it("hides it from the office only, only on removals, and shows it again when switched off", async () => {
+    const before = (await owner.company.findUniqueOrThrow({ where: { id: companyId } })).hideRemovalConnectionPhoto;
+    const setHidden = (v: boolean) =>
+      owner.company.update({ where: { id: companyId }, data: { hideRemovalConnectionPhoto: v } });
+    const removal = await make(techA, dbA, { vehicleNo: `HR-${stamp}` });
+    const install = await make(techA, dbA, { vehicleNo: `HI-${stamp}` });
+    await owner.installation.update({ where: { id: removal }, data: { kind: "REMOVAL" } });
+    for (const id of [removal, install]) {
+      await installationsService.addFile(dbA, techA, id, photo(1), { slot: "FRONT" });
+      await installationsService.addFile(dbA, techA, id, photo(2), { slot: "CONNECTION" });
+    }
+    const slots = async (d: AppDb, as: CurrentUser, id: string) =>
+      (await installationsService.get(d, as, id)).files.map((f) => f.slot).sort();
+    const count = async (d: AppDb, as: CurrentUser, search: string) => {
+      const row = (await installationsService.list(d, as, installationListQuerySchema.parse({ search }))).items[0];
+      return [row.fileCount, row.thumbs.length];
+    };
+    try {
+      await setHidden(true);
+      expect(await slots(db, dispatcher, removal)).toEqual(["FRONT"]);
+      expect(await count(db, dispatcher, `HR-${stamp}`)).toEqual([1, 1]);
+      expect(await slots(db, dispatcher, install)).toEqual(["CONNECTION", "FRONT"]);
+      expect(await count(db, dispatcher, `HI-${stamp}`)).toEqual([2, 2]);
+      expect(await slots(dbA, techA, removal)).toEqual(["CONNECTION", "FRONT"]);
+      await setHidden(false);
+      expect(await slots(db, dispatcher, removal)).toEqual(["CONNECTION", "FRONT"]);
+      expect(await count(db, dispatcher, `HR-${stamp}`)).toEqual([2, 2]);
+    } finally {
+      await setHidden(before);
+    }
+    const keys = (hide: boolean, kind: string) => installationParts(kind, hide).flatMap((p) => p.slots.map((s) => s.key));
+    expect(keys(true, "REMOVAL")).not.toContain("CONNECTION");
+    expect(keys(false, "REMOVAL")).toContain("CONNECTION");
+    expect(keys(true, "INSTALLATION")).toContain("CONNECTION");
+  });
+});

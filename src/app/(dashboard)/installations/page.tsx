@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { formatDay } from "@/lib/format";
+import { may } from "@/lib/permissions";
 import {
   INSTALLATION_KINDS,
   KIND_LABEL,
@@ -35,6 +36,9 @@ export default async function InstallationsPage({ searchParams }: { searchParams
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/installations");
   const db = dbFor(user);
+  // A role with only "View" sees the records without the buttons that change them.
+  const canEdit = may(user, "installations:edit");
+  const canDelete = user.role === "ADMIN" && may(user, "installations:delete");
   // One tab per record type: new installations (the default), uninstallations, tamperings and removals.
   const kind = kindOf(Array.isArray(sp.kind) ? sp.kind[0] : sp.kind);
   const q = installationListQuerySchema.parse({ ...sp, kind });
@@ -229,9 +233,9 @@ export default async function InstallationsPage({ searchParams }: { searchParams
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-1">
-                    {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} />}
-                    {i.status === "ON_HOLD" && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} />}
-                    {user.role === "ADMIN" && (
+                    {canEdit && i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} />}
+                    {canEdit && i.status === "ON_HOLD" && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} />}
+                    {canDelete && (
                       <DeleteRecordButton
                         action={deleteInstallationAction.bind(null, i.id)}
                         name={i.vehicleNo || "this record"}

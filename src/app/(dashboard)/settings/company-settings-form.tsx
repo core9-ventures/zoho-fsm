@@ -33,6 +33,7 @@ export function CompanySettingsForm({ company }: { company: CompanyDto }) {
       currency: company.currency,
       taxPercent: company.taxPercent,
       requireSignatureOnComplete: company.requireSignatureOnComplete,
+      hideRemovalConnectionPhoto: company.hideRemovalConnectionPhoto,
     },
   });
   const { register, control, handleSubmit, setError, watch, formState } = form;
@@ -115,6 +116,30 @@ export function CompanySettingsForm({ company }: { company: CompanyDto }) {
                   </span>
                 </span>
                 <Switch checked={field.value} onCheckedChange={field.onChange} />
+              </label>
+            )}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Removals</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Controller
+            control={control}
+            name="hideRemovalConnectionPhoto"
+            render={({ field }) => (
+              <label className="flex items-center justify-between gap-4">
+                <span>
+                  <span className="block text-sm font-medium">Hide the Connection photo</span>
+                  <span className="text-muted-foreground block text-sm">
+                    Nobody in the office sees it on removal records. Technicians still take it and no photo is deleted:
+                    switch this off to show them all again.
+                  </span>
+                </span>
+                <Switch checked={!!field.value} onCheckedChange={field.onChange} />
               </label>
             )}
           />

@@ -1069,7 +1069,7 @@ export function SlotListCard({
             {done}/{all.length}
           </span>
         </CardTitle>
-        <p className="text-muted-foreground text-xs">Tap a box to add a photo. Retake replaces it.</p>
+        {!closed && <p className="text-muted-foreground text-xs">Tap a box to add a photo. Retake replaces it.</p>}
       </CardHeader>
       <CardContent className="space-y-4">
         {header}

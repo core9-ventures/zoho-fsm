@@ -4,6 +4,7 @@ import { authRepository } from "./auth.repository";
 import type { ChangePasswordInput, SessionUser, TokenResponse } from "./auth.schema";
 import { BadRequestError, UnauthorizedError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { parsePermissions } from "@/lib/permissions";
 import type { AppRole } from "@/lib/roles";
 import { createRefreshToken, hashToken, signAccessToken } from "@/lib/tokens";
 
@@ -25,6 +26,7 @@ export function toSessionUser(u: UserRow): SessionUser {
     companyName: u.company?.name ?? null,
     timeZone: u.company?.timeZone ?? null,
     currency: u.company?.currency ?? null,
+    rights: u.customRoleId ? parsePermissions(u.customRole?.permissions) : null,
   };
 }
 

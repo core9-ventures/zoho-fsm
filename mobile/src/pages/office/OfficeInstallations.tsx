@@ -10,11 +10,13 @@ import { formatDateTime, formatDay } from "../../lib/format";
 import { distanceKm } from "../../lib/geo";
 import { Badge, Button, LoadError, Spinner } from "../../ui/kit";
 import { KV, PageHeader, Section } from "../../ui/parts";
+import { useMay } from "../../session";
 import { KIND_LABEL, installationSlotLabel, kindOf } from "@/modules/installations/installations.schema";
 
 
 /** Installations of every technician. A completed one can be put back on hold from here or from its page. */
 export function OfficeInstallations() {
+  const canEdit = useMay("installations:edit");
   const [version, setVersion] = useState(0);
   const [target, setTarget] = useState<{ id: string; vehicleNo: string } | null>(null);
 
@@ -76,7 +78,7 @@ export function OfficeInstallations() {
                 </div>
               )}
             </Link>
-            {i.status === "COMPLETED" && (
+            {canEdit && i.status === "COMPLETED" && (
               <Button variant="outline" onClick={() => setTarget({ id: i.id, vehicleNo: i.vehicleNo })} className="w-full py-2">
                 <PauseCircle className="size-4" /> Put on hold
               </Button>
@@ -117,6 +119,7 @@ function FillLine({ label, pt, detail }: { label: string; pt: { lat: number; lng
 
 /** One installation: details, where the technician filled it in (old and new), photos, and Put on hold. */
 export function OfficeInstallationDetail() {
+  const canEdit = useMay("installations:edit");
   const { id = "" } = useParams();
   const { data: i, error, loading, reload } = useAsync(() => officeInstallations.get(id), [id]);
   const [target, setTarget] = useState<{ id: string; vehicleNo: string } | null>(null);
@@ -137,7 +140,7 @@ export function OfficeInstallationDetail() {
         </p>
       )}
 
-      {i.status === "COMPLETED" && (
+      {canEdit && i.status === "COMPLETED" && (
         <Button variant="outline" onClick={() => setTarget({ id: i.id, vehicleNo: i.vehicleNo })}>
           <PauseCircle className="size-4" /> Put on hold
         </Button>

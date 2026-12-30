@@ -9,6 +9,7 @@ const db = () => systemDb("auth");
 
 const userWithCompany = {
   company: { select: { id: true, name: true, timeZone: true, currency: true, isActive: true, deletedAt: true } },
+  customRole: { select: { permissions: true } },
 } as const;
 
 export const authRepository = {

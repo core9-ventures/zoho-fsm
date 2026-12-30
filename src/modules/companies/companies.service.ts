@@ -20,6 +20,7 @@ export function toCompanyDto(c: Company): CompanyDto {
     currency: c.currency,
     taxPercent: Number(c.taxPercent),
     requireSignatureOnComplete: c.requireSignatureOnComplete,
+    hideRemovalConnectionPhoto: c.hideRemovalConnectionPhoto,
     isActive: c.isActive,
     createdAt: c.createdAt.toISOString(),
   };
@@ -35,6 +36,7 @@ const settingsData = (input: CompanySettingsInput): Prisma.CompanyUpdateInput =>
   currency: input.currency,
   taxPercent: new Prisma.Decimal(input.taxPercent),
   requireSignatureOnComplete: input.requireSignatureOnComplete,
+  hideRemovalConnectionPhoto: input.hideRemovalConnectionPhoto,
 });
 
 const requireSuperAdmin = (actor: CurrentUser) => {

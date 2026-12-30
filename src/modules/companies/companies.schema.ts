@@ -21,6 +21,8 @@ export const companySettingsSchema = z.object({
   currency: currencySchema,
   taxPercent: percentSchema,
   requireSignatureOnComplete: z.boolean(),
+  /** Left out by older phone apps: the saved choice then stays as it is. */
+  hideRemovalConnectionPhoto: z.boolean().optional(),
 });
 export type CompanySettingsInput = z.infer<typeof companySettingsSchema>;
 
@@ -53,6 +55,7 @@ export type CompanyDto = {
   currency: string;
   taxPercent: number;
   requireSignatureOnComplete: boolean;
+  hideRemovalConnectionPhoto: boolean;
   isActive: boolean;
   createdAt: string;
 };
