@@ -6,6 +6,7 @@ import { EstimateActions, EstimateLines } from "./estimate-client";
 import { EstimateStatusBadge } from "@/components/domain/badges";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { may } from "@/lib/permissions";
 import { NotFoundError } from "@/lib/errors";
 import { formatDay } from "@/lib/format";
 import { catalogService } from "@/modules/catalog";
@@ -68,7 +69,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
           customers={customers}
           requests={requests}
           templates={templates}
-          canDelete={user.role === "ADMIN"}
+          canDelete={may(user, "estimates:delete")}
         />
       </div>
 

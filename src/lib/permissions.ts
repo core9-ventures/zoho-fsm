@@ -46,7 +46,22 @@ export const PERMISSIONS: AppPermission[] = [
   ...PERMISSION_EXTRAS.map((extra) => extra.key as AppPermission),
 ];
 
-type Holder = { role: string; customRoleId: string | null; permissions: readonly AppPermission[] };
+type Holder = {
+  role: string;
+  customRoleId: string | null;
+  permissions: readonly AppPermission[];
+  /** Only a Super Admin, and the people they allow, may delete (see `isDelete`). */
+  superAdmin?: boolean;
+  canDelete?: boolean;
+};
+
+/**
+ * Deleting office records. "field:delete" is left out: a technician taking a wrong photo off their own open job is
+ * part of doing the job.
+ */
+export const isDelete = (permission: AppPermission) => permission.endsWith(":delete") && permission !== "field:delete";
+
+export const DELETE_REFUSED = "Only the Super Admin, or someone they allow, can delete.";
 
 /**
  * QA: may close a completed work order or send it back. Built-in Admin and Dispatcher can by
@@ -59,9 +74,14 @@ export function canQa(user: Holder): boolean {
 
 /**
  * For screens: may this user do it, so should the button show? Same rule as `requirePermission` on the server
- * (built-in roles are gated by role; a custom role must hold the permission).
+ * (built-in roles are gated by role; a custom role must hold the permission). Deleting also needs the right that the
+ * Super Admin gives per user; the Super Admin may always delete.
  */
-export function may(user: Pick<Holder, "customRoleId" | "permissions">, permission: AppPermission): boolean {
+export function may(user: Omit<Holder, "role">, permission: AppPermission): boolean {
+  if (isDelete(permission)) {
+    if (user.superAdmin) return true;
+    if (!user.canDelete) return false;
+  }
   return !user.customRoleId || user.permissions.includes(permission);
 }
 

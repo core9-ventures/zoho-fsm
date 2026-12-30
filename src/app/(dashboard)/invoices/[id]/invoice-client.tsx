@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { useMayDelete } from "@/components/delete-right";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DocumentLines } from "@/components/domain/document-lines";
 import { handleResult } from "@/components/forms/apply-server-errors";
@@ -62,6 +63,7 @@ export function InvoiceLines({
   canWrite: boolean;
 }) {
   const router = useRouter();
+  const mayDelete = useMayDelete("invoices");
   return (
     <DocumentLines
       lines={invoice.lines}
@@ -75,11 +77,15 @@ export function InvoiceLines({
         if (res.ok) router.refresh();
         return res;
       }}
-      onDelete={async (lineId) => {
-        const res = await deleteInvoiceLineAction(invoice.id, lineId);
-        if (res.ok) router.refresh();
-        return res;
-      }}
+      onDelete={
+        mayDelete
+          ? async (lineId) => {
+              const res = await deleteInvoiceLineAction(invoice.id, lineId);
+              if (res.ok) router.refresh();
+              return res;
+            }
+          : undefined
+      }
     />
   );
 }
@@ -94,6 +100,7 @@ export function InvoiceActions({
   currency: string;
 }) {
   const router = useRouter();
+  const mayDelete = useMayDelete("invoices");
   const [dialog, setDialog] = useState<"details" | "pay" | "void" | "issue" | null>(null);
   const close = (o: boolean) => !o && setDialog(null);
 
@@ -114,7 +121,7 @@ export function InvoiceActions({
           <Ban /> Void
         </Button>
       )}
-      {canWrite && (invoice.status === "DRAFT" || invoice.status === "VOID") && invoice.amountPaid === 0 && (
+      {canWrite && mayDelete && (invoice.status === "DRAFT" || invoice.status === "VOID") && invoice.amountPaid === 0 && (
         <DeleteRecordButton
           action={() => deleteInvoiceAction(invoice.id)}
           name={invoice.number}
@@ -346,6 +353,7 @@ export function PaymentsSection({
   canWrite: boolean;
 }) {
   const router = useRouter();
+  const mayDelete = useMayDelete("invoices");
   const [removing, setRemoving] = useState<InvoiceDetail["payments"][number] | null>(null);
   const money = (n: number) => formatCurrency(n, currency);
   if (invoice.status === "DRAFT") return null;
@@ -366,7 +374,7 @@ export function PaymentsSection({
                 <TableHead>Method</TableHead>
                 <TableHead className="hidden sm:table-cell">Reference</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
-                {canWrite && invoice.status !== "VOID" && <TableHead className="w-12" />}
+                {canWrite && mayDelete && invoice.status !== "VOID" && <TableHead className="w-12" />}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -376,7 +384,7 @@ export function PaymentsSection({
                   <TableCell>{PAYMENT_METHOD_LABEL[p.method]}</TableCell>
                   <TableCell className="text-muted-foreground hidden sm:table-cell">{p.reference ?? "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(p.amount)}</TableCell>
-                  {canWrite && invoice.status !== "VOID" && (
+                  {canWrite && mayDelete && invoice.status !== "VOID" && (
                     <TableCell className="pr-4">
                       <Button
                         variant="ghost"

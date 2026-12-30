@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { auth } from "@/auth";
+import { DeleteRightProvider } from "@/components/delete-right";
 import { AppShell } from "@/components/layout/app-shell";
 import { dbFor, getCurrentUser } from "@/lib/auth";
 import { hasPermission, homeForPermissions, permissionForPage } from "@/lib/permissions";
@@ -37,7 +38,16 @@ export default async function DashboardLayout({ children }: { children: React.Re
         companyName: company?.name ?? null,
       }}
     >
-      {children}
+      <DeleteRightProvider
+        user={{
+          customRoleId: user.customRoleId,
+          permissions: user.permissions,
+          superAdmin: user.superAdmin,
+          canDelete: user.canDelete,
+        }}
+      >
+        {children}
+      </DeleteRightProvider>
     </AppShell>
   );
 }

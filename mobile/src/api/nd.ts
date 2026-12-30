@@ -26,6 +26,8 @@ export type NdOptions = {
   timeZone: string;
   isGate: boolean;
   isAdmin: boolean;
+  /** May delete other people's messages. */
+  canDelete?: boolean;
 };
 
 export type NdChatPage = { messages: NdMessageDto[]; state: NdMessageState[]; bot: { label: string } | null };

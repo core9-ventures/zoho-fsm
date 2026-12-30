@@ -12,7 +12,7 @@ export const PUT = route({ roles: OPS, body: requestSchema }, ({ db, user, param
 );
 
 /** DELETE /api/v1/requests/{id} — Admin; only a request with no estimate or work order. */
-export const DELETE = route({ roles: ["ADMIN"] }, async ({ db, params }) => {
+export const DELETE = route({ roles: ["ADMIN", "DISPATCHER"] }, async ({ db, params }) => {
   await requestsService.remove(db, params.id);
   return ok({ deleted: true });
 });

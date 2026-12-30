@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayDelete } from "@/components/delete-right";
 import { EvidenceSection } from "@/components/domain/evidence-section";
 import { isClosed } from "@/modules/work-orders/work-order-status";
 import {
@@ -13,13 +14,15 @@ import type { WorkOrderDetail } from "@/modules/work-orders/work-orders.schema";
 
 /** Before/after proof and extra issues on the office work order page. */
 export function EvidencePanel({ wo, userId }: { wo: WorkOrderDetail; userId: string }) {
+  const mayDelete = useMayDelete("workOrders");
   return (
     <EvidenceSection
       evidence={wo.evidence}
       issues={wo.issues}
       closed={isClosed(wo.status)}
-      meId={userId}
-      canDeleteAny
+      // Without the right to delete, not even their own uploads can be taken off again.
+      meId={mayDelete ? userId : ""}
+      canDeleteAny={mayDelete}
       hasTempSensor={wo.hasTempSensor}
       otherPhotos={wo.attachments.filter((a) => a.kind === "PHOTO")}
       api={{

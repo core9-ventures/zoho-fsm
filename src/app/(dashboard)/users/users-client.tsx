@@ -1,11 +1,13 @@
 "use client";
 
-import { KeyRound, MoreHorizontal, Pencil, Plus, Power, Trash2 } from "lucide-react";
+import { KeyRound, MoreHorizontal, Pencil, Plus, Power, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DeleteRightsDialog } from "./delete-rights-dialog";
 import { ResetPasswordDialog } from "./reset-password-dialog";
 import { UserSheet } from "./user-sheet";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useMayDelete } from "@/components/delete-right";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -42,7 +44,7 @@ export function AddUserButton({
   );
 }
 
-type Dialog = "edit" | "reset" | "toggle" | "delete" | null;
+type Dialog = "edit" | "rights" | "reset" | "toggle" | "delete" | null;
 
 export function UserRowActions({
   user,
@@ -50,13 +52,17 @@ export function UserRowActions({
   customRoles,
   ndSites,
   isSelf,
+  actorIsSuper,
 }: {
   user: UserDto;
   currency: string;
   customRoles: CustomRoleOption[];
   ndSites: NdSite[];
   isSelf: boolean;
+  /** The signed-in person is a Super Admin: only they set delete rights. */
+  actorIsSuper: boolean;
 }) {
+  const mayDelete = useMayDelete("users");
   const [dialog, setDialog] = useState<Dialog>(null);
   const close = (o: boolean) => !o && setDialog(null);
 
@@ -80,6 +86,9 @@ export function UserRowActions({
     toast.success(`${user.fullName} was deleted.`);
   };
 
+  // Only a Super Admin may change a Super Admin's account (the server refuses it too).
+  if (user.superAdmin && !actorIsSuper && !isSelf) return null;
+
   return (
     <>
       <DropdownMenu>
@@ -95,15 +104,24 @@ export function UserRowActions({
           <DropdownMenuItem onSelect={() => setDialog("reset")}>
             <KeyRound /> Reset password
           </DropdownMenuItem>
+          {actorIsSuper && !isSelf && (user.role === "ADMIN" || user.role === "DISPATCHER") && (
+            <DropdownMenuItem onSelect={() => setDialog("rights")}>
+              <ShieldCheck /> Delete rights
+            </DropdownMenuItem>
+          )}
           {!isSelf && (
             <>
               <DropdownMenuItem onSelect={() => setDialog("toggle")}>
                 <Power /> {user.isActive ? "Deactivate" : "Activate"}
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
-                <Trash2 /> Delete
-              </DropdownMenuItem>
+              {mayDelete && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
+                    <Trash2 /> Delete
+                  </DropdownMenuItem>
+                </>
+              )}
             </>
           )}
         </DropdownMenuContent>
@@ -118,6 +136,7 @@ export function UserRowActions({
         ndSites={ndSites}
         isSelf={isSelf}
       />
+      <DeleteRightsDialog user={user} open={dialog === "rights"} onOpenChange={close} />
       <ResetPasswordDialog user={user} open={dialog === "reset"} onOpenChange={close} />
       <ConfirmDialog
         open={dialog === "toggle"}

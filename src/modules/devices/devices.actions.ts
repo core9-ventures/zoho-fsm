@@ -10,7 +10,7 @@ import { setDeviceStatusSchema } from "./devices.schema";
 /** The office removes a device from the stock. */
 export async function deleteDeviceAction(id: string) {
   const res = await runAction(
-    { roles: ["ADMIN"], permission: "devices:delete", input: z.object({ id: idParam }) },
+    { roles: ["ADMIN", "DISPATCHER"], permission: "devices:delete", input: z.object({ id: idParam }) },
     { id },
     ({ db, input }) => devicesService.remove(db, input.id),
   );

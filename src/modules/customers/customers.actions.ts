@@ -18,7 +18,6 @@ import type { ActionResult } from "@/lib/action-result";
 import { idParam } from "@/lib/validation";
 
 const OPS = ["ADMIN", "DISPATCHER"] as const;
-const ADMIN = ["ADMIN"] as const;
 
 function done<T>(res: ActionResult<T>) {
   if (res.ok) {
@@ -51,7 +50,7 @@ export async function updateCustomerAction(id: string, input: UpdateCustomerInpu
 export async function deleteCustomerAction(id: string) {
   return done(
     await runAction(
-      { roles: ADMIN, permission: "customers:delete", input: z.object({ id: idParam }) },
+      { roles: OPS, permission: "customers:delete", input: z.object({ id: idParam }) },
       { id },
       ({ db, input }) => customersService.remove(db, input.id),
     ),

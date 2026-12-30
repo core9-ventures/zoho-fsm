@@ -3,6 +3,7 @@
 import { Pencil, Plus, ShieldCheck, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useMayDelete } from "@/components/delete-right";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -32,6 +33,7 @@ const emptyRole: CustomRoleInput = {
 const actionLabels = { view: "View", create: "Create", edit: "Edit", delete: "Delete" } as const;
 
 export function RolesManager({ roles }: { roles: CustomRoleDto[] }) {
+  const mayDelete = useMayDelete("users");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<CustomRoleDto | null>(null);
   const [form, setForm] = useState<CustomRoleInput>(emptyRole);
@@ -147,14 +149,16 @@ export function RolesManager({ roles }: { roles: CustomRoleDto[] }) {
                       >
                         <Pencil />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Delete ${role.name}`}
-                        onClick={() => setDeleting(role)}
-                      >
-                        <Trash2 className="text-destructive" />
-                      </Button>
+                      {mayDelete && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Delete ${role.name}`}
+                          onClick={() => setDeleting(role)}
+                        >
+                          <Trash2 className="text-destructive" />
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>

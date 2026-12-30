@@ -17,7 +17,8 @@ export default async function RolesPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Role management</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Create staff roles and choose exactly what each role can view, create, edit, and delete.
+            Create staff roles and choose exactly what each role can view, create, edit, and delete. The Delete tick
+            works only for people the Super Admin allows to delete (Users page).
           </p>
         </div>
       </div>

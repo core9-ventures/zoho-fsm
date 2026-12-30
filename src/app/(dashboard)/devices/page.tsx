@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { may } from "@/lib/permissions";
 import { deviceOptionsService } from "@/modules/device-options";
 import { deviceListQuerySchema, devicesService } from "@/modules/devices";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
@@ -101,7 +102,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
                 <TableCell className="text-muted-foreground hidden text-sm lg:table-cell">{d.customerName || "—"}</TableCell>
                 <TableCell className="whitespace-nowrap">
                   <DeviceStatusButton id={d.id} deviceId={d.deviceId} status={d.status} />
-                  {user.role === "ADMIN" && <DeleteDeviceButton id={d.id} deviceId={d.deviceId} />}
+                  {may(user, "devices:delete") && <DeleteDeviceButton id={d.id} deviceId={d.deviceId} />}
                 </TableCell>
               </TableRow>
             ))}

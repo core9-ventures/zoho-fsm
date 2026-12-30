@@ -53,6 +53,9 @@ export const updateUserSchema = z.object(userFields);
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 
 export const resetPasswordSchema = z.object({ password: passwordPolicy });
+/** Who may delete: set per user by a Super Admin. */
+export const deleteRightsSchema = z.object({ superAdmin: z.boolean(), canDelete: z.boolean() });
+export type DeleteRightsInput = z.infer<typeof deleteRightsSchema>;
 export const setUserActiveSchema = z.object({ isActive: z.boolean() });
 
 export const userListQuerySchema = z.object({
@@ -79,6 +82,10 @@ export type UserDto = {
   customRoleId: string | null;
   customRoleName: string | null;
   ndSites: string[];
+  /** May delete anything, and decides who else may delete. */
+  superAdmin: boolean;
+  /** Allowed to delete by a Super Admin. */
+  canDelete: boolean;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;

@@ -5,6 +5,7 @@ import type { CurrentUser } from "@/lib/auth";
 import type { AppDb } from "@/lib/db";
 import { dateRangeWhere } from "@/lib/date-range";
 import { BadRequestError, ForbiddenError, NotFoundError } from "@/lib/errors";
+import { may } from "@/lib/permissions";
 import { paged, toSkipTake, type PagedResult } from "@/lib/pagination";
 import {
   baseType,
@@ -1129,11 +1130,12 @@ export const ndService = {
     const msg = await db.ndMessage.findFirst({ where: { id, ...siteFilter(own) } });
     if (!msg) throw new NotFoundError("Message", id);
     if (msg.authorKind === "BOT") throw new BadRequestError("Bot messages can't be deleted.");
-    if (actor.role !== "ADMIN") {
+    // Anyone may take back their own fresh message; anything else needs the right to delete.
+    if (!may(actor, "nd:delete")) {
       if (!ownMessage(actor, msg)) throw new ForbiddenError("You can delete only your own messages.");
       if (Date.now() - msg.createdAt.getTime() > ND_DELETE_MINUTES * 60_000)
         throw new BadRequestError(
-          `You can delete a message only in the first ${ND_DELETE_MINUTES} minutes. Ask an admin.`,
+          `You can delete a message only in the first ${ND_DELETE_MINUTES} minutes. Ask the Super Admin.`,
         );
     }
     await db.ndMessage.update({ where: { id }, data: { deletedAt: new Date(), deletedByName: actor.fullName } });

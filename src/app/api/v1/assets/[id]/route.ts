@@ -17,7 +17,7 @@ export const PUT = route({ roles: OPS, body: assetSchema }, async ({ db, user, p
 });
 
 /** DELETE /api/v1/assets/{id} — Admin; 409 while work orders are open. */
-export const DELETE = route({ roles: ["ADMIN"] }, async ({ db, params }) => {
+export const DELETE = route({ roles: ["ADMIN", "DISPATCHER"] }, async ({ db, params }) => {
   await assetsService.remove(db, params.id);
   return ok(null, "Asset deleted.");
 });

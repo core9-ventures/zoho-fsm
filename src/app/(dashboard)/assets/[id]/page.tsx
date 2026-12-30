@@ -7,6 +7,7 @@ import { AssetStatusBadge, WarrantyBadge } from "@/components/domain/badges";
 import { WorkHistoryTable } from "@/components/domain/work-history-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { may } from "@/lib/permissions";
 import { NotFoundError } from "@/lib/errors";
 import { formatDay } from "@/lib/format";
 import { formatIn } from "@/lib/tz";
@@ -74,7 +75,7 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
             <WarrantyBadge state={asset.warranty} />
           </div>
         </div>
-        <AssetHeaderActions asset={asset} customers={options} canDelete={user.role === "ADMIN"} />
+        <AssetHeaderActions asset={asset} customers={options} canDelete={may(user, "assets:delete")} />
       </div>
 
       <Card>

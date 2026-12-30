@@ -1,4 +1,5 @@
 import { route } from "@/lib/api";
+import { may } from "@/lib/permissions";
 import { ndService, ndSource, ndSourceIsLive, type NdSite, type NdVehicle } from "@/modules/nd";
 
 /**
@@ -31,5 +32,7 @@ export const GET = route({ roles: ["ADMIN", "DISPATCHER", "GATE_STAFF"] }, async
     timeZone: company?.timeZone || "Asia/Karachi",
     isGate: user.role === "GATE_STAFF",
     isAdmin: user.role === "ADMIN",
+    /** May delete other people's messages (the Super Admin and the people they allow). */
+    canDelete: may(user, "nd:delete"),
   };
 });

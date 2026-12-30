@@ -120,8 +120,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
                 <TableCell className="hidden md:table-cell">{u.email}</TableCell>
                 <TableCell>
                   <Badge variant={u.role === "ADMIN" ? "default" : "secondary"}>
-                    {u.customRoleName ?? ROLE_LABEL[u.role]}
+                    {u.superAdmin ? "Super Admin" : (u.customRoleName ?? ROLE_LABEL[u.role])}
                   </Badge>
+                  {u.canDelete && !u.superAdmin && (
+                    <Badge variant="outline" className="ml-1">
+                      Can delete
+                    </Badge>
+                  )}
                 </TableCell>
                 <TableCell className="text-muted-foreground hidden text-sm lg:table-cell">
                   {u.technicianProfile
@@ -141,6 +146,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
                     customRoles={availableRoles}
                     ndSites={ndSites}
                     isSelf={u.id === user.id}
+                    actorIsSuper={!!user.superAdmin}
                   />
                 </TableCell>
               </TableRow>

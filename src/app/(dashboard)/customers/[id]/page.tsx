@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { may } from "@/lib/permissions";
 import { NotFoundError } from "@/lib/errors";
 import { formatDay } from "@/lib/format";
 import { assetListQuerySchema, assetsService } from "@/modules/assets";
@@ -115,7 +116,7 @@ export default async function CustomerPage({
           </div>
           {customer.notes && <p className="max-w-2xl text-sm whitespace-pre-line">{customer.notes}</p>}
         </div>
-        <CustomerHeaderActions customer={customer} canDelete={user.role === "ADMIN"} />
+        <CustomerHeaderActions customer={customer} canDelete={may(user, "customers:delete")} />
       </div>
 
       {tabs.length > 0 && (

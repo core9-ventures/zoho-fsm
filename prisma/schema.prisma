@@ -219,6 +219,10 @@ model User {
   customRole   CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
   /// Gate staff only: the Non Dedicated plants (site codes, e.g. SKP) whose entries and chat they use.
   ndSites      String[]    @default([])
+  /// The company's Super Admin (a built-in Admin): may delete anything and decides who else may delete.
+  superAdmin   Boolean     @default(false)
+  /// Given by a Super Admin: this Admin or Dispatcher may delete records (a custom role also needs the Delete tick).
+  canDelete    Boolean     @default(false)
   isActive     Boolean     @default(true)
   lastLoginAt  DateTime?   @db.Timestamptz(3)
   createdAt    DateTime    @default(now()) @db.Timestamptz(3)

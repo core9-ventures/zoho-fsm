@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { WorkOrderSheet } from "../work-order-sheet";
+import { useMayDelete } from "@/components/delete-right";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { serviceFormGaps } from "@/modules/work-orders/service-form";
 import { handleResult } from "@/components/forms/apply-server-errors";
@@ -74,6 +75,7 @@ export function StatusActions({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"edit" | "delete" | "form" | null>(null);
+  const mayDelete = useMayDelete("workOrders");
   const moves = nextStatuses(wo.status, role, canQa);
   const primary: WorkOrderStatus[] = ["SCHEDULED", "DISPATCHED", "IN_PROGRESS", "COMPLETED", "CLOSED"];
 
@@ -120,7 +122,7 @@ export function StatusActions({
           <Pencil /> Edit
         </Button>
       )}
-      {role === "ADMIN" && (wo.status === "NEW" || wo.status === "CANCELLED") && (
+      {mayDelete && (wo.status === "NEW" || wo.status === "CANCELLED") && (
         <Button size="sm" variant="ghost" onClick={() => setDialog("delete")} aria-label="Delete work order">
           <Trash2 />
         </Button>
@@ -202,6 +204,7 @@ export function LinesSection({ wo, currency, items }: Ctx & { items: ServiceItem
   const [editing, setEditing] = useState<WorkOrderDetail["lines"][number] | "new" | null>(null);
   const closed = isClosed(wo.status);
   const money = (n: number) => formatCurrency(n, currency);
+  const mayDelete = useMayDelete("workOrders");
 
   return (
     <Card>
@@ -255,18 +258,20 @@ export function LinesSection({ wo, currency, items }: Ctx & { items: ServiceItem
                         >
                           <Pencil />
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          aria-label="Delete line"
-                          onClick={async () => {
-                            const res = await deleteLineAction(wo.id, l.id);
-                            if (!fail(res)) toast.success("Line removed.");
-                          }}
-                        >
-                          <Trash2 />
-                        </Button>
+                        {mayDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label="Delete line"
+                            onClick={async () => {
+                              const res = await deleteLineAction(wo.id, l.id);
+                              if (!fail(res)) toast.success("Line removed.");
+                            }}
+                          >
+                            <Trash2 />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   )}
@@ -440,6 +445,7 @@ export function ChecklistSection({ wo, templates }: Ctx & { templates: Checklist
   const [busy, setBusy] = useState(false);
   const closed = isClosed(wo.status);
   const done = wo.checklist.filter((c) => c.isDone).length;
+  const mayDelete = useMayDelete("workOrders");
 
   const add = async () => {
     if (!text.trim()) return;
@@ -522,7 +528,7 @@ export function ChecklistSection({ wo, templates }: Ctx & { templates: Checklist
                 </span>
               )}
             </label>
-            {!closed && (
+            {!closed && mayDelete && (
               <Button
                 variant="ghost"
                 size="icon"
@@ -555,9 +561,10 @@ export function ChecklistSection({ wo, templates }: Ctx & { templates: Checklist
 }
 
 // ================================================================ notes
-export function NotesSection({ wo, role, userId }: Ctx) {
+export function NotesSection({ wo, userId }: Ctx) {
   const [text, setText] = useState("");
   const [internal, setInternal] = useState(true);
+  const mayDelete = useMayDelete("workOrders");
   const [busy, setBusy] = useState(false);
 
   return (
@@ -602,8 +609,8 @@ export function NotesSection({ wo, role, userId }: Ctx) {
           uploadUrl={`/api/v1/work-orders/${wo.id}/attachments`}
           deleteFile={(attachmentId) => deleteAttachmentAction(wo.id, attachmentId)}
           closed={isClosed(wo.status)}
-          meId={userId}
-          canDeleteAny
+          meId={mayDelete ? userId : ""}
+          canDeleteAny={mayDelete}
         />
         {wo.notes.length === 0 && <p className="text-muted-foreground text-sm">No notes yet.</p>}
         <ul className="space-y-3">
@@ -619,7 +626,7 @@ export function NotesSection({ wo, role, userId }: Ctx) {
                     </span>
                   )}
                 </p>
-                {(role === "ADMIN" || n.authorId === userId) && (
+                {mayDelete && (
                   <Button
                     variant="ghost"
                     size="icon"
@@ -747,6 +754,8 @@ export function AttachmentsSection({ wo }: Ctx) {
 }
 
 function DeleteFile({ woId, id, className }: { woId: string; id: string; className?: string }) {
+  const mayDelete = useMayDelete("workOrders");
+  if (!mayDelete) return null;
   return (
     <Button
       variant="secondary"

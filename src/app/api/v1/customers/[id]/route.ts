@@ -12,7 +12,7 @@ export const PUT = route({ roles: OPS, body: updateCustomerSchema }, ({ db, para
 );
 
 /** DELETE /api/v1/customers/{id} — Admin; soft-deletes its addresses and assets too. 409 while work orders are open. */
-export const DELETE = route({ roles: ["ADMIN"] }, async ({ db, params }) => {
+export const DELETE = route({ roles: ["ADMIN", "DISPATCHER"] }, async ({ db, params }) => {
   await customersService.remove(db, params.id);
   return ok(null, "Customer deleted.");
 });

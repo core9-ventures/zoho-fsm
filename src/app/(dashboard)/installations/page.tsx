@@ -38,7 +38,7 @@ export default async function InstallationsPage({ searchParams }: { searchParams
   const db = dbFor(user);
   // A role with only "View" sees the records without the buttons that change them.
   const canEdit = may(user, "installations:edit");
-  const canDelete = user.role === "ADMIN" && may(user, "installations:delete");
+  const canDelete = may(user, "installations:delete");
   // One tab per record type: new installations (the default), uninstallations, tamperings and removals.
   const kind = kindOf(Array.isArray(sp.kind) ? sp.kind[0] : sp.kind);
   const q = installationListQuerySchema.parse({ ...sp, kind });

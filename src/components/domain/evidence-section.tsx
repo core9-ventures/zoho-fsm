@@ -883,9 +883,12 @@ function IssueCard({ issue, ...c }: Common & { issue: IssueDto }) {
             >
               <Pencil />
             </Button>
-            <Button variant="ghost" size="icon" className="size-8" aria-label="Remove issue" onClick={remove}>
-              <Trash2 />
-            </Button>
+            {/* The office page passes no meId when the person may not delete. */}
+            {(c.canDeleteAny || c.meId !== "") && (
+              <Button variant="ghost" size="icon" className="size-8" aria-label="Remove issue" onClick={remove}>
+                <Trash2 />
+              </Button>
+            )}
           </div>
         )}
       </div>

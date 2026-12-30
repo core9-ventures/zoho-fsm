@@ -5,7 +5,10 @@ import { auth } from "@/auth";
 import { createDb, systemContext, systemDb, tenantContext, type AppDb } from "./db";
 import { ForbiddenError, UnauthorizedError } from "./errors";
 import {
+  DELETE_REFUSED,
   hasPermission,
+  isDelete,
+  may,
   parsePermissions,
   permissionForPage,
   type AppPermission,
@@ -21,6 +24,10 @@ export type CurrentUser = {
   customRoleId: string | null;
   customRoleName: string | null;
   permissions: AppPermission[];
+  /** The company's Super Admin: may delete anything and gives others the right to delete. */
+  superAdmin?: boolean;
+  /** Allowed to delete by a Super Admin. */
+  canDelete?: boolean;
   companyId: string | null;
   fullName: string;
   email: string;
@@ -39,6 +46,8 @@ const liveAccount = cache(async (userId: string) => {
       isActive: true,
       role: true,
       customRoleId: true,
+      superAdmin: true,
+      canDelete: true,
       customRole: { select: { name: true, permissions: true } },
       companyId: true,
       fullName: true,
@@ -75,6 +84,8 @@ export async function getCurrentUser(reqHeaders?: Headers): Promise<CurrentUser 
     customRoleId: account.customRoleId,
     customRoleName: account.customRole?.name ?? null,
     permissions: parsePermissions(account.customRole?.permissions),
+    superAdmin: account.superAdmin && account.role === "ADMIN" && !account.customRoleId,
+    canDelete: account.canDelete,
     companyId: account.companyId,
     fullName: account.fullName,
     email: account.email,
@@ -96,11 +107,18 @@ export function requireBuiltinRole(user: CurrentUser, roles: readonly AppRole[])
   if (user.customRoleId || !roles.includes(user.role)) throw new ForbiddenError();
 }
 
-/** Built-in roles are gated by `requireRole`; custom roles must also hold the permission (any of a list). */
+/**
+ * Built-in roles are gated by `requireRole`; custom roles must also hold the permission (any of a list). Deleting is
+ * refused to everyone, Admins too, except the Super Admin and the people they allow: every action and API route
+ * passes here, so no delete can be left open.
+ */
 export function requirePermission(user: CurrentUser, permission: PermissionRule | null) {
-  if (!user.customRoleId) return;
   const needed: readonly AppPermission[] =
     permission === null ? [] : typeof permission === "string" ? [permission] : permission;
+  if (needed.length > 0 && needed.every(isDelete) && !needed.some((p) => may(user, p))) {
+    throw new ForbiddenError(DELETE_REFUSED);
+  }
+  if (!user.customRoleId || user.superAdmin) return;
   if (!needed.some((p) => hasPermission(user.permissions, p))) {
     throw new ForbiddenError("Your role does not have permission to do this.");
   }

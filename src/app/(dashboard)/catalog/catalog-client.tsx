@@ -5,6 +5,7 @@ import { Boxes, Loader2, MoreHorizontal, Pencil, Plus, Power, Trash2 } from "luc
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { useMayDelete } from "@/components/delete-right";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { handleResult } from "@/components/forms/apply-server-errors";
 import { Field, NativeSelect } from "@/components/forms/field";
@@ -251,6 +252,7 @@ function StockDialog({
 type DialogKind = "edit" | "stock" | "toggle" | "delete" | null;
 
 export function ItemRowActions({ item, currency }: { item: ServiceItemDto; currency: string }) {
+  const mayDelete = useMayDelete("catalog");
   const [dialog, setDialog] = useState<DialogKind>(null);
   const close = (o: boolean) => !o && setDialog(null);
   const tracked = item.type === "PART" && item.stockQty != null;
@@ -275,10 +277,14 @@ export function ItemRowActions({ item, currency }: { item: ServiceItemDto; curre
           <DropdownMenuItem onSelect={() => setDialog("toggle")}>
             <Power /> {item.isActive ? "Deactivate" : "Activate"}
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
-            <Trash2 /> Delete
-          </DropdownMenuItem>
+          {mayDelete && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
+                <Trash2 /> Delete
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

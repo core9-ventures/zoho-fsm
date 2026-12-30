@@ -275,7 +275,7 @@ export function RequestRowActions({
   request: RequestDto;
   customers: CustomerOption[];
   templates: ChecklistTemplateOption[];
-  /** Only an Admin may delete. */
+  /** The Super Admin and the people they allow. */
   canDelete: boolean;
 }) {
   const [dialog, setDialog] = useState<"edit" | "convert" | "cancel" | null>(null);

@@ -42,7 +42,7 @@ export async function saveRequestAction(id: string | null, input: RequestInput) 
 export async function deleteRequestAction(id: string) {
   return done(
     await runAction(
-      { roles: ["ADMIN"], permission: "requests:delete", input: z.object({ id: idParam }) },
+      { roles: OPS, permission: "requests:delete", input: z.object({ id: idParam }) },
       { id },
       ({ db, input }) => requestsService.remove(db, input.id),
     ),

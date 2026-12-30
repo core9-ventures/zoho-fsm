@@ -3,8 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 import type { CurrentUser } from "@/lib/auth";
-import { installationListQuerySchema } from "@/modules/installations/installations.schema";
-import { installationListWhere } from "@/modules/installations/installations.service";
+import { installationListQuerySchema, installationListWhere } from "@/modules/installations";
 
 const office = { id: "u1", role: "ADMIN", companyId: "c1" } as CurrentUser;
 

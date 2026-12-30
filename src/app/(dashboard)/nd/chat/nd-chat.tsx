@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useMayDelete } from "@/components/delete-right";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -449,11 +450,12 @@ export function NdChat({
     setPaused(false);
   };
 
-  /** Your own message within the time limit, or any person's message for Admin. Bot messages stay. */
+  /** Your own message within the time limit, or any person's message with the right to delete. Bot messages stay. */
+  const mayDelete = useMayDelete("nd");
   const canDelete = (m: NdMessageDto) =>
     !m.deleted &&
     m.authorKind !== "BOT" &&
-    (isAdmin || (m.mine && Date.now() - new Date(m.createdAt).getTime() < ND_DELETE_MINUTES * 60_000));
+    (mayDelete || (m.mine && Date.now() - new Date(m.createdAt).getTime() < ND_DELETE_MINUTES * 60_000));
   /** The office sees Info on every message, gate staff on their own. */
   const canInfo = (m: NdMessageDto) => !isGate || m.mine;
   /** Ticks on your own messages, and for the office on the bot's (did the gate read the result?). */

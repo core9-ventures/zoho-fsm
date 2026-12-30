@@ -5,6 +5,7 @@ import {
   DEFAULT_TECHNICIAN_PROFILE,
   STAFF_ROLES,
   type CreateUserInput,
+  type DeleteRightsInput,
   type StaffRole,
   type TechnicianProfileInput,
   type UpdateUserInput,
@@ -48,6 +49,8 @@ export function toUserDto(u: UserRow): UserDto {
     customRoleId: u.customRoleId,
     customRoleName: u.customRole?.name ?? null,
     ndSites: u.ndSites,
+    superAdmin: u.superAdmin,
+    canDelete: u.canDelete,
     isActive: u.isActive,
     lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
     createdAt: u.createdAt.toISOString(),
@@ -98,8 +101,12 @@ async function getOrThrow(db: AppDb, id: string) {
  * A user with a custom role may only manage users whose access sits inside their own: never a
  * built-in account (Admin, Dispatcher, Technician) and never a role with permissions they lack.
  * Otherwise "edit users" would let them reset an Admin's password and take the account over.
+ * For the same reason only a Super Admin may change a Super Admin's account.
  */
 function assertMayManage(actor: CurrentUser, target: UserRow) {
+  if (target.superAdmin && !actor.superAdmin && target.id !== actor.id) {
+    throw new ForbiddenError("Only a Super Admin can change a Super Admin's account.");
+  }
   if (!actor.customRoleId || target.id === actor.id) return;
   const theirs = parsePermissions(target.customRole?.permissions);
   const within = !!target.customRoleId && theirs.every((p) => actor.permissions.includes(p));
@@ -241,6 +248,10 @@ export const usersService = {
           phone: nullIfEmpty(input.phone),
           role: input.role,
           ndSites: await gateSites(input),
+          // The rights belong to the job: another role starts without them.
+          ...(input.role !== current.role || customRoleId !== current.customRoleId
+            ? { superAdmin: false, canDelete: false }
+            : {}),
           customRole: customRoleId ? { connect: { id: customRoleId } } : { disconnect: true },
         });
         // Becoming a technician: make sure there is a profile to schedule against.
@@ -252,6 +263,27 @@ export const usersService = {
     } catch (e) {
       rethrowDuplicateEmail(e);
     }
+  },
+
+  /**
+   * Super Admin only: may this person delete, and are they a Super Admin too? A Super Admin cannot step down
+   * themselves (another one does it), so a company that has one always keeps one.
+   */
+  async setDeleteRights(db: AppDb, actor: CurrentUser, id: string, input: DeleteRightsInput): Promise<UserDto> {
+    if (!actor.superAdmin) throw new ForbiddenError("Only a Super Admin can choose who may delete.");
+    const target = await getOrThrow(db, id);
+    if (target.role !== "ADMIN" && target.role !== "DISPATCHER") {
+      throw new BadRequestError("Only office staff (Admin or Dispatcher) can be allowed to delete.");
+    }
+    if (input.superAdmin && (target.role !== "ADMIN" || target.customRoleId)) {
+      throw new BadRequestError("Only a user with the built-in Admin role can be Super Admin.");
+    }
+    if (id === actor.id && !input.superAdmin) {
+      throw new BadRequestError("You cannot remove your own Super Admin right. Ask another Super Admin.");
+    }
+    return toUserDto(
+      await usersRepository.update(db, id, { superAdmin: input.superAdmin, canDelete: input.canDelete }),
+    );
   },
 
   async setActive(db: AppDb, actor: CurrentUser, id: string, isActive: boolean): Promise<UserDto> {

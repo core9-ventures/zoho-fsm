@@ -305,7 +305,7 @@ export function NdChatRoom() {
   };
   /** Your own message within the time limit, or any person's message for Admin. Bot messages stay. */
   const canDelete = (m: NdMessageDto) =>
-    !m.deleted && m.authorKind !== "BOT" && (opts?.isAdmin || (m.mine && Date.now() - new Date(m.createdAt).getTime() < ND_DELETE_MINUTES * 60_000));
+    !m.deleted && m.authorKind !== "BOT" && (opts?.canDelete || (m.mine && Date.now() - new Date(m.createdAt).getTime() < ND_DELETE_MINUTES * 60_000));
   /** The office sees Info on every message, gate staff on their own (the same as on the web). */
   const isGate = opts?.isGate ?? true;
   const canInfo = (m: NdMessageDto) => !isGate || m.mine;

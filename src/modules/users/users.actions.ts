@@ -5,11 +5,13 @@ import { z } from "zod";
 import { usersService } from "./users.service";
 import {
   createUserSchema,
+  deleteRightsSchema,
   resetPasswordSchema,
   setUserActiveSchema,
   technicianProfileSchema,
   updateUserSchema,
   type CreateUserInput,
+  type DeleteRightsInput,
   type TechnicianProfileInput,
   type UpdateUserInput,
 } from "./users.schema";
@@ -63,6 +65,18 @@ export async function setUserActiveAction(id: string, isActive: boolean) {
       { roles: ADMIN, permission: "users:edit", input: setUserActiveSchema.extend({ id: idParam }) },
       { id, isActive },
       ({ db, user, input }) => usersService.setActive(db, user, input.id, input.isActive),
+    ),
+  );
+}
+
+/** Super Admin only (checked in the service): who may delete. */
+export async function setDeleteRightsAction(id: string, input: DeleteRightsInput) {
+  return done(
+    await runAction(
+      { roles: ADMIN, builtinOnly: true, input: deleteRightsSchema.extend({ id: idParam }) },
+      { id, ...input },
+      ({ db, user, input }) =>
+        usersService.setDeleteRights(db, user, input.id, { superAdmin: input.superAdmin, canDelete: input.canDelete }),
     ),
   );
 }

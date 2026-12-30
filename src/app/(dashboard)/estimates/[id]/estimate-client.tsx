@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { EstimateSheet, type RequestOption } from "../estimates-client";
+import { useMayDelete } from "@/components/delete-right";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DocumentLines } from "@/components/domain/document-lines";
 import { handleResult } from "@/components/forms/apply-server-errors";
@@ -50,6 +51,7 @@ export function EstimateLines({
   currency: string;
 }) {
   const router = useRouter();
+  const mayDelete = useMayDelete("estimates");
   return (
     <DocumentLines
       lines={estimate.lines}
@@ -63,11 +65,15 @@ export function EstimateLines({
         if (res.ok) router.refresh();
         return res;
       }}
-      onDelete={async (lineId) => {
-        const res = await deleteEstimateLineAction(estimate.id, lineId);
-        if (res.ok) router.refresh();
-        return res;
-      }}
+      onDelete={
+        mayDelete
+          ? async (lineId) => {
+              const res = await deleteEstimateLineAction(estimate.id, lineId);
+              if (res.ok) router.refresh();
+              return res;
+            }
+          : undefined
+      }
     />
   );
 }
@@ -83,7 +89,7 @@ export function EstimateActions({
   customers: CustomerOption[];
   requests: RequestOption[];
   templates: ChecklistTemplateOption[];
-  /** Only an Admin may delete. */
+  /** The Super Admin and the people they allow. */
   canDelete: boolean;
 }) {
   const router = useRouter();

@@ -71,7 +71,7 @@ export async function deleteMyInstallationFileAction(id: string, attachmentId: s
 
 export async function deleteInstallationAction(id: string) {
   const res = await runAction(
-    { roles: ["ADMIN"], permission: "installations:delete", input: z.object({ id: idParam }) },
+    { roles: OFFICE, permission: "installations:delete", input: z.object({ id: idParam }) },
     { id },
     ({ db, input }) => installationsService.remove(db, input.id),
   );
@@ -114,7 +114,7 @@ export async function updateInstallationAction(id: string, input: InstallationIn
 
 export async function deleteInstallationFileAction(id: string, attachmentId: string) {
   const res = await runAction(
-    { roles: OFFICE, permission: "installations:edit", input: z.object({ id: idParam, attachmentId: idParam }) },
+    { roles: OFFICE, permission: "installations:delete", input: z.object({ id: idParam, attachmentId: idParam }) },
     { id, attachmentId },
     ({ db, user, input }) => installationsService.removeFile(db, user, input.id, input.attachmentId),
   );

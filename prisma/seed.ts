@@ -53,7 +53,7 @@ async function main() {
 
   const staff = await Promise.all(
     [
-      { fullName: "Ayesha Admin", email: "admin@demo.local", role: "ADMIN" as const },
+      { fullName: "Ayesha Admin", email: "admin@demo.local", role: "ADMIN" as const, superAdmin: true },
       { fullName: "Bilal Dispatcher", email: "dispatcher@demo.local", role: "DISPATCHER" as const },
     ].map((u) => prisma.user.create({ data: { ...u, companyId: c, passwordHash } })),
   );
@@ -327,7 +327,7 @@ async function main() {
     },
   });
   await prisma.user.create({
-    data: { companyId: acme.id, fullName: "Alex Acme", email: "admin@acme.local", passwordHash, role: "ADMIN" },
+    data: { companyId: acme.id, fullName: "Alex Acme", email: "admin@acme.local", passwordHash, role: "ADMIN", superAdmin: true },
   });
   for (const name of ["Brooklyn Bakery", "Queens Laundry"]) {
     await prisma.customer.create({

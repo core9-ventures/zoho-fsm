@@ -3,6 +3,7 @@ export { usersService } from "./users.service";
 export { usersExcel } from "./users.excel";
 export {
   createUserSchema,
+  deleteRightsSchema,
   DEFAULT_TECHNICIAN_PROFILE,
   resetPasswordSchema,
   setUserActiveSchema,
@@ -12,6 +13,7 @@ export {
   userListQuerySchema,
   WEEK_DAYS,
   type CreateUserInput,
+  type DeleteRightsInput,
   type StaffRole,
   type TechnicianProfileInput,
   type UpdateUserInput,

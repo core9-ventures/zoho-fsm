@@ -3,6 +3,7 @@
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useMayDelete } from "@/components/delete-right";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Field } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
@@ -109,6 +110,7 @@ export function NewTemplateButton() {
 }
 
 export function TemplateActions({ template }: { template: ChecklistTemplateDto }) {
+  const mayDelete = useMayDelete("checklists");
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const close = (o: boolean) => !o && setDialog(null);
   return (
@@ -116,9 +118,11 @@ export function TemplateActions({ template }: { template: ChecklistTemplateDto }
       <Button variant="ghost" size="icon" aria-label={`Edit ${template.name}`} onClick={() => setDialog("edit")}>
         <Pencil />
       </Button>
-      <Button variant="ghost" size="icon" aria-label={`Delete ${template.name}`} onClick={() => setDialog("delete")}>
-        <Trash2 />
-      </Button>
+      {mayDelete && (
+        <Button variant="ghost" size="icon" aria-label={`Delete ${template.name}`} onClick={() => setDialog("delete")}>
+          <Trash2 />
+        </Button>
+      )}
       <TemplateSheet open={dialog === "edit"} onOpenChange={close} template={template} />
       <ConfirmDialog
         open={dialog === "delete"}

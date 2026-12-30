@@ -5,6 +5,7 @@ import { ExternalLink, FolderKanban, Loader2, MapPin, MapPinOff, Pencil, Plus, T
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { useMayDelete } from "@/components/delete-right";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AddressFields } from "@/components/forms/address-fields";
 import { handleResult } from "@/components/forms/apply-server-errors";
@@ -59,6 +60,7 @@ export function SitesSection({
   /** Show only one project's sites (its id), or the sites without a project ("none"); null shows all. */
   focus?: string | null;
 }) {
+  const mayDelete = useMayDelete("customers");
   const [siteEdit, setSiteEdit] = useState<SiteEdit | null>(null);
   const [deletingSite, setDeletingSite] = useState<AddressDto | null>(null);
   const [projectEdit, setProjectEdit] = useState<ProjectDto | "new" | null>(null);
@@ -105,17 +107,19 @@ export function SitesSection({
           >
             <Pencil />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8"
-            aria-label="Delete address"
-            onClick={() => setDeletingSite(a)}
-            disabled={addresses.length <= 1}
-            title={addresses.length <= 1 ? "A customer needs at least one address" : undefined}
-          >
-            <Trash2 />
-          </Button>
+          {mayDelete && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              aria-label="Delete address"
+              onClick={() => setDeletingSite(a)}
+              disabled={addresses.length <= 1}
+              title={addresses.length <= 1 ? "A customer needs at least one address" : undefined}
+            >
+              <Trash2 />
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -174,17 +178,19 @@ export function SitesSection({
                   >
                     <Pencil />
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-8"
-                    aria-label={`Delete project ${p.name}`}
-                    onClick={() => setDeletingProject(p)}
-                    disabled={sites.length > 0}
-                    title={sites.length > 0 ? "Move or delete its sites first" : undefined}
-                  >
-                    <Trash2 />
-                  </Button>
+                  {mayDelete && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                      aria-label={`Delete project ${p.name}`}
+                      onClick={() => setDeletingProject(p)}
+                      disabled={sites.length > 0}
+                      title={sites.length > 0 ? "Move or delete its sites first" : undefined}
+                    >
+                      <Trash2 />
+                    </Button>
+                  )}
                 </div>
               </div>
               {sites.length === 0 ? (

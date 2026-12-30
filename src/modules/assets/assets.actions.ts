@@ -12,7 +12,6 @@ import { idParam } from "@/lib/validation";
 import { companiesService } from "@/modules/companies";
 
 const OPS = ["ADMIN", "DISPATCHER"] as const;
-const ADMIN = ["ADMIN"] as const;
 
 function done<T>(res: ActionResult<T>) {
   if (res.ok) {
@@ -60,7 +59,7 @@ export async function moveAssetAction(id: string, addressId: string | null) {
 export async function deleteAssetAction(id: string) {
   return done(
     await runAction(
-      { roles: ADMIN, permission: "assets:delete", input: z.object({ id: idParam }) },
+      { roles: OPS, permission: "assets:delete", input: z.object({ id: idParam }) },
       { id },
       ({ db, input }) => assetsService.remove(db, input.id),
     ),

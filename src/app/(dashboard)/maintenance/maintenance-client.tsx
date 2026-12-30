@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
+import { useMayDelete } from "@/components/delete-right";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { handleResult } from "@/components/forms/apply-server-errors";
 import { Field, NativeSelect } from "@/components/forms/field";
@@ -246,6 +247,7 @@ export function PlanActions({
   customers: CustomerOption[];
   templates: ChecklistTemplateOption[];
 }) {
+  const mayDelete = useMayDelete("maintenance");
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const close = (o: boolean) => !o && setDialog(null);
   return (
@@ -265,9 +267,11 @@ export function PlanActions({
       <Button variant="ghost" size="icon" aria-label={`Edit ${plan.title}`} onClick={() => setDialog("edit")}>
         <Pencil />
       </Button>
-      <Button variant="ghost" size="icon" aria-label={`Delete ${plan.title}`} onClick={() => setDialog("delete")}>
-        <Trash2 />
-      </Button>
+      {mayDelete && (
+        <Button variant="ghost" size="icon" aria-label={`Delete ${plan.title}`} onClick={() => setDialog("delete")}>
+          <Trash2 />
+        </Button>
+      )}
       <PlanSheet
         open={dialog === "edit"}
         onOpenChange={close}

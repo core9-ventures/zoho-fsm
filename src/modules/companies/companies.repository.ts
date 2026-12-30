@@ -32,7 +32,7 @@ export const companiesRepository = {
   ) {
     return db.$withTx(async () => {
       const created = await db.company.create({ data: company });
-      await db.user.create({ data: { ...admin, role: "ADMIN", companyId: created.id } });
+      await db.user.create({ data: { ...admin, role: "ADMIN", superAdmin: true, companyId: created.id } });
       return created;
     });
   },

@@ -41,6 +41,7 @@ export function InstallationEditor({
   customers,
   deviceOptions,
   canEdit,
+  canDelete,
 }: {
   installation: InstallationDetail;
   customers: CustomerChoice[];
@@ -48,6 +49,8 @@ export function InstallationEditor({
   deviceOptions: DeviceOptionNames;
   /** The role may edit installations (the server checks this again on every change). */
   canEdit: boolean;
+  /** May take photos off the record (the Super Admin and the people they allow). */
+  canDelete: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -286,7 +289,7 @@ export function InstallationEditor({
         api={api}
         closed={!canEdit}
         meId=""
-        canDeleteAny={canEdit}
+        canDeleteAny={canDelete}
         otherPhotos={i.photos.map((p) => ({ id: p.id, fileName: p.fileName, authorId: p.authorId, slot: p.slot }))}
         title="Installation photos"
       />

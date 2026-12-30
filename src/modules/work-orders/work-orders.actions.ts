@@ -24,7 +24,6 @@ import type { ActionResult } from "@/lib/action-result";
 import { idParam } from "@/lib/validation";
 
 const OPS = ["ADMIN", "DISPATCHER"] as const;
-const ADMIN = ["ADMIN"] as const;
 const wo = z.object({ id: idParam });
 
 function done<T>(res: ActionResult<T>) {
@@ -78,7 +77,7 @@ export async function changeWorkOrderStatusAction(id: string, input: ChangeStatu
 
 export async function deleteWorkOrderAction(id: string) {
   return done(
-    await runAction({ roles: ADMIN, permission: "workOrders:delete", input: wo }, { id }, ({ db, input }) =>
+    await runAction({ roles: OPS, permission: "workOrders:delete", input: wo }, { id }, ({ db, input }) =>
       workOrdersService.remove(db, input.id),
     ),
   );

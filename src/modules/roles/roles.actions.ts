@@ -39,7 +39,7 @@ export async function updateCustomRoleAction(id: string, input: CustomRoleInput)
 
 export async function deleteCustomRoleAction(id: string) {
   const result = await runAction(
-    { roles: ADMIN, builtinOnly: true, input: deleteCustomRoleSchema.extend({ id: idParam }) },
+    { roles: ADMIN, builtinOnly: true, permission: "users:delete", input: deleteCustomRoleSchema.extend({ id: idParam }) },
     { id },
     ({ db, input }) => rolesService.remove(db, input.id),
   );

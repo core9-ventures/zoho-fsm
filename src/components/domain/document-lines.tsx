@@ -50,7 +50,8 @@ export function DocumentLines({
   editable: boolean;
   lockedHint?: string;
   onSave: (lineId: string | null, input: LineInput) => Promise<ActionResult<unknown>>;
-  onDelete: (lineId: string) => Promise<ActionResult<unknown>>;
+  /** Left out when the person may not delete: then no delete button shows. */
+  onDelete?: (lineId: string) => Promise<ActionResult<unknown>>;
 }) {
   const [editing, setEditing] = useState<DocLine | "new" | null>(null);
   const money = (n: number) => formatCurrency(n, currency);
@@ -112,19 +113,21 @@ export function DocumentLines({
                         >
                           <Pencil />
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          aria-label="Delete line"
-                          onClick={async () => {
-                            const res = await onDelete(l.id);
-                            if (res.ok) toast.success("Line removed.");
-                            else toast.error(res.error);
-                          }}
-                        >
-                          <Trash2 />
-                        </Button>
+                        {onDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label="Delete line"
+                            onClick={async () => {
+                              const res = await onDelete(l.id);
+                              if (res.ok) toast.success("Line removed.");
+                              else toast.error(res.error);
+                            }}
+                          >
+                            <Trash2 />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   )}

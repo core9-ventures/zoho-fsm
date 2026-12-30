@@ -11,6 +11,8 @@ export const userSelect = {
   role: true,
   customRoleId: true,
   ndSites: true,
+  superAdmin: true,
+  canDelete: true,
   customRole: { select: { name: true, permissions: true } },
   isActive: true,
   lastLoginAt: true,

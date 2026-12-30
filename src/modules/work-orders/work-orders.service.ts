@@ -37,7 +37,7 @@ import { MAX_VOICE_NOTES } from "./work-orders.schema";
 import type { CurrentUser } from "@/lib/auth";
 import type { AppDb } from "@/lib/db";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
-import { canQa, hasPermission } from "@/lib/permissions";
+import { canQa, hasPermission, may } from "@/lib/permissions";
 import { computeLine, computeTotals } from "@/lib/money";
 import { nextNumber } from "@/lib/numbers";
 import { paged, type PagedResult } from "@/lib/pagination";
@@ -531,7 +531,7 @@ export const workOrdersService = {
       select: { createdById: true },
     });
     if (!note) throw new NotFoundError("Note", noteId);
-    if (actor.role !== "ADMIN" && note.createdById !== actor.id)
+    if (actor.role !== "ADMIN" && !may(actor, "workOrders:delete") && note.createdById !== actor.id)
       throw new ForbiddenError("You can only delete your own notes.");
     await db.workOrderNote.delete({ where: { id: noteId } });
   },

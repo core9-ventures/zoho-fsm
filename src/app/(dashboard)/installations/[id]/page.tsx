@@ -32,7 +32,7 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
   const db = dbFor(user);
   // A role with only "View" can read the record but not change it.
   const canEdit = may(user, "installations:edit");
-  const canDelete = user.role === "ADMIN" && may(user, "installations:delete");
+  const canDelete = may(user, "installations:delete");
   let i: InstallationDetail;
   let customers: CustomerChoice[];
   try {
@@ -137,6 +137,7 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
         customers={customers}
         deviceOptions={await deviceOptionsService.names(db, user)}
         canEdit={canEdit}
+        canDelete={canDelete}
       />
     </div>
   );

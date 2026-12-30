@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { may } from "@/lib/permissions";
 import { checklistsService } from "@/modules/checklists";
 import { customersService } from "@/modules/customers";
 import {
@@ -154,7 +155,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Sea
                     request={r}
                     customers={customers}
                     templates={templates}
-                    canDelete={user.role === "ADMIN"}
+                    canDelete={may(user, "requests:delete")}
                   />
                 </TableCell>
               </TableRow>

@@ -18,6 +18,7 @@
     "db:seed": "prisma db seed",
     "worker": "tsx --conditions=react-server src/worker/index.ts",
     "bootstrap": "tsx scripts/bootstrap-super-admin.ts",
+    "super-admin": "tsx scripts/make-super-admin.ts",
     "photos:compress": "tsx scripts/compress-existing-photos.ts",
     "assets:backfill": "tsx scripts/backfill-installation-assets.ts",
     "devices:backfill": "tsx scripts/backfill-device-links.ts",
