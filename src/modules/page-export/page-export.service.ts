@@ -23,7 +23,9 @@ import type { Dash } from "@/modules/overview";
 import { reportsService } from "@/modules/reports";
 import { rolesService } from "@/modules/roles";
 import { schedulingService } from "@/modules/scheduling";
-import { CASE_STAGE_LABEL, OUTCOME_LABEL, SAFETY_TYPES, SEVERITY, towerService, towerView } from "@/modules/tower";
+import {
+  CASE_STAGE_LABEL, dayText, KIND_KEYS, KINDS, OUTCOME_LABEL, periodOf, SAFETY_TYPES, SEVERITY, SIGNAL_KEYS, SIGNALS, towerService, towerView, trendsService,
+} from "@/modules/tower";
 
 /**
  * The Excel file of a page: one sheet per list on it, with every row and not only the page on screen. The rows come from
@@ -323,6 +325,41 @@ const BUILD: Record<string, Build> = {
           yes(p.old),
         ]),
         [1],
+      ),
+    ];
+  },
+  /** Always the last 6 months: the first sheet is named after the period. */
+  "/tower/trends": async ({ user }) => {
+    const db = dbFor(user);
+    const { filter } = await towerView(db, user);
+    const { from, to } = periodOf("6m", "", "");
+    const v = await trendsService.view(db, user, filter, { from, to });
+    const word = v.by === "fleet" ? "Fleet" : "Transporter";
+    const one = (n: number) => Math.round(n * 10) / 10;
+    const kinds = [...KIND_KEYS, ...SIGNAL_KEYS];
+    const names = [...KIND_KEYS.map((k) => KINDS[k].label), ...SIGNAL_KEYS.map((k) => SIGNALS[k].label)];
+    const priority = new Map(v.priority.map((x) => [x.id, x.priority]));
+    const review = new Map(v.repeat.map((x) => [x.id, x.review]));
+    const byScore = <T extends { score: number }>(list: T[]) => [...list].sort((a, b) => b.score - a.score);
+    return [
+      sheet(
+        `${dayText(from)} to ${dayText(to)}`,
+        ["Vehicle", "Fleet", "Transporter", "Score", "Level", "Trend", "Priority", "Repeat offender", "Days in service", "Violations", "Per month", "Golden rules", ...names, "Tamper score"],
+        byScore(v.t.vehicles).map((x) => [
+          x.plate, v.about.get(x.id)?.fleet ?? "", v.about.get(x.id)?.transporter ?? "", Math.round(x.score), x.band, x.trend ?? "", priority.get(x.id) ?? "", review.get(x.id) ?? "",
+          x.days, x.n, one(x.rate), x.golden, ...kinds.map((k) => x.counts[k] ?? 0), Math.round(x.tamperScore),
+        ]),
+        [1],
+      ),
+      sheet(
+        `${word}s`,
+        [word, "Score", "Level", "Trend", "Vehicles", "Compliant vehicles", "Violations", "Per vehicle a month"],
+        byScore(v.t.groups).map((g) => [g.name, Math.round(g.score), g.band, g.trend ?? "", g.vehicles, g.compliant, g.n, one(g.rate)]),
+      ),
+      sheet(
+        "Months",
+        ["Month", "Violations", "Per vehicle a month", ...names],
+        v.t.months.filter((m) => m.days > 0).map((m) => [m.label, m.n, one(m.rate), ...kinds.map((k) => m.perKind[k] ?? 0)]),
       ),
     ];
   },

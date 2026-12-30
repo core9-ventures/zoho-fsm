@@ -396,14 +396,15 @@ export type DsAlert = {
  * for processed and not processed alerts (POST Alert/GetNDSafetyLedgerDetailsByAlarmTypeAndLicenseNum and
  * Alert/GetSafetyLedgerDetailsByAlarmTypeAndLicenseNum). Vehicles go 100 at a time. Kept for 2 minutes.
  */
-async function alertList(vehicleNos: string[], alarmTypes: string[], since: string): Promise<DsAlert[]> {
+async function alertList(vehicleNos: string[], alarmTypes: string[], since: string, until?: string): Promise<DsAlert[]> {
   if (!vehicleNos.length || !alarmTypes.length) return [];
-  if (!hetuClient()) return dsAlertList(vehicleNos, alarmTypes, since);
+  if (!hetuClient()) return dsAlertList(vehicleNos, alarmTypes, since, until);
   // Hetu for the alerts; DriveSense alongside for the team's "Tampered" marks (and any alert Hetu missed).
   const [fresh, ds] = await Promise.allSettled([
-    fromHetu("alertList", (h) => h.alerts(vehicleNos, alarmTypes, since, pkTime(new Date(Date.now() + 5 * 60_000)))),
-    dsAlertList(vehicleNos, alarmTypes, since),
+    fromHetu("alertList", (h) => h.alerts(vehicleNos, alarmTypes, since, until ?? pkTime(new Date(Date.now() + 5 * 60_000)))),
+    dsAlertList(vehicleNos, alarmTypes, since, until),
   ]);
+  if (until && ds.status === "rejected") throw ds.reason;
   const hetuRows = fresh.status === "fulfilled" ? fresh.value : undefined;
   if (!hetuRows) {
     if (ds.status === "rejected") throw ds.reason;
@@ -426,8 +427,8 @@ async function alertList(vehicleNos: string[], alarmTypes: string[], since: stri
 }
 
 /** The DriveSense alert list (both ledgers). */
-async function dsAlertList(vehicleNos: string[], alarmTypes: string[], since: string): Promise<DsAlert[]> {
-  const key = `alerts:${since}:${[...alarmTypes].sort().join(",")}:${[...vehicleNos].sort().join(",")}`;
+async function dsAlertList(vehicleNos: string[], alarmTypes: string[], since: string, until?: string): Promise<DsAlert[]> {
+  const key = `alerts:${since}:${until ?? ""}:${[...alarmTypes].sort().join(",")}:${[...vehicleNos].sort().join(",")}`;
   return cached(key, 2 * 60_000, async () => {
     type Row = {
       alarmNo?: string | null;
@@ -438,7 +439,7 @@ async function dsAlertList(vehicleNos: string[], alarmTypes: string[], since: st
       alarmSubType?: string | null;
       location?: string | null;
     };
-    const end = pkTime(new Date(Date.now() + 5 * 60_000));
+    const end = until ?? pkTime(new Date(Date.now() + 5 * 60_000));
     const calls: Promise<Row[]>[] = [];
     for (let i = 0; i < vehicleNos.length; i += 100) {
       const licenseNum = vehicleNos.slice(i, i + 100);
@@ -451,7 +452,8 @@ async function dsAlertList(vehicleNos: string[], alarmTypes: string[], since: st
           );
     }
     const answers = await Promise.allSettled(calls);
-    if (answers.every((a) => a.status === "rejected")) throw (answers[0] as PromiseRejectedResult).reason;
+    const failed = answers.filter((a) => a.status === "rejected");
+    if (until ? failed.length : failed.length === answers.length) throw failed[0].reason;
     const byNo = new Map<string, DsAlert>();
     for (const a of answers) {
       if (a.status !== "fulfilled") continue;

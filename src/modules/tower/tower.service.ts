@@ -47,7 +47,7 @@ const companyOf = (user: CurrentUser) => {
 };
 
 /** The vehicles the tower follows: the register, without removed vehicles and deleted or inactive customers. */
-const following = (companyId: string) => ({
+export const following = (companyId: string) => ({
   companyId,
   ...NOT_REMOVED,
   plate: { not: "" },
@@ -168,7 +168,7 @@ async function read(db: AppDb, companyId: string, adms: AdmsHealth | null = null
 export type TowerFilter = { customerId?: string; search?: string; keep?: (v: { fleet: string | null; transporter: string | null }) => boolean };
 
 /** The followed vehicles of a view, for the tables that only know the vehicle. */
-async function vehiclesOf(db: AppDb, user: CurrentUser, f: TowerFilter) {
+export async function vehiclesOf(db: AppDb, user: CurrentUser, f: TowerFilter) {
   const where = { ...following(companyOf(user)), ...(f.customerId && { customerId: f.customerId }) };
   if (!f.keep) return where;
   const all = await db.vehicle.findMany({ where, select: { id: true, fleet: true, transporter: true } });

@@ -60,6 +60,11 @@ export const SCENES: Record<string, Scene[]> = {
     look(rows, "Review each alert", "Say if it is valid or false. For a valid one, open a follow-up so someone talks to the driver."),
     look('[aria-label="Safety bot"]', "The bot helps", "It points out vehicles with risky driving, cameras that report too much, and follow-ups without news."),
   ],
+  "/tower/trends": [
+    look('nav[aria-label="Period"]', "Choose the period", "Six months is a good start. Every number is per vehicle in service, so a growing fleet stays comparable."),
+    see("Key findings", "What stands out", "Read these first. Each one opens the list behind it."),
+    look('nav[aria-label="Trend lists"]', "Go deeper", "Priority shows who needs action first. The other lists show vehicles, transporters, alert types and tampering."),
+  ],
   "/work-orders": [
     see("New work order", "Create a job", "Choose the customer, write what is needed and set a due date."),
     look(rows, "Follow a job", "The label shows how far it is: new, scheduled, started, completed or closed."),

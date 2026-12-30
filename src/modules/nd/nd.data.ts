@@ -17,9 +17,12 @@ export const ndSource = {
   /** Vehicles on a trip in progress (Tamper watch). */
   runningVehicles: (site?: string) =>
     driveSenseConfigured() ? driveSenseSource.runningVehicles(site) : dummySource.runningVehicles(site),
-  /** Alerts of these types on these vehicles since `since` (Pakistan time "YYYY-MM-DD HH:mm:ss"). */
-  alertList: (vehicleNos: string[], alarmTypes: string[], since: string) =>
-    driveSenseConfigured() ? driveSenseTamper.alertList(vehicleNos, alarmTypes, since) : dummySource.tamperAlerts(vehicleNos, alarmTypes),
+  /**
+   * Alerts of these types on these vehicles since `since` (Pakistan time "YYYY-MM-DD HH:mm:ss"). With `until` it reads
+   * history: then a missing part of the answer is an error, because nobody would notice it later.
+   */
+  alertList: (vehicleNos: string[], alarmTypes: string[], since: string, until?: string) =>
+    driveSenseConfigured() ? driveSenseTamper.alertList(vehicleNos, alarmTypes, since, until) : dummySource.tamperAlerts(vehicleNos, alarmTypes),
   /** The newest alert of these types per vehicle since `since` (keyed by vehicleKey; missing = no alert). */
   latestAlerts: (vehicleNos: string[], alarmTypes: string[], since: string) =>
     driveSenseConfigured() ? driveSenseTamper.latestAlerts(vehicleNos, alarmTypes, since) : dummySource.latestAlerts(vehicleNos),

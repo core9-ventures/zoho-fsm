@@ -66,6 +66,7 @@ export const NAV: NavItem[] = [
   { href: "/attendance", label: "Attendance", icon: "users", roles: OPS, phase: 11, group: "Operations" },
   { href: "/tower/health", label: "Vehicle health", icon: "ndTamper", roles: OPS, phase: 10, group: "Operations" },
   { href: "/tower/safety", label: "Safety", icon: "ndTamper", roles: OPS, phase: 10, group: "Operations" },
+  { href: "/tower/trends", label: "Trend analysis", icon: "ndTamper", roles: OPS, phase: 10, group: "Operations" },
   { href: "/nd/home", label: "ND home", icon: "dashboard", roles: OPS, phase: 10, group: "Non Dedicated" },
   { href: "/nd/entries", label: "Pre-trip inspection", icon: "ndEntries", roles: ND, phase: 10, group: "Non Dedicated" },
   { href: "/nd/chat", label: "ND team chat", icon: "ndChat", roles: ND, phase: 10, group: "Non Dedicated" },

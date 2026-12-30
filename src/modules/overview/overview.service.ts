@@ -21,7 +21,7 @@ import { usersService } from "@/modules/ds/users";
 import { ND_STATUS_LABEL, ndFixedService, ndIdleService, ndService, ndSourceIsLive, siteName } from "@/modules/nd";
 import { photoChangesService } from "@/modules/photo-changes";
 import { canSeeMoney, reportsService } from "@/modules/reports";
-import { inHealthTab, SAFETY_TYPES, SCORE_DAYS, TOWER_HOURS, towerScope, towerService, type HealthTab } from "@/modules/tower";
+import { inHealthTab, KIND_KEYS, KINDS, per30, periodOf, SAFETY_TYPES, SCORE_DAYS, TOWER_HOURS, towerScope, towerService, trendsService, type HealthTab } from "@/modules/tower";
 
 /**
  * The counters and charts on the screens of each sub-module. Read only. Each number uses the same rule as the page it opens, and is left out
@@ -388,6 +388,25 @@ async function safety(c: OverviewContext): Promise<Dash> {
         note: `${counts.points.get(r.id)!.toLocaleString()} points, ${r.transporter || r.customer.shortName || r.customer.name}`,
       })),
     },
+  };
+}
+
+async function trends(c: OverviewContext): Promise<Dash> {
+  const page = "/tower/trends";
+  const { from, to } = periodOf("6m", "", "");
+  const { t, priority } = await trendsService.view(dbFor(c.user), c.user, c.ds ? towerScope(c.ds) : {}, { from, to });
+  const one = (n: number) => Math.round(n * 10) / 10;
+  const n = counters(c);
+  n.add(page, "", { label: "Violations per vehicle a month", value: one(t.rate), hint: "Last 6 months" });
+  n.add(page, "tab=priority", { label: "Critical vehicles", value: priority.filter((x) => x.priority === "Critical").length, hint: "Act on these first", tone: "r" });
+  n.add(page, "tab=vehicles&band=Risky", { label: "Risky vehicles", value: t.bands.Risky, hint: `Of ${t.vehicles.length.toLocaleString()} in service`, tone: "a" });
+  return {
+    counters: n.list,
+    whole: !c.ds,
+    charts: [
+      { kind: "columns", title: "Violations per vehicle, by month", rows: t.months.filter((m) => m.days > 0).map((m) => ({ label: m.label, value: one(m.rate) })) },
+      bars("By type, per vehicle a month", KIND_KEYS.map((k) => ({ label: KINDS[k].label, value: one(per30(t.counts[k] ?? 0, t.days)) })).sort((a, b) => b.value - a.value)),
+    ],
   };
 }
 
@@ -781,6 +800,7 @@ const DASHES: Record<string, (c: OverviewContext) => Promise<Dash>> = {
   "team/attendance": attendance,
   "tower/health": health,
   "tower/safety": safety,
+  "tower/trends": trends,
   "devices/register": deviceRegister,
   "devices/stock": stock,
   "nd/trips": trips,

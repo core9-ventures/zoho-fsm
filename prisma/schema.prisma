@@ -193,6 +193,7 @@ model Company {
   towerVehicles           TowerVehicle[]
   towerAlerts             TowerAlert[]
   cameraChecks            CameraCheck[]
+  alertDays               AlertDay[]
   towerCases              TowerCase[]
   photoChanges            PhotoChange[]
   workPlaces              WorkPlace[]
@@ -1668,6 +1669,7 @@ model Vehicle {
   tower        TowerVehicle?
   towerAlerts  TowerAlert[]
   cameraChecks CameraCheck[]
+  alertDays    AlertDay[]
   towerCases   TowerCase[]
   /// When it was moved in from the old service portal; null for everything made here.
   importedAt   DateTime?     @db.Timestamptz(3)
@@ -2018,6 +2020,10 @@ model TowerVehicle {
   cameraDay     String?
   cameraTriedAt DateTime? @db.Timestamptz(3)
   cameraNote    String?
+  /// Trend analysis: the days (Pakistan) whose alerts were read. A day outside them is unknown.
+  trendFrom     DateTime? @db.Date
+  trendTo       DateTime? @db.Date
+  trendReadAt   DateTime? @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
   @@index([companyId])
@@ -2104,6 +2110,22 @@ model CameraCheck {
 
   @@unique([vehicleId, channel])
   @@index([companyId, state])
+}
+
+/// Alerts of one type of a vehicle on one day (Pakistan), for the trend analysis. No driver and no place.
+model AlertDay {
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  vehicleId String
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  day       DateTime @db.Date
+  type      String
+  count     Int
+  /// 24 counts, one per hour.
+  hours     Int[]
+
+  @@id([vehicleId, day, type])
+  @@index([companyId, day])
 }
 
 /// A report sent by email on chosen days (Settings, Scheduled emails). About one client only.

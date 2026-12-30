@@ -46,6 +46,7 @@ export const MODULES: MenuModule[] = [
     pages: [
       { key: "tower/health", label: "Vehicle health", hint: "Connectivity, alerting and camera status", tabs: [fsm("Vehicle health", "/tower/health")] },
       { key: "tower/safety", label: "Safety alerts", hint: "Driving alerts, risk levels and follow-up", tabs: [fsm("Safety alerts", "/tower/safety")] },
+      { key: "tower/trends", label: "Trend analysis", hint: "Is driving getting safer, month by month?", tabs: [fsm("Trend analysis", "/tower/trends")] },
     ],
   },
   // ND, Nestlé's own service: each function is a button of its own. Their keys start with "nd-" (menu.ts gives them a tab of their own).

@@ -40,6 +40,7 @@ export const SCREENS: Record<string, string> = {
   "/ds/clients": "All clients. Open one to work in it, in a tab of its own.",
   "/tower/health": "Shows if each vehicle's device is online, sends alerts and has a clear camera view.",
   "/tower/safety": "Driving alerts, such as a drowsy driver or phone use. Check them and follow up on real ones.",
+  "/tower/trends": "Driving alerts over months: which vehicles, transporters and alert types get better or worse.",
   "/nd/home": "What waits in ND today: trips, inspections, device recovery and the chat.",
   "/nd/tamper": "Nestlé vehicles on a trip, and signs that someone disturbed the device.",
   "/nd/entries": "Vehicles sent for a device check before their trip, with the result.",

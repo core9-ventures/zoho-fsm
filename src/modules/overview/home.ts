@@ -18,7 +18,7 @@ export type HomeView = { facts: Fact[]; jobs: Record<Who, Job[]>; shared: Job[];
 
 const TZ = "Asia/Karachi";
 /** Read here in their own words, so the counters of these screens are not repeated. */
-const OWN = new Set(["tower/health", "tower/safety"]);
+const OWN = new Set(["tower/health", "tower/safety", "tower/trends"]);
 
 const AGE_JOB: Record<OfflineAge, { who: Who; action: string; urgent: boolean }> = {
   redo: { who: "visit", action: "Plan a redo", urgent: true },
