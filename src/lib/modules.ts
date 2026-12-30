@@ -40,8 +40,8 @@ export const MODULES: MenuModule[] = [
   },
   {
     key: "tower",
-    label: "Monitoring",
-    hint: "Is every vehicle online and driven safely?",
+    label: "Control tower",
+    hint: "Live monitoring of vehicle health, safety and trends",
     icon: "tower",
     pages: [
       { key: "tower/health", label: "Vehicle health", hint: "Connectivity, alerting and camera status", tabs: [fsm("Vehicle health", "/tower/health")] },
