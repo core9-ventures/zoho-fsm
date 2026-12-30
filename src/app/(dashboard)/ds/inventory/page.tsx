@@ -178,7 +178,7 @@ async function Stock({
                       </TableCell>
                       <TableCell>{d.type}</TableCell>
                       <TableCell>
-                        <StatusBadge status={d.stage} />
+                        <StatusBadge status={d.stage} of="device" />
                       </TableCell>
                       <TableCell className="font-mono">{plate(d.vid) || "—"}</TableCell>
                       <TableCell className="text-muted-foreground">
@@ -265,10 +265,10 @@ async function MoveLog({
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status={m.from} />
+                    <StatusBadge status={m.from} of="device" />
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status={m.to} />
+                    <StatusBadge status={m.to} of="device" />
                   </TableCell>
                   <TableCell className="font-mono">{(m.vid && fleet.vmap[m.vid]?.plate) || "—"}</TableCell>
                   <TableCell className="text-muted-foreground">

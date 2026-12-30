@@ -9,19 +9,20 @@
  *   nd-device-check   every hour at :15      → read when each permanent ND device was last online; open redo and removal tasks
  *   photos-prepare    every hour at :05      → turn waiting photos upright, compress them, make their preview
  *   tower-read        every hour at :35      → read the health and driving alerts of every vehicle for the Control tower
- *   DriveSense service (ds-job): Job Tracker pull (when JOBTRACKER_EXPORT_URL is set) and Zoho Desk sync (when Zoho is
- *   connected), on their own timers (JOBTRACKER_SYNC_MINUTES, ZOHO_SYNC_MINUTES)
+ *   DriveSense service (ds-job): Job Tracker pull, ADMS and Zoho Desk sync, each when it is connected, on their own
+ *   timers (JOBTRACKER_SYNC_MINUTES, HETU_SYNC_MINUTES, ZOHO_SYNC_MINUTES)
  * Every job is safe to run again: maintenance claims each due date once, reminders and alerts are not repeated.
  */
 import "dotenv/config";
 import PgBoss from "pg-boss";
 import { logger } from "@/lib/logger";
 import { companiesDueNow, locationCleanup, runCompanyDaily } from "@/modules/automation";
-import { checkFixedDevices } from "@/modules/nd";
+import { checkFixedDevices, checkInstalledVehicles } from "@/modules/nd";
 import { photosService } from "@/modules/photos";
 // Not the module index: it also holds the page scope, which loads the sign-in code and cannot run outside Next.js.
 // eslint-disable-next-line no-restricted-imports
 import { readTower } from "@/modules/tower/tower.service";
+import { startConnections } from "@/modules/connections/connections.store";
 import { startIntegrationJobs } from "@/modules/ds/integrations/integrations.service";
 
 const QUEUES = ["tick", "company-daily", "location-cleanup", "nd-device-check", "tower-read", "photos-prepare"] as const;
@@ -36,6 +37,7 @@ function connectionString() {
 }
 
 async function main() {
+  await startConnections();
   const boss = new PgBoss(connectionString());
   boss.on("error", (err) => logger.error({ err }, "worker.error"));
   await boss.start();
@@ -58,6 +60,7 @@ async function main() {
 
   await boss.work("nd-device-check", async () => {
     await checkFixedDevices();
+    await checkInstalledVehicles();
   });
 
   await boss.work("tower-read", async () => {

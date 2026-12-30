@@ -5,8 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { BotSteps } from "./bot-steps";
 import { Button } from "@/components/ui/button";
 import { runBotAction } from "@/modules/bots/bots.actions";
+import { explained } from "@/lib/explain";
+import { BOT_STEPS } from "@/modules/bots/bots.steps";
 import { BOT_NAMES, type BotKey, type BotTask } from "@/modules/bots/bots.types";
 
 type Task = BotTask & { total: number };
@@ -59,10 +62,13 @@ export function BotCard({ bot, line, waiting, tasks }: { bot: BotKey; line: stri
             const each = t.acts?.filter((a) => a.one) ?? [];
             const ids = t.rows.map((r) => r.id);
             const cut = t.total > t.rows.length;
+            const known = BOT_STEPS[bot][t.key];
+            const todo = known?.button && !t.acts ? "You can look at the list. Someone with the right to do this has to press the button." : known?.do;
+            const steps = known && todo ? ([todo, known.next] as const) : undefined;
             return (
               <li key={t.key} className="space-y-2 p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="min-w-56 flex-1">
+                  <div className="min-w-56 flex-1" {...explained(t.hint, steps, t.title)}>
                     <p className="text-sm font-medium">{t.title}</p>
                     <p className="text-muted-foreground text-xs">{t.hint}</p>
                   </div>
@@ -90,12 +96,13 @@ export function BotCard({ bot, line, waiting, tasks }: { bot: BotKey; line: stri
                       </Button>
                     ))}
                 </div>
+                {open === t.key && steps && <BotSteps steps={steps} />}
                 {open === t.key && (
                   <div className="max-h-72 overflow-auto rounded-md border">
                     <table className="w-full text-sm">
                       <tbody>
                         {t.rows.map((r) => (
-                          <tr key={r.id} className="border-b last:border-0">
+                          <tr key={r.id} className="hover:bg-accent/40 border-b last:border-0" {...explained(t.hint, steps, r.cells[0])}>
                             {r.cells.map((c, i) => (
                               <td key={i} className={i === 0 ? "px-3 py-1.5 font-medium whitespace-nowrap" : "text-muted-foreground px-3 py-1.5"}>
                                 {i === 0 && r.href ? (

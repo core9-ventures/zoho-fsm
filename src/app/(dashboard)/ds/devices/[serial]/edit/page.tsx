@@ -28,7 +28,8 @@ export default async function EditDevicePage({ params }: { params: Promise<{ ser
       <DeviceForm
         serial={d.serial}
         canArchive={isPortalAdmin(user)}
-        ownership={ownershipOptions(user.client)}
+        // An owner from another client's list ("Unilever-owned" on a POC device) stays a choice.
+        ownership={[...new Set([...ownershipOptions(user.client), ...(d.ownership ? [d.ownership as string] : [])])]}
         initial={{
           serial: d.serial,
           type,

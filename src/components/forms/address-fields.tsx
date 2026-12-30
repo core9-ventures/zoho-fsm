@@ -142,7 +142,7 @@ export function AddressFields<T extends FieldValues>({
             <DialogTitle>Pin the site on the map</DialogTitle>
             <DialogDescription>Click the map to drop the pin, then drag it to the exact entrance.</DialogDescription>
           </DialogHeader>
-          <div className="isolate h-[55vh] min-h-72">
+          <div className="isolate h-[55svh] min-h-72">
             <PickerMap value={draft} onChange={setDraft} fallbackCenter={fallbackCenter} />
           </div>
           <DialogFooter className="items-center gap-2 sm:justify-between">

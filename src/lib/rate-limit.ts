@@ -25,5 +25,12 @@ export function rateLimit({ key, limit, windowMs }: RateLimitOptions) {
   }
 }
 
+/** Starts the count again, for example after the right password. */
+export const forgive = (key: string) => void buckets.delete(key);
+
+/**
+ * The caller's address. Nginx writes X-Real-IP itself. X-Forwarded-For only gets the real address added at the end:
+ * everything before it was sent by the caller, who could invent a new address for every guess.
+ */
 export const clientIp = (headers: Headers) =>
-  headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "unknown";
+  headers.get("x-real-ip")?.trim() || headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";

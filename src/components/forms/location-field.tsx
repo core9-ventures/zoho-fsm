@@ -129,7 +129,7 @@ export function LocationField({
             <DialogTitle>Pick the location on the map</DialogTitle>
             <DialogDescription>Tap the map to drop the pin, then drag it to the exact spot.</DialogDescription>
           </DialogHeader>
-          <div className="isolate h-[55vh] min-h-72">
+          <div className="isolate h-[55svh] min-h-72">
             <PickerMap value={draft} onChange={setDraft} fallbackCenter={FALLBACK_CENTER} />
           </div>
           <DialogFooter className="items-center gap-2 sm:justify-between">

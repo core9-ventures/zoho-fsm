@@ -118,7 +118,7 @@ export function UserEditor({
         <DialogTrigger className={triggerClassName ?? (id ? "text-left hover:underline" : buttonVariants())}>
           {trigger}
         </DialogTrigger>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{id ? "Edit user" : "Add user"}</DialogTitle>
           </DialogHeader>
@@ -352,7 +352,8 @@ export function UserEditor({
   );
 }
 
-export function UserRowActions({ id, active }: { id: string; active: boolean }) {
+/** `fresh`: the person has no password yet. */
+export function UserRowActions({ id, active, fresh }: { id: string; active: boolean; fresh?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [shown, setShown] = useState<{ email: string; password: string } | null>(null);
@@ -384,7 +385,7 @@ export function UserRowActions({ id, active }: { id: string; active: boolean }) 
           })
         }
       >
-        <KeyRound /> Reset password
+        <KeyRound /> {fresh ? "Give password" : "Reset password"}
       </Button>
       {shown && <PasswordShown {...shown} onClose={() => setShown(null)} />}
     </span>

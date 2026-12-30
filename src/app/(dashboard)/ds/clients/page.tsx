@@ -11,7 +11,8 @@ import { requireUser } from "@/lib/auth";
 import { requireUser as requireDsUser } from "@/lib/ds/auth";
 import { CLIENTS_PAGE } from "@/lib/ds/client-tabs";
 import { clientsService } from "@/modules/ds/clients";
-import { clientCards, homeOf, viewerOf, workPages, type HomeView } from "@/modules/overview";
+import { ndTabOf } from "@/lib/menu";
+import { clientCards, homeOf, ndHomeOf, viewerOf, workPages, type HomeView } from "@/modules/overview";
 
 export const metadata: Metadata = { title: "Clients" };
 
@@ -19,7 +20,8 @@ export const metadata: Metadata = { title: "Clients" };
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
   const user = await requireUser();
   const { shell, ds, menu, context } = await viewerOf(user);
-  if (!shell || !ds || shell.customer || shell.field || (ds.clients.length < 2 && !shell.addsClients)) redirect(shell?.home ?? "/");
+  const nd = ndTabOf(menu, shell);
+  if (!shell || !ds || shell.customer || shell.field || (ds.clients.length + (nd ? 1 : 0) < 2 && !shell.addsClients)) redirect(shell?.home ?? "/");
   const adds = shell.addsClients && shell.nav.some((n) => n.key === "admin");
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -37,6 +39,11 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       <Suspense fallback={<Waiting count={ds.clients.length} />}>
         <Cards cards={clientCards(context)} />
       </Suspense>
+      {nd && (
+        <Suspense fallback={<Waiting count={1} />}>
+          <NdCard client={nd} i={ds.clients.length} view={ndHomeOf(menu, context)} />
+        </Suspense>
+      )}
       <Suspense>
         <Shared view={homeOf(menu.filter((m) => workPages(m).length > 0), context)} />
       </Suspense>
@@ -77,6 +84,17 @@ async function Cards({ cards }: { cards: ReturnType<typeof clientCards> }) {
         </p>
       )}
     </>
+  );
+}
+
+/** ND opens in a tab of its own, so it has a card of its own. */
+async function NdCard({ client, i, view }: { client: NonNullable<ReturnType<typeof ndTabOf>>; i: number; view: Promise<HomeView> }) {
+  const { jobs } = await view;
+  const urgentFirst = Object.values(jobs).flat().sort((a, b) => Number(b.urgent) - Number(a.urgent));
+  return (
+    <div className={GRID}>
+      <ClientCard card={{ client, online: null, jobs: urgentFirst.slice(0, 3) }} i={i} />
+    </div>
   );
 }
 

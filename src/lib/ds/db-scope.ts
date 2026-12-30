@@ -99,7 +99,7 @@ const NO_FLEET = "(none)";
  * What the fleet limit needs to know, read once per db client (ds-job: RLS subqueries on Vehicle and Record).
  * Codes/ids are of the vehicles and visits the caller may see.
  */
-export type FleetScope = { vehicleCodes: string[]; transporters: string[]; recordIds: string[]; recordCodes: string[] };
+export type FleetScope = { vehicleIds: string[]; vehicleCodes: string[]; transporters: string[]; recordIds: string[]; recordCodes: string[] };
 
 /** Models the fleet limit applies to (ds-job migration fleet_access). */
 export const FLEET_MODELS = new Set<string>([
@@ -144,7 +144,7 @@ export function vehicleFleetWhere(fleets: readonly string[]): Record<string, unk
 export function fleetWhere(model: string, ctx: DbContext, scope: FleetScope | null): Record<string, unknown> | null {
   if (ctx.kind !== "tenant" || ctx.fleets === null || !FLEET_MODELS.has(model)) return null;
   const me = ctx.userId ?? "__nobody__";
-  const s = scope ?? { vehicleCodes: [], transporters: [], recordIds: [], recordCodes: [] };
+  const s = scope ?? { vehicleIds: [], vehicleCodes: [], transporters: [], recordIds: [], recordCodes: [] };
   const vid = { vid: { in: s.vehicleCodes } };
   switch (model) {
     case "Vehicle":
@@ -170,6 +170,7 @@ export function fleetWhere(model: string, ctx: DbContext, scope: FleetScope | nu
           { entityType: "BRAND" },
           { createdById: me },
           { entityType: { in: ["RECORD", "SDF"] }, entityId: { in: s.recordIds } },
+          { entityType: "VEHICLE_PICTURE", entityId: { in: s.vehicleIds } },
         ],
       };
     case "DeliveryNote":

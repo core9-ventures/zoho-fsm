@@ -6,6 +6,7 @@ import { runAction } from "@/lib/ds/action";
 import { canManageUsers } from "@/lib/ds/permissions";
 import { ROLES } from "@/lib/ds/roles";
 import { userSchema, type UserInput } from "./users.schema";
+import { canAddFromHetu, hetuPeopleService, type Chosen, type PeopleOf } from "./hetu-people.service";
 import { usersService } from "./users.service";
 
 const done = <T>(r: T) => {
@@ -23,6 +24,17 @@ export async function saveUserAction(id: string | null, input: UserInput) {
         const r = await usersService.save(user, input.id, input.data);
         return { id: r.user.id, email: r.user.email, password: r.password };
       },
+    ),
+  );
+}
+
+/** Adds the ticked people of Hetu's list, without a password. */
+export async function addFromHetuAction(of: PeopleOf, people: Chosen[]) {
+  return done(
+    await runAction(
+      { access: canAddFromHetu, input: z.object({ of: z.enum(["client", "core9"]), people: z.array(z.object({ id: z.string().max(200), email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(200).optional() })).min(1).max(500) }) },
+      { of, people },
+      ({ user, input }) => hetuPeopleService.add(user, input.of, input.people),
     ),
   );
 }

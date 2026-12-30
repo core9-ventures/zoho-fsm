@@ -172,11 +172,11 @@ export function IntegrationsAdmin({
           <Row k="Link">
             {hetu.on
               ? `On, every ${hetu.everyMinutes} minutes`
-              : "Off. Set the read-only logins in the server settings (HETU_SQL_*)."}
+              : "Off. Enter the read-only logins under Settings, Connections."}
           </Row>
           {hetu.accounts.map((a) => (
             <Row key={a.name} k={a.name}>
-              {a.on ? "Connected in the server settings" : "No login set"}
+              {a.on ? "Connected" : "No login set"}
             </Row>
           ))}
           <Row k="Last sync">
@@ -214,7 +214,7 @@ export function IntegrationsAdmin({
           <Row k="Automatic pull">
             {jobTracker.auto
               ? `On, every ${jobTracker.everyMinutes} minutes`
-              : "Off. The server can pull it automatically once the Job Tracker has a download link (JOBTRACKER_EXPORT_URL)."}
+              : "Off. Enter the download link of the Job Tracker under Settings, Connections."}
           </Row>
           {l?.notInFleet?.length ? <Row k="Not in the fleet register">{l.notInFleet.join(", ")}</Row> : null}
           {skipped.length ? (

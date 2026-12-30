@@ -15,6 +15,6 @@ export const assignedVisits = (user: CurrentUser) =>
       submittedAt: null,
       extra: { path: ["assignedTo", "id"], equals: user.id },
     },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, code: true, type: true, plate: true, notes: true, customerId: true, customer: { select: { name: true } } },
+    orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+    select: { id: true, code: true, type: true, plate: true, date: true, time: true, notes: true, customerId: true, customer: { select: { name: true } } },
   });

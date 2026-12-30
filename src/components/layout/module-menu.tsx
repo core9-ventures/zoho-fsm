@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  Bell, BellOff, Boxes, Building2, CalendarRange, Camera, ChartColumn, ChevronDown, CircleCheck, ClipboardCheck, ClipboardList, ClipboardPen, Contact, Cpu, FileInput,
-  FilePen, FileText, Gauge, HeartPulse, History, House, Inbox, KeyRound, LayoutGrid, ListChecks, Map as MapIcon, MapPin, MessagesSquare, Package, PackageOpen,
+  Bell, BellOff, Boxes, Building2, CalendarRange, Camera, ChartColumn, ChevronDown, CircleCheck, CirclePause, ClipboardCheck, ClipboardList, ClipboardPen, Contact, Cpu, FileInput,
+  FilePen, FileText, Gauge, HeartPulse, History, House, Images, Inbox, KeyRound, LayoutGrid, ListChecks, Map as MapIcon, MapPin, MessagesSquare, Package, PackageOpen,
   PanelLeftClose, PanelLeftOpen, Plug, Plus, RadioTower, Receipt, Repeat, Route, Settings, ShieldAlert, Smartphone, SlidersHorizontal, Tag, Truck, Undo2, UserCheck,
   Users, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 const ICONS: Record<ModuleIcon, LucideIcon> = {
   home: House,
   work: CalendarRange,
+  installations: Zap,
+  team: Users,
   vehicles: Truck,
   tower: RadioTower,
   devices: Cpu,
@@ -35,12 +37,14 @@ const SCREEN_ICONS: Record<string, LucideIcon> = {
   "/ds/dashboard": Gauge,
   "/tower/health": HeartPulse,
   "/tower/safety": ShieldAlert,
+  "/nd/home": ListChecks,
   "/nd/tamper": Bell,
   "/nd/tamper?tab=zero": BellOff,
   "/nd/tamper?tab=trips": Route,
   "/nd/entries": ClipboardCheck,
   "/nd/redo": Wrench,
   "/nd/redo?tab=removal": PackageOpen,
+  "/nd/redo?tab=idle": CirclePause,
   "/nd/redo?tab=devices": Cpu,
   "/nd/redo?tab=history": History,
   "/nd/chat": MessagesSquare,
@@ -50,6 +54,9 @@ const SCREEN_ICONS: Record<string, LucideIcon> = {
   "/requests": Inbox,
   "/dispatch": LayoutGrid,
   "/live-map": MapIcon,
+  "/attendance": UserCheck,
+  "/attendance/places": Building2,
+  "/attendance/team": SlidersHorizontal,
   "/live-map/jobs": MapPin,
   "/maintenance": Repeat,
   "/my-jobs": UserCheck,
@@ -60,6 +67,9 @@ const SCREEN_ICONS: Record<string, LucideIcon> = {
   "/ds/service": Wrench,
   "/installations": Zap,
   "/installations/drivesense": Building2,
+  "/installations?status=IN_APPROVAL": ListChecks,
+  "/installations?status=ON_HOLD": CirclePause,
+  "/installations/photo-changes": Images,
   "/ds/installation": CircleCheck,
   "/ds/pictures": Camera,
   "/ds/devices": Cpu,
@@ -120,7 +130,7 @@ function ModuleButton({ module: m, on, pathname }: { module: MenuModule; on: boo
           sideOffset={6}
           collisionPadding={12}
           className={cn(
-            "bg-popover text-popover-foreground z-50 max-h-(--radix-hover-card-content-available-height) overflow-y-auto rounded-xl border p-3 shadow-lg",
+            "bg-popover text-popover-foreground motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 z-50 max-h-(--radix-hover-card-content-available-height) origin-(--radix-hover-card-content-transform-origin) overflow-y-auto rounded-xl border p-3 shadow-lg",
             screens > 8 ? "w-[34rem]" : "w-72",
           )}
         >
@@ -198,7 +208,7 @@ function ModuleScreens({
       >
         <Icon aria-hidden className={cn("size-4 shrink-0", !rail && "mt-0.5", current === href ? "text-primary" : "opacity-70")} />
         {rail ? (
-          <span className="text-[11px] leading-tight">{label}</span>
+          <span className="text-xs leading-tight">{label}</span>
         ) : (
           <span className="min-w-0">
             <span className="block">{label}</span>
@@ -265,6 +275,7 @@ export function SideMenu({ menu, pathname }: { menu: MenuModule[]; pathname: str
   );
   return (
     <aside
+      data-side-menu
       className={cn(
         "bg-sidebar text-sidebar-foreground border-sidebar-border hidden shrink-0 flex-col border-r md:flex",
         closed ? "w-[5.5rem]" : "w-60",

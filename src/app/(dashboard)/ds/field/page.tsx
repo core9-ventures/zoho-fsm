@@ -112,6 +112,8 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                   <div className="font-mono font-medium">{r.plate}</div>
                   <div className="text-muted-foreground text-xs">
                     {r.type}
+                    {r.date && ` · ${formatDay(r.date.toISOString().slice(0, 10))}`}
+                    {r.time && `, ${r.time}`}
                     {user.clients.length > 1 && ` · ${r.customer.name}`}
                     {r.notes && ` · ${r.notes}`}
                   </div>
@@ -261,7 +263,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                       {r.type} · {formatDay(r.date ?? null)}
                     </div>
                   </div>
-                  <StatusBadge status={r.status} />
+                  <StatusBadge status={r.status} of="record" />
                 </Link>
               </li>
             ))}

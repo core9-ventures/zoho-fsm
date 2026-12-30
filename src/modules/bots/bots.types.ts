@@ -33,6 +33,7 @@ export const BOT_NAMES = {
   requests: "Requests bot",
   installations: "Installations bot",
   service: "Service bot",
+  visits: "Visits bot",
   fleet: "Fleet bot",
   billing: "Billing bot",
   invoices: "Invoices bot",

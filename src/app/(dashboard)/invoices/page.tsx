@@ -9,6 +9,7 @@ import { InvoiceStatusBadge } from "@/components/domain/badges";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import { formatCurrency, formatDay } from "@/lib/format";
 import { companiesService } from "@/modules/companies";
 import { INVOICE_STATUS_LABEL, INVOICE_STATUSES, invoiceListQuerySchema, invoicesService } from "@/modules/invoices";
@@ -24,7 +25,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Sea
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/invoices");
   const db = dbFor(user);
-  const q = invoiceListQuerySchema.parse(sp);
+  const q = soFar(invoiceListQuerySchema.parse(sp));
 
   const [result, summary, company] = await Promise.all([
     invoicesService.list(db, user, q),

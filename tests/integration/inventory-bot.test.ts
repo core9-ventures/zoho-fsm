@@ -64,6 +64,8 @@ beforeAll(async () => {
   await add("OFFCAR", a.id, { stage: "Installed", vid: off.code, location: "Installed in vehicle", ownership: "Core9-owned" });
   await add("ONCAR", a.id, { stage: "Installed", vid: on.code, location: "Installed in vehicle", ownership: "Core9-owned" });
   await add("OTHER", b.id, { stage: "Available" });
+  const far = await owner.vehicle.create({ data: { companyId, customerId: b.id, code: `FAR${stamp}`, plate: S("FAR"), status: "Active", inRegister: true } });
+  await add("FARCAR", b.id, { stage: "Installed", vid: far.code });
   await add("GONE", a.id, { stage: "Removed", deviceType: "Fixed" });
 });
 
@@ -78,6 +80,50 @@ afterAll(async () => {
   await owner.customer.deleteMany({ where: { id: where.customerId } });
   await owner.$disconnect();
   await prismaBase.$disconnect();
+});
+
+describe("inventory bot: a list that says where each device is", () => {
+  /** A title, two rows of column names and stray commas, as such lists come from an office. */
+  async function status(rows: [string, string, string][]) {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Sheet1");
+    ws.addRow(["Devices status"]);
+    ws.addRow(["Vehicle NO", "Device ID", "Device Location"]);
+    ws.addRow(["", "", "GPS"]);
+    for (const [plate, serial, place] of rows) ws.addRow([plate, serial, place]);
+    return inventoryBot.readList(user, db, new File([new Uint8Array(Buffer.from(await wb.xlsx.writeBuffer()))], "status.xlsx"));
+  }
+  const IN = "Installed in Vehicle";
+
+  it("reads it and sorts by place", async () => {
+    expect(await status([[S("ON"), `,${S("ONCAR")}`, IN], [S("ELSE"), S("OFFCAR"), IN], ["", `,${S("FARCAR")}`, "UL Inventory"], ["", S("NEW2"), IN]])).toMatchObject({ devices: 4 });
+    const { list } = await inventoryBot.state(user, db);
+    expect(list!.owner.map((r) => [r.serial, r.plate])).toEqual([[S("ONCAR"), S("ON")], [S("FARCAR"), S("FAR")]]);
+    expect(list!.owner[1].why).toContain(b.name);
+    expect(list!.check.map((r) => r.serial)).toEqual([S("OFFCAR"), S("NEW2")]);
+    expect((await device("FARCAR")).ownership).toBeNull();
+  });
+
+  it("Approve changes the owner only, also at another client", async () => {
+    await inventoryBot.decide(user, db, [S("ONCAR"), S("FARCAR"), S("OFFCAR")], "owner");
+    expect(await device("ONCAR")).toMatchObject({ ownership: "Client-owned", stage: "Installed", vid: `ON${stamp}` });
+    expect(await device("FARCAR")).toMatchObject({ ownership: `${a.name}-owned`, stage: "Installed", vid: `FAR${stamp}`, customerId: b.id });
+    // Not approved: the list and the records disagree about it.
+    expect((await device("OFFCAR")).ownership).toBe("Core9-owned");
+    expect(await owner.auditLog.count({ where: { customerId: b.id, label: S("FARCAR") } })).toBe(1);
+    await inventoryBot.decide(user, db, [S("OFFCAR"), S("NEW2")], "drop");
+    await status([["", S("FARCAR"), "UL Inventory"]]);
+    expect((await inventoryBot.state(user, db)).list).toMatchObject({ owner: [], right: 1 });
+    await owner.device.update({ where: { id: (await device("ONCAR")).id }, data: { ownership: null } });
+  });
+
+  it("asks whose the devices without an owner are", async () => {
+    expect((await inventoryBot.state(user, db)).noOwner).toEqual([{ serial: S("ONCAR"), plate: S("ON") }]);
+    await inventoryBot.owners(user, db, [S("ONCAR"), S("FARCAR")], "core9");
+    expect((await device("ONCAR")).ownership).toBe("Core9-owned");
+    expect((await device("FARCAR")).ownership).toBe(`${a.name}-owned`);
+    await expect(inventoryBot.owners(user, db, [S("ONCAR")], "client")).rejects.toThrow("already have an owner");
+  });
 });
 
 describe("inventory bot", () => {

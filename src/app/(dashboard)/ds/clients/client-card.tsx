@@ -2,6 +2,7 @@
 
 import { ChevronRight } from "lucide-react";
 import { Mark } from "@/components/ds/layout/client-picker";
+import { explained } from "@/lib/explain";
 import { OPEN_CLIENT } from "@/lib/ds/client-tabs";
 import { cn } from "@/lib/utils";
 import type { ClientCardView } from "@/modules/overview";
@@ -11,6 +12,7 @@ export function ClientCard({ card: { client, online, jobs }, i }: { card: Client
   return (
     <button
       type="button"
+      {...explained("Opens this client in a tab of its own, with its vehicles, visits and numbers.", undefined, client.name)}
       onClick={() => window.dispatchEvent(new CustomEvent(OPEN_CLIENT, { detail: client.id }))}
       className="bg-card hover:border-primary/50 focus-visible:ring-ring flex flex-col rounded-xl border p-5 text-left transition-colors outline-none focus-visible:ring-2"
     >

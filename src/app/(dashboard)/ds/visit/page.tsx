@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ENTRY_TYPES } from "@/components/ds/domain/entry-types";
 import { sp, type SP } from "@/components/ds/domain/list-tools";
@@ -7,6 +8,7 @@ import { requireUser } from "@/lib/ds/auth";
 import { canWriteRecords } from "@/lib/ds/permissions";
 import { loadFleet } from "@/modules/ds/fleet";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
+import { canPlanVisits } from "@/modules/visits";
 
 export const metadata: Metadata = { title: "Log a visit" };
 
@@ -30,6 +32,14 @@ export default async function VisitPage({ searchParams }: { searchParams: Promis
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Log a visit</h1>
         <p className="text-muted-foreground text-sm">Pick the vehicle, then what you did.</p>
+        {canPlanVisits(user.fsm, user) && (
+          <p className="text-sm">
+            Not done yet?{" "}
+            <Link href="/ds/visit/plan" className="text-primary hover:underline">
+              Plan the visit and give it to a technician
+            </Link>
+          </p>
+        )}
       </div>
       <VisitPicker key={entry ?? "all"} vehicles={vehicles} entry={entry} />
       <ScreenWidgets />

@@ -102,7 +102,7 @@ export function ClientList({ clients }: { clients: { id: string; key: string; na
             <span className="min-w-0 flex-1 truncate">
               {c.name} <span className="text-muted-foreground ml-1 font-mono text-xs">{c.key}</span>
             </span>
-            <StatusBadge status={c.isActive ? "Active" : "Closed"} />
+            <StatusBadge status={c.isActive ? "Active" : "Closed"} of="client" />
             <Button size="sm" variant="ghost" className="w-20" disabled={pending} onClick={() => change(c.id, c.name, c.isActive)}>
               {c.isActive ? "Close" : "Reopen"}
             </Button>

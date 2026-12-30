@@ -5,6 +5,7 @@ import { day, Empty, Freshness, MAX_ROWS, More, one, Pills, STATE, Tabs, time, V
 import { FleetPulse } from "../fleet-pulse";
 import { BackInUse, OutOfUse } from "../tower-controls";
 import { Badge } from "@/components/ui/badge";
+import { explain } from "@/lib/explain";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -96,7 +97,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
               <TableRow key={v.id}>
                 <VehicleCell v={v} />
                 <TableCell>
-                  <Badge variant="outline" className={STATE[v.state][1]}>
+                  <Badge variant="outline" className={STATE[v.state][1]} {...explain("monitoring", v.state)}>
                     {STATE[v.state][0]}
                   </Badge>
                   {v.tower?.checkError && v.state !== "OUT" && (

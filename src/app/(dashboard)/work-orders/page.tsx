@@ -9,6 +9,7 @@ import { PriorityText, WorkOrderStatusBadge } from "@/components/domain/badges";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import { PRIORITY_LABEL, WORK_ORDER_STATUS_LABEL } from "@/lib/statuses";
 import { formatIn } from "@/lib/tz";
 import { cn } from "@/lib/utils";
@@ -30,7 +31,7 @@ export default async function WorkOrdersPage({ searchParams }: { searchParams: S
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/work-orders");
   const db = dbFor(user);
-  const q = workOrderListQuerySchema.parse(sp);
+  const q = soFar(workOrderListQuerySchema.parse(sp));
   const [result, company, customers, templates] = await Promise.all([
     workOrdersService.list(db, q),
     companiesService.getSettings(db, user),

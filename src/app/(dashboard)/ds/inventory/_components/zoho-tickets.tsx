@@ -28,7 +28,7 @@ export function ZohoTickets({
               </Link>
               <span className="text-muted-foreground text-xs">{formatDay(t.date)}</span>
               <span className="ml-auto">
-                <StatusBadge status={t.status === "Closed" ? "Closed" : "Open"} />
+                <StatusBadge status={t.status === "Closed" ? "Closed" : "Open"} of="ticket" />
               </span>
               {t.closed && <span className="text-muted-foreground text-xs">closed {formatDay(t.closed)}</span>}
             </li>

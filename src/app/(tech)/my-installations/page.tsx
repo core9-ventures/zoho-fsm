@@ -6,6 +6,7 @@ import { Pagination } from "@/components/data-table/pagination";
 import { SearchInput } from "@/components/data-table/search-input";
 import { Button } from "@/components/ui/button";
 import { dbFor, requirePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import { installationListQuerySchema, installationsService } from "@/modules/installations";
 
 export const metadata: Metadata = { title: "Completed jobs" };
@@ -18,7 +19,7 @@ export default async function MyInstallationsPage({ searchParams }: { searchPara
   const user = await requireUser();
   requireRole(user, ["TECHNICIAN"]);
   requirePermission(user, "field:view");
-  const q = installationListQuerySchema.parse({ pageSize: 15, ...sp, status: "COMPLETED" });
+  const q = soFar(installationListQuerySchema.parse({ pageSize: 15, ...sp, status: "COMPLETED" }));
   const result = await installationsService.list(dbFor(user), user, q);
 
   return (

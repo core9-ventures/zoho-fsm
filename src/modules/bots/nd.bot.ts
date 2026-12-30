@@ -6,7 +6,7 @@ import { ND_CLIENT } from "@/lib/menu";
 import { formatIn } from "@/lib/tz";
 // eslint-disable-next-line no-restricted-imports -- not in the index: only the office screens load it.
 import { plannedWork } from "@/modules/field/nearby.service";
-import { ndFixedService } from "@/modules/nd";
+import { ndFixedService, ndIdleService } from "@/modules/nd";
 
 const TZ = "Asia/Karachi";
 /** A device marked as fixed gets this long to come back online. */
@@ -36,7 +36,8 @@ export const ndBot: BotDef = {
   see: (c) => may(c, "nd:view"),
   async read(c) {
     const s = await state(c);
-    if (!s.devices.length) return { line: "No permanent device is listed yet. Add them under Permanent devices, and the bot watches them every hour.", tasks: [], waiting: true };
+    const idle = await ndIdleService.overview(c.db);
+    if (!s.devices.length && !s.tasks.length && !idle.waiting.length) return { line: "No permanent device is listed yet. Add them under Permanent devices, and the bot watches them every hour.", tasks: [], waiting: true };
     const acts = s.client && may(c, "nd:edit") && may(c, "workOrders:create") ? [{ key: "job", one: "Make job", all: "Approve all" }] : undefined;
     const row = (t: Task) => ({
       id: t.id,
@@ -52,7 +53,15 @@ export const ndBot: BotDef = {
       if (list.length) tasks.push({ key, title, hint, acts, rows: list.map(row) });
     };
     add("redo", s.redo, `Send a technician to redo ${count(s.redo.length, "device")}`, `Offline for more than ${s.rule.redoDays} days.`);
-    add("removal", s.removal, `Take out ${count(s.removal.length, "device")}`, `Offline for more than ${s.rule.removalDays} days.`);
+    add("removal", s.removal, `Take out ${count(s.removal.length, "device")}`, `Offline or without a trip for more than ${s.rule.removalDays} days, or sent here by a person.`);
+    if (idle.waiting.length)
+      tasks.push({
+        key: "idle",
+        title: `Decide about ${count(idle.waiting.length, "device")} without trips`,
+        hint: `Installed more than ${idle.rule.installedDays} days ago, and no trip for more than ${idle.rule.redoDays} days.`,
+        rows: idle.waiting.slice(0, 50).map((d) => ({ id: d.id, cells: [d.vehicleNo, `Device ${d.deviceId}`, d.fleet ?? "", `No trip for ${d.atLeast ? "more than " : ""}${d.idle} days`] })),
+        link: { label: "Open the list", href: "/nd/redo?tab=idle" },
+      });
     add("again", s.again, `Send somebody again to ${count(s.again.length, "vehicle")}`, "The visit is over, but the device is still offline.");
     const odd = s.devices.filter((d) => d.stage === "NOT_FOUND");
     if (odd.length)
@@ -85,7 +94,7 @@ export const ndBot: BotDef = {
             what: out ? "Removal" : "Redo",
             priority: "HIGH",
             lines: [
-              out ? "Take the permanent device out and bring it back to the store." : "Permanent device offline. Repair it and bring it back online.",
+              out ? "Take the device out and bring it back to the store." : "Permanent device offline. Repair it and bring it back online.",
               t.device.deviceId && `Device: ${t.device.deviceId}`,
               t.device.site && `Plant: ${t.device.site}`,
               t.device.transporter && `Transporter: ${t.device.transporter}`,

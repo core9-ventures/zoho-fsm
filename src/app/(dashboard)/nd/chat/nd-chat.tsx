@@ -574,7 +574,7 @@ export function NdChat({
                   </span>
                   {!!counts[s.code] && (
                     <span
-                      className="flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-semibold text-white tabular-nums"
+                      className="flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1.5 text-xs font-semibold text-white tabular-nums"
                       title="Messages in the last 24 hours"
                     >
                       {counts[s.code]}
@@ -650,10 +650,14 @@ export function NdChat({
             )}
             <div className="min-w-0">
               <p className="truncate font-semibold">{current ? splitSite(current.name).name : "No plant"}</p>
-              <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
-                ND technicians, Core9 team and ND Bot
-                {current && splitSite(current.name).code && <span>· Plant {splitSite(current.name).code}</span>}
+              <p className="text-muted-foreground flex items-center gap-1.5 text-xs whitespace-nowrap">
+                <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
+                <span className="hidden truncate sm:inline">ND technicians, Core9 team and ND Bot</span>
+                {current && splitSite(current.name).code && (
+                  <span>
+                    <span className="hidden sm:inline">· </span>Plant {splitSite(current.name).code}
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -675,13 +679,13 @@ export function NdChat({
             </Button>
             <Button asChild variant="outline" size="sm">
               <Link href="/nd/entries">
-                <ClipboardList /> Pre-trip inspection
+                <ClipboardList /> <span className="hidden sm:inline">Pre-trip</span> <span className="capitalize sm:normal-case">inspection</span>
               </Link>
             </Button>
           </div>
         </header>
         {searching && (
-          <div className="bg-card flex items-center gap-2 border-b px-4 py-2">
+          <div className="bg-card flex items-center gap-2 border-b px-4 py-2 focus-within:shadow-[inset_0_-2px_0_var(--ring)]">
             <Search className="text-muted-foreground size-4 shrink-0" />
             <input
               ref={searchBox}
@@ -780,7 +784,7 @@ export function NdChat({
                   {!m.mine && (
                     <span
                       className={cn(
-                        "flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
+                        "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
                         grouped && "invisible",
                         bot ? "bg-sky-600 text-white" : "bg-muted text-foreground",
                       )}
@@ -863,7 +867,7 @@ export function NdChat({
                           </p>
                         ))}
                     </div>
-                    <p className={cn("mt-1 flex items-center justify-end gap-2 text-[11px]", m.mine ? "text-white/75" : "opacity-60")}>
+                    <p className={cn("mt-1 flex items-center justify-end gap-2 text-xs", m.mine ? "text-white/75" : "opacity-60")}>
                       {m.entryId && !m.deleted && (
                         <Link href={`/nd/entries/${m.entryId}`} className="font-medium underline underline-offset-2">
                           View test
@@ -1157,7 +1161,7 @@ function MessageInfoDialog({ message, onClose, timeZone }: { message: NdMessageD
                   {info.readBy.map((r) => (
                     <li key={r.name + r.readAt} className="flex items-center justify-between gap-3 px-3 py-2">
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className="bg-muted flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold">
+                        <span className="bg-muted flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
                           {initials(r.name)}
                         </span>
                         <span className="truncate">{r.name}</span>
@@ -1483,7 +1487,7 @@ function VoiceNote({ src }: { src: string }) {
             />
           ))}
         </div>
-        <p className="text-[11px] tabular-nums opacity-70">{clock(playing || current > 0 ? current : duration)}</p>
+        <p className="text-xs tabular-nums opacity-70">{clock(playing || current > 0 ? current : duration)}</p>
       </div>
       {url && (
         <audio

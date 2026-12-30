@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { TableHead } from "@/components/ui/table";
+import { MOST_ROWS } from "@/lib/pagination";
 import { cn } from "@/lib/ds/utils";
 
 export type SP = Record<string, string | string[] | undefined>;
@@ -102,11 +103,12 @@ export function sortRows<T>(rows: T[], params: SP, fallback: string, get: (row: 
   });
 }
 
-/** Page of rows (?page=, 1-based). */
+/** The rows loaded so far: ?page=3 is the first three pages together (more load while you scroll). */
 export function pageOf<T>(rows: T[], params: SP, size = 50) {
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const page = Math.min(pages, Math.max(1, Number(sp(params, "page")) || 1));
-  return { items: rows.slice((page - 1) * size, page * size), page, pageSize: size, total: rows.length };
+  const shown = Math.min(page * size, MOST_ROWS);
+  return { items: rows.slice(0, shown), page: 1, pageSize: shown, total: rows.length };
 }
 
 /** Counts per value of `key` among rows (for chip counts and select options). */

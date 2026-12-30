@@ -181,7 +181,7 @@ describe("server-side photo compression", () => {
   });
 
   it("keeps a HEIC photo as sent, because the server cannot read that format", async () => {
-    const heic = randomBytes(600);
+    const heic = Buffer.concat([Buffer.from("\0\0\0\x18ftypheic", "latin1"), randomBytes(600)]);
     const up = await upload(heic, "IMG_9.heic", "image/heic");
     expect(up.meta.contentType).toBe("image/heic");
     expect(up.meta.thumbKey).toBeNull();

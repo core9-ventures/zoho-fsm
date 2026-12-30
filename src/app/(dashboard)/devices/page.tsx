@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import { deviceOptionsService } from "@/modules/device-options";
 import { deviceListQuerySchema, devicesService } from "@/modules/devices";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
@@ -26,7 +27,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Sear
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/devices");
   const db = dbFor(user);
-  const q = deviceListQuerySchema.parse(sp);
+  const q = soFar(deviceListQuerySchema.parse(sp));
   const [result, counts, options] = await Promise.all([
     devicesService.list(db, q),
     devicesService.counts(db),

@@ -50,7 +50,7 @@ export const authConfig = {
         !pathname.startsWith("/my-jobs") &&
         !pathname.startsWith("/account") &&
         !pathname.startsWith("/new-installation") &&
-        !pathname.startsWith("/my-installations")
+        !pathname.startsWith("/my-installations") && !pathname.startsWith("/my-attendance")
       ) {
         return Response.redirect(home);
       }

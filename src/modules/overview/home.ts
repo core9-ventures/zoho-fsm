@@ -5,16 +5,16 @@ import type { Dash, Who } from "./overview.types";
 import { workPages } from "./todo";
 import { dbFor } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import { ND_CLIENT } from "@/lib/menu";
-import type { MenuModule } from "@/lib/modules";
+import type { MenuModule, MenuPage } from "@/lib/modules";
 import { todayIn } from "@/lib/tz";
+import { ndSourceIsLive } from "@/modules/nd";
 import { DRIVER_DAY, NOISY_DAY, OFFLINE_AGES, offlineAge, SCORE_DAYS, towerScope, towerService, type OfflineAge, type TowerVehicleRow } from "@/modules/tower";
 
 /** One job on Home: how many, what to do, and why or on which vehicles. */
 export type Job = { value: number | string; action: string; why: string; vehicles?: string[]; href: string; urgent: boolean };
 /** How the client is doing, in one figure. `share`: 0 to 100, drawn as a bar. */
 export type Fact = { label: string; value: string; note: string; share?: number; href?: string };
-export type HomeView = { facts: Fact[]; jobs: Record<Who, Job[]>; shared: Job[]; failed: string[] };
+export type HomeView = { facts: Fact[]; jobs: Record<Who, Job[]>; shared: Job[]; failed: string[]; /** Why part of it is unknown. */ missing?: string };
 
 const TZ = "Asia/Karachi";
 /** Read here in their own words, so the counters of these screens are not repeated. */
@@ -65,11 +65,38 @@ export async function clientCards(c: OverviewContext): Promise<{ clients: Client
   return { clients, failed: failed.length > 0 };
 }
 
+/** The work the counters of these screens ask for, sorted by who does it. */
+function addJobs(out: HomeView, pages: MenuPage[], dashes: (Dash | null)[]) {
+  dashes.forEach((dash, i) => {
+    if (!dash) return;
+    if (dash.note?.includes("could not be read")) out.failed.push(pages[i].label);
+    for (const k of dash.counters) {
+      if (!k.todo || !k.href || k.value === 0) continue;
+      const job = { value: k.value, action: k.todo, why: `${k.label}. ${k.hint}`, href: k.href, urgent: k.tone === "r" };
+      if (dash.whole === true || k.shared) out.shared.push(job);
+      else out.jobs[k.who ?? "office"].push(job);
+    }
+  });
+  for (const list of [...Object.values(out.jobs), out.shared]) list.sort(byNeed);
+}
+
+/** The home of ND: the first figure of each of its screens, and what waits there. */
+export async function ndHomeOf(menu: MenuModule[], c: OverviewContext): Promise<HomeView> {
+  const out: HomeView = { facts: [], jobs: { visit: [], call: [], office: [] }, shared: [], failed: [] };
+  const pages = menu.filter((m) => m.key.startsWith("nd-")).flatMap((m) => m.pages).filter((p) => p.key && p.key !== "nd/sites");
+  const dashes = await Promise.all(pages.map((p) => settled<Dash>(p.label, out.failed, dashOf(p.key!, c))));
+  for (const k of dashes.flatMap((d) => d?.counters.slice(0, 1) ?? [])) out.facts.push({ label: k.label, value: k.value.toLocaleString(), note: k.hint, href: k.href });
+  addJobs(out, pages, dashes);
+  if (!ndSourceIsLive() && pages.some((p) => p.key === "nd/trips")) out.missing = "DriveSense is not connected, so trips and warnings are not known.";
+  return out;
+}
+
 /** Home for the office: one client, what waits for whom, and apart from that what all clients share. */
 export async function homeOf(modules: MenuModule[], c: OverviewContext): Promise<HomeView> {
   const out: HomeView = { facts: [], jobs: { visit: [], call: [], office: [] }, shared: [], failed: [] };
   const { ds } = c;
-  const pages = modules.flatMap(workPages).filter((p) => !OWN.has(p.key!) && (!p.key!.startsWith("nd/") || !ds || ds.client.key === ND_CLIENT));
+  // ND has a home of its own.
+  const pages = modules.flatMap(workPages).filter((p) => !OWN.has(p.key!) && (!p.key!.startsWith("nd/") || !ds));
   const db = dbFor(c.user);
   const view = ds ? towerScope(ds) : {};
   // Whole days only, so a morning is not compared with a full day.
@@ -98,17 +125,7 @@ export async function homeOf(modules: MenuModule[], c: OverviewContext): Promise
   if (open.length)
     out.jobs.call.push({ value: open.length, action: "Close the follow-ups", why: "Safety cases still open", vehicles: open.map((x) => x.vehicle.plate), href: "/tower/safety?tab=cases", urgent: false });
 
-  dashes.forEach((dash, i) => {
-    if (!dash) return;
-    if (dash.note?.includes("could not be read")) out.failed.push(pages[i].label);
-    for (const k of dash.counters) {
-      if (!k.todo || !k.href || k.value === 0) continue;
-      const job = { value: k.value, action: k.todo, why: `${k.label}. ${k.hint}`, href: k.href, urgent: k.tone === "r" };
-      if (dash.whole === true || k.shared) out.shared.push(job);
-      else out.jobs[k.who ?? "office"].push(job);
-    }
-  });
-  for (const list of [...Object.values(out.jobs), out.shared]) list.sort(byNeed);
+  addJobs(out, pages, dashes);
   return out;
 }
 

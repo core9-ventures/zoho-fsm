@@ -7,6 +7,7 @@ import type { Turn } from "@/lib/photo";
 import { photosService } from "@/modules/photos";
 import { loadFleet, type Fleet } from "@/modules/ds/fleet";
 import { categoryOfSlot } from "@/modules/ds/records/visit-photos";
+import { OLD_PICTURE, oldPictureDay } from "./old-pictures.rules";
 
 export type Picture = {
   id: string;
@@ -16,12 +17,14 @@ export type Picture = {
   state: "ok" | "missing" | "unreadable";
   /** Moved in from the old service portal. */
   old: boolean;
+  /** Uploaded with a folder of old pictures: it hangs on the vehicle, and `visit.code` is empty. */
+  folder: boolean;
   /** Changes when the picture is turned, so the browser fetches it again. */
   version: number;
-  visit: { code: string; plate: string; type: string; date: string | null; transporter: string; locked: boolean };
+  visit: { code: string; vid: string; plate: string; type: string; date: string | null; transporter: string; locked: boolean };
 };
 
-/** Every photo of the visits this person may see, newest visit first. */
+/** Every photo of the visits and vehicles this person may see, newest first. */
 async function all(user: CurrentUser, fleet: Fleet): Promise<Picture[]> {
   const visits = new Map(
     fleet.fRecords.flatMap((r) => {
@@ -29,10 +32,13 @@ async function all(user: CurrentUser, fleet: Fleet): Promise<Picture[]> {
       return row ? [[row.id, row] as const] : [];
     }),
   );
-  const rows = await dbFor(user).attachment.findMany({
-    where: { entityType: "RECORD", kind: "PHOTO" },
+  const db = dbFor(user);
+  const cars = new Map((await db.vehicle.findMany({ select: { id: true, code: true } })).map((v) => [v.id, v.code]));
+  const rows = await db.attachment.findMany({
+    where: { entityType: { in: ["RECORD", OLD_PICTURE] }, kind: "PHOTO" },
     select: {
       id: true,
+      entityType: true,
       entityId: true,
       fileName: true,
       category: true,
@@ -45,8 +51,11 @@ async function all(user: CurrentUser, fleet: Fleet): Promise<Picture[]> {
   });
   return rows
     .flatMap((a) => {
-      const r = visits.get(a.entityId);
-      if (!r) return [];
+      const folder = a.entityType === OLD_PICTURE;
+      const vid = folder ? cars.get(a.entityId) : undefined;
+      const car = vid && fleet.vOk(vid) ? fleet.vmap[vid] : undefined;
+      const r = folder ? undefined : visits.get(a.entityId);
+      if (!r && !car) return [];
       return [
         {
           id: a.id,
@@ -59,9 +68,13 @@ async function all(user: CurrentUser, fleet: Fleet): Promise<Picture[]> {
                 ? ("unreadable" as const)
                 : ("ok" as const),
           old: !!a.importedAt,
+          folder,
           version: a.updatedAt.getTime(),
-          visit: {
+          visit: !r
+            ? { code: "", vid: car!.id, plate: car!.plate, type: "Old picture", date: oldPictureDay(a.fileName), transporter: car!.transporter ?? "", locked: false }
+            : {
             code: r.code,
+            vid: r.vid ?? "",
             plate: r.plate || "No vehicle",
             type: r.type,
             date: r.date ? r.date.toISOString().slice(0, 10) : null,
@@ -76,7 +89,12 @@ async function all(user: CurrentUser, fleet: Fleet): Promise<Picture[]> {
 
 /** The photo, when it belongs to a visit this person may see. */
 async function mine(db: AppDb, user: CurrentUser, id: string) {
-  const a = await db.attachment.findFirst({ where: { id, entityType: "RECORD", kind: "PHOTO" } });
+  const a = await db.attachment.findFirst({ where: { id, entityType: { in: ["RECORD", OLD_PICTURE] }, kind: "PHOTO" } });
+  if (a?.entityType === OLD_PICTURE) {
+    const v = await db.vehicle.findFirst({ where: { id: a.entityId }, select: { code: true, plate: true } });
+    if (!v || !(await loadFleet(user)).vOk(v.code)) throw new NotFoundError("Picture", id);
+    return { a, r: { locked: false }, label: `${v.plate} · Old picture` };
+  }
   const r = a && (await db.serviceRecord.findFirst({ where: { id: a.entityId } }));
   if (!a || !r || !(await loadFleet(user)).vOk(r.vid)) throw new NotFoundError("Picture", id);
   return { a, r, label: `${r.plate ?? "No vehicle"} · ${r.type}` };

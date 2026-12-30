@@ -3,6 +3,7 @@
  * plus the team rules (last admin, deactivation, tenant isolation, Super Admin tenants).
  * Runs against the seeded dev database.
  */
+import sharp from "sharp";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CurrentUser } from "@/lib/auth";
@@ -203,9 +204,7 @@ describe("Phase 1 — company team", () => {
       name: before.name,
       email: before.email ?? "",
       phone: before.phone ?? "",
-      address: before.address ?? "",
-      logoUrl: "",
-      timeZone: before.timeZone,
+      address: before.address ?? "",      timeZone: before.timeZone,
       currency: before.currency,
       taxPercent: 17.5,
       requireSignatureOnComplete: true,
@@ -216,13 +215,24 @@ describe("Phase 1 — company team", () => {
       name: before.name,
       email: before.email ?? "",
       phone: before.phone ?? "",
-      address: before.address ?? "",
-      logoUrl: before.logoUrl ?? "",
-      timeZone: before.timeZone,
+      address: before.address ?? "",      timeZone: before.timeZone,
       currency: before.currency,
       taxPercent: before.taxPercent,
       requireSignatureOnComplete: before.requireSignatureOnComplete,
     });
+  });
+
+  it("the company logo is uploaded, shown and removed", async () => {
+    await expect(companiesService.setLogo(db, admin, new File(["not a picture"], "x.png", { type: "image/png" }))).rejects.toThrow(/not a picture/);
+    const picture = await sharp({ create: { width: 1600, height: 400, channels: 4, background: "#5b4be0" } }).png().toBuffer();
+    try {
+      const saved = await companiesService.setLogo(db, admin, new File([new Uint8Array(picture)], "logo.png", { type: "image/png" }));
+      expect(saved.logoUrl).toMatch(/^\/api\/v1\/company\/logo\?v=/);
+      expect((await sharp(await companiesService.readLogo(db, admin)).metadata()).width).toBe(800);
+    } finally {
+      expect((await companiesService.setLogo(db, admin, null)).logoUrl).toBeNull();
+    }
+    await expect(companiesService.readLogo(db, admin)).rejects.toThrow(/not found/i);
   });
 
   it("super admin creates a company with its first admin, and disabling it blocks sign-in", async () => {

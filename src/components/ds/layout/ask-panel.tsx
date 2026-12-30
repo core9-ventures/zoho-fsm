@@ -27,11 +27,11 @@ const CATS = ["Auto", "Before", "After", "During", "Supporting Documents"];
 
 /** Only internal links (/records/…, /fleet/…) become links and **words** become bold; everything else stays text. */
 function Rich({ text }: { text: string }) {
-  const parts = text.split(/(\[[^\]]+\]\(\/[^)\s]+\)|\*\*[^*\n]+\*\*)/g);
+  const parts = text.split(/(\[[^\]]+\]\(\/(?![/\\])[^)\s]+\)|\*\*[^*\n]+\*\*)/g);
   return (
     <p className="text-sm whitespace-pre-wrap">
       {parts.map((p, i) => {
-        const m = p.match(/^\[([^\]]+)\]\((\/[^)\s]+)\)$/);
+        const m = p.match(/^\[([^\]]+)\]\((\/(?![/\\])[^)\s]+)\)$/);
         return m ? (
           <Link key={i} href={m[2]} className="text-primary underline">
             {m[1]}
@@ -205,9 +205,8 @@ export function AskPanel() {
         <div className="flex-1 space-y-3 overflow-y-auto px-4">
           {limits?.configured === false && (
             <p className="text-muted-foreground rounded-md border p-3 text-sm">
-              No AI model is set up on this server yet, so questions cannot be answered. Work messages still become
-              drafts. An administrator sets LLM_BASE_URL and LLM_MODEL (Core9&apos;s own model, or any OpenAI-compatible
-              service).
+              No AI model is connected yet, so questions cannot be answered. Work messages still become drafts. An
+              administrator connects it under Settings, Connections.
             </p>
           )}
           {!msgs.length && (
@@ -246,7 +245,7 @@ export function AskPanel() {
                 )}
                 <button
                   type="button"
-                  className="bg-background/90 absolute inset-x-0 bottom-0 truncate rounded-b text-[10px]"
+                  className="bg-background/90 absolute inset-x-0 bottom-0 truncate rounded-b text-xs"
                   title="Tap to change"
                   onClick={() => cycleCat(i)}
                 >

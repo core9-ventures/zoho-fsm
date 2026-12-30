@@ -11,6 +11,7 @@ import { formatDay } from "@/lib/ds/format";
 import { dbFor, requireUser } from "@/lib/ds/auth";
 import { canWrite, canWriteRecords, fieldHidden, isPortalAdmin } from "@/lib/ds/permissions";
 import { canMove } from "@/modules/ds/moves";
+import { canPlanVisits } from "@/modules/visits";
 import { RemoveVehicleButton, RestoreButton } from "@/components/ds/domain/restore-button";
 import { Button } from "@/components/ui/button";
 import { CoilingSelect, HardwareTicks } from "@/components/ds/domain/vehicle-controls";
@@ -53,6 +54,9 @@ export default async function VehiclePage({
   const rs = (v.archived ? fleet.rByVAll[v.id] : fleet.rByV[v.id]) ?? [];
   const hidePics = fieldHidden(user, "pics");
   const hideTech = fieldHidden(user, "tech");
+  const dueBy = formatDay(v.nextDue || null);
+  const serviceDates =
+    v.rag === "g" ? `Next one due by ${dueBy}.` : `Last service: ${v.lastService ? formatDay(v.lastService) : "none recorded"}. Due by ${dueBy}.`;
   const base = `/ds/fleet/${encodeURIComponent(v.id)}`;
   const recordIds = rs.map((r) => fleet.recordExtra.get(r.id)?.id).filter((x): x is string => !!x);
 
@@ -67,17 +71,22 @@ export default async function VehiclePage({
         </p>
         <h1 className="font-mono text-2xl font-semibold">{v.plate}</h1>
         <div className="flex flex-wrap gap-1.5">
-          <StatusBadge status={v.fleetStatus} />
-          <RagBadge rag={v.rag} />
+          <StatusBadge status={v.fleetStatus} of="vehicle" />
+          <RagBadge rag={v.rag} full more={serviceDates} />
           {v.region && <Badge variant="outline">{v.region}</Badge>}
-          {v.open > 0 && <Badge variant="secondary">{v.open} open</Badge>}
-          {row?.importedAt && <Badge variant="secondary">Old portal</Badge>}
+          {v.open > 0 && <Badge variant="secondary" data-explain="Visit records for this vehicle that are not finished yet.">{v.open} open</Badge>}
+          {row?.importedAt && <Badge variant="secondary" data-explain="These records came from the old service portal.">Old portal</Badge>}
         </div>
         {canWriteRecords(user) && !v.archived && (
           <div className="flex flex-wrap gap-2 pt-1">
             {v.inFleet && (
               <Button size="sm" asChild>
                 <Link href={`/ds/records/new?vid=${encodeURIComponent(v.id)}&type=Service`}>Log service</Link>
+              </Button>
+            )}
+            {v.inFleet && v.fleetStatus !== "Removed" && canPlanVisits(user.fsm, user) && (
+              <Button size="sm" variant="outline" asChild>
+                <Link href={`/ds/visit/plan?vehicle=${encodeURIComponent(v.id)}`}>Plan a visit</Link>
               </Button>
             )}
             <Button size="sm" variant="outline" asChild>
@@ -152,7 +161,7 @@ export default async function VehiclePage({
                     >
                       <span className="text-sm font-medium">{d.type}</span>
                       <span className="font-mono text-sm">{fieldHidden(user, "device") ? "•••" : d.serial}</span>
-                      <StatusBadge status={d.stage} />
+                      <StatusBadge status={d.stage} of="device" />
                       <span className="text-muted-foreground text-xs">
                         {(d.model as string) || "Model not recorded"}
                       </span>
@@ -205,7 +214,7 @@ export default async function VehiclePage({
                 ["Service due by", v.svcNote ? "—" : formatDay(v.nextDue || null)],
                 [
                   "Status",
-                  v.svcNote ? <span className="text-muted-foreground">{v.svcNote}</span> : <RagBadge rag={v.rag} />,
+                  v.svcNote ? <span className="text-muted-foreground">{v.svcNote}</span> : <RagBadge rag={v.rag} full more={serviceDates} />,
                 ],
                 ["Serviced this quarter", v.servicedQ ? "Yes" : "No"],
                 ["Tampering cases", v.tamperCount],

@@ -1,6 +1,7 @@
 import type { Priority, WorkOrderStatus } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { PRIORITY_LABEL, WORK_ORDER_STATUS_LABEL } from "@/lib/statuses";
+import { explain } from "@/lib/explain";
 import { cn } from "@/lib/utils";
 import {
   ASSET_STATUS_LABEL,
@@ -20,7 +21,7 @@ const tone = {
 export function WarrantyBadge({ state, className }: { state: WarrantyState; className?: string }) {
   const t = { active: tone.green, expiring: tone.amber, expired: tone.red, none: tone.gray }[state];
   return (
-    <Badge variant="outline" className={cn(t, className)}>
+    <Badge variant="outline" className={cn(t, className)} {...explain("warranty", state)}>
       {WARRANTY_LABEL[state]}
     </Badge>
   );
@@ -29,7 +30,7 @@ export function WarrantyBadge({ state, className }: { state: WarrantyState; clas
 export function AssetStatusBadge({ status }: { status: AssetStatus }) {
   const t = { ACTIVE: tone.green, IN_REPAIR: tone.amber, RETIRED: tone.gray }[status];
   return (
-    <Badge variant="outline" className={t}>
+    <Badge variant="outline" className={t} {...explain("asset", status)}>
       {ASSET_STATUS_LABEL[status]}
     </Badge>
   );
@@ -47,7 +48,7 @@ export function WorkOrderStatusBadge({ status }: { status: WorkOrderStatus }) {
     CANCELLED: tone.gray,
   }[status];
   return (
-    <Badge variant="outline" className={t}>
+    <Badge variant="outline" className={t} {...explain("job", status)}>
       {WORK_ORDER_STATUS_LABEL[status]}
     </Badge>
   );
@@ -65,7 +66,7 @@ export function EstimateStatusBadge({ status }: { status: import("@prisma/client
   const t = { DRAFT: tone.gray, SENT: tone.blue, APPROVED: tone.green, REJECTED: tone.red }[status];
   const label = { DRAFT: "Draft", SENT: "Sent", APPROVED: "Approved", REJECTED: "Rejected" }[status];
   return (
-    <Badge variant="outline" className={t}>
+    <Badge variant="outline" className={t} {...explain("estimate", status)}>
       {label}
     </Badge>
   );
@@ -89,7 +90,7 @@ export function InvoiceStatusBadge({ status }: { status: import("@prisma/client"
     VOID: "Void",
   }[status];
   return (
-    <Badge variant="outline" className={t}>
+    <Badge variant="outline" className={t} {...explain("invoice", status)}>
       {label}
     </Badge>
   );

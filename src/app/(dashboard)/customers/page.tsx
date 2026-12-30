@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import { CUSTOMER_TYPE_LABEL, CUSTOMER_TYPES, customerListQuerySchema, customersService } from "@/modules/customers";
 import { DateRangeFilter } from "@/components/data-table/date-range-filter";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
@@ -22,7 +23,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
   const user = await requireUser();
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/customers");
-  const q = customerListQuerySchema.parse(sp);
+  const q = soFar(customerListQuerySchema.parse(sp));
   const result = await customersService.list(dbFor(user), q);
 
   return (
@@ -96,7 +97,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
                     {c.name}
                   </Link>
                   <div className="mt-0.5">
-                    <Badge variant="secondary" className="text-[11px]">
+                    <Badge variant="secondary" className="text-xs">
                       {CUSTOMER_TYPE_LABEL[c.type]}
                     </Badge>
                   </div>
@@ -107,7 +108,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
                   ) : (
                     <div className="flex flex-wrap gap-1">
                       {c.projectNames.map((n) => (
-                        <Badge key={n} variant="outline" className="text-[11px]">
+                        <Badge key={n} variant="outline" className="text-xs">
                           {n}
                         </Badge>
                       ))}

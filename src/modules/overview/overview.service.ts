@@ -9,6 +9,7 @@ import { fieldHidden } from "@/lib/ds/permissions";
 import { isTopAdmin, ROLE_LABEL } from "@/lib/roles";
 import { OPEN_WORK_ORDER_STATUSES, PRIORITY_LABEL, WORK_ORDER_STATUS_LABEL } from "@/lib/statuses";
 import { dayRangeUtc, formatIn, todayIn } from "@/lib/tz";
+import { attendanceService } from "@/modules/attendance";
 import { toVerify } from "@/modules/ds/copilot";
 import { billingPack, qLabel } from "@/modules/ds/dnotes";
 import { dashboardContext, loadFleet, type Fleet } from "@/modules/ds/fleet";
@@ -17,7 +18,8 @@ import { lastMonths, monthLabel, recordsPerMonth } from "@/modules/ds/fleet/reco
 import { oldData } from "@/modules/ds/old-data/old-data.service";
 import { picturesService } from "@/modules/ds/pictures/pictures.service";
 import { usersService } from "@/modules/ds/users";
-import { ND_STATUS_LABEL, ndFixedService, ndService, siteName } from "@/modules/nd";
+import { ND_STATUS_LABEL, ndFixedService, ndIdleService, ndService, ndSourceIsLive, siteName } from "@/modules/nd";
+import { photoChangesService } from "@/modules/photo-changes";
 import { canSeeMoney, reportsService } from "@/modules/reports";
 import { inHealthTab, SAFETY_TYPES, SCORE_DAYS, TOWER_HOURS, towerScope, towerService, type HealthTab } from "@/modules/tower";
 
@@ -251,9 +253,10 @@ async function installation(c: OverviewContext): Promise<Dash> {
   if (c.open("/installations")) {
     const db = dbFor(c.user);
     const from = new Date(`${todayIn(TZ).slice(0, 7)}-01T00:00:00Z`);
-    const [hold, approve, made, held] = await Promise.all([
+    const [hold, approve, pictureChanges, made, held] = await Promise.all([
       db.installation.count({ where: { status: "ON_HOLD" } }),
       db.installation.count({ where: { status: "IN_APPROVAL" } }),
+      photoChangesService.waiting(db),
       db.installation.groupBy({ by: ["city"], where: { installDate: { gte: from } }, _count: true }),
       db.installation.findMany({
         where: { status: "ON_HOLD" },
@@ -263,6 +266,7 @@ async function installation(c: OverviewContext): Promise<Dash> {
       }),
     ]);
     if (isTopAdmin(c.user)) n.add("/installations", "status=IN_APPROVAL", { label: "Waiting for approval", value: approve, hint: "Completed again after an office hold", tone: "a", todo: "Check them and approve", shared: true });
+    if (isTopAdmin(c.user) && pictureChanges) n.add("/installations/photo-changes", "", { label: "Picture changes", value: pictureChanges, hint: "A technician sent a new picture", tone: "a", todo: "Compare and approve", shared: true });
     n.add("/installations", "status=ON_HOLD", { label: "On hold", value: hold, hint: "Field records, all clients", tone: "a", todo: "Solve the reason and finish", shared: true });
     n.add("/installations", "", { label: "Field records this month", value: made.reduce((s, m) => s + m._count, 0), hint: "From the technician app, all clients" });
     charts.push(bars("Field records this month by city, all clients", top(made.map((m) => ({ label: m.city || "Not recorded", value: m._count })))));
@@ -276,12 +280,27 @@ async function installation(c: OverviewContext): Promise<Dash> {
   return { counters: n.list, charts, list };
 }
 
+async function attendance(c: OverviewContext): Promise<Dash> {
+  const k = await attendanceService.numbers(dbFor(c.user), c.user, lastDays(todayIn(TZ), 14));
+  const n = counters(c);
+  n.add("/attendance", "", { label: "On duty now", value: k.onDuty, hint: "Started and not ended", tone: "g" });
+  n.add("/attendance", "", { label: "Not started today", value: k.missing, hint: "Technicians without attendance today" });
+  n.add("/attendance", "", { label: "Forgot to end", value: k.forgotten, hint: "Still open from an earlier day", tone: "r", todo: "Enter the time they ended", shared: true });
+  n.add("/attendance/team", "", { label: "Location check off", value: k.checkOff, hint: "May start anywhere", tone: "a" });
+  n.add("/attendance/team", "", { label: "No work place", value: k.noPlace, hint: "Only their jobs count as places" });
+  return {
+    counters: n.list,
+    charts: [{ kind: "columns", title: "Technicians at work, last 14 days", rows: k.perDay.map((d) => ({ label: dayLabel(d.day), value: d.value })) }],
+    whole: true,
+  };
+}
+
 async function pictures(c: OverviewContext): Promise<Dash> {
   const { fleet } = await fleetOf(c);
   const all = await picturesService.all(dsOf(c), fleet);
   const n = counters(c);
   const page = "/ds/pictures";
-  const withPicture = new Set(all.map((p) => p.visit.code));
+  const withPicture = new Set(all.flatMap((p) => p.visit.code || []));
   const bare = thisQuarter(fleet, [...INSTALL_TYPES, ...SERVICE_TYPES]).filter((r) => !withPicture.has(r.id));
   n.add(page, "", { label: "Pictures", value: all.length, hint: `On ${plural(withPicture.size, "visit")}` });
   n.add(page, "label=none", { label: "Without a label", value: all.filter((p) => !p.category).length, hint: "Before, After or another label", tone: "a" });
@@ -432,6 +451,9 @@ async function trackedWhere(c: OverviewContext) {
 }
 
 async function trips(c: OverviewContext): Promise<Dash> {
+  // Sample trips are for trying the Trip monitoring page: nobody may be sent to call a transporter about them.
+  if (!ndSourceIsLive())
+    return { counters: [], charts: [], note: "DriveSense is not connected, so there are no real trips to show yet." };
   const watch = await ndService.tamperWatch(dbFor(c.user), c.user);
   const page = "/nd/tamper";
   if (watch.error && !watch.trips.length) return { counters: [], charts: [], note: `The trips could not be read. ${watch.error}` };
@@ -499,7 +521,7 @@ async function testing(c: OverviewContext): Promise<Dash> {
 }
 
 async function permanent(c: OverviewContext): Promise<Dash> {
-  const { devices, tasks, rule } = await ndFixedService.overview(dbFor(c.user));
+  const [{ devices, tasks, rule }, idle] = await Promise.all([ndFixedService.overview(dbFor(c.user)), ndIdleService.overview(dbFor(c.user))]);
   const page = "/nd/redo";
   const stage = (s: string) => devices.filter((d) => d.stage === s);
   const off = [...stage("REDO"), ...stage("REMOVAL")].sort((a, b) => b.days - a.days);
@@ -509,6 +531,7 @@ async function permanent(c: OverviewContext): Promise<Dash> {
   n.add(page, "", { label: "Working", value: stage("OK").length, hint: `Offline ${rule.redoDays} days or less`, tone: "g" });
   n.add(page, "tab=redo", { label: "To redo", value: open("REDO"), hint: `Offline more than ${rule.redoDays} days`, tone: "a", todo: "Fix the device", who: "visit" });
   n.add(page, "tab=removal", { label: "To remove", value: open("REMOVAL"), hint: `Offline more than ${rule.removalDays} days`, tone: "r", todo: "Take the device out", who: "visit" });
+  if (idle.total) n.add(page, "tab=idle", { label: "Installed, no trips", value: idle.waiting.length, hint: `No trip for more than ${rule.redoDays} days`, tone: "a", todo: "Decide: take it out, or permanent", who: "office" });
   return {
     counters: n.list,
     whole: ND,
@@ -755,6 +778,7 @@ const DASHES: Record<string, (c: OverviewContext) => Promise<Dash>> = {
   "work/service": service,
   "work/installation": installation,
   "work/pictures": pictures,
+  "team/attendance": attendance,
   "tower/health": health,
   "tower/safety": safety,
   "devices/register": deviceRegister,

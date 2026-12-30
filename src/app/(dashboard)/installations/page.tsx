@@ -9,9 +9,11 @@ import { UrlCombobox } from "@/components/data-table/url-combobox";
 import { UrlSelect } from "@/components/data-table/url-select";
 import { ExportButton } from "@/components/domain/excel-import";
 import { Badge } from "@/components/ui/badge";
+import { explain } from "@/lib/explain";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import { formatDay } from "@/lib/format";
 import {
   INSTALLATION_KINDS,
@@ -45,7 +47,7 @@ export default async function InstallationsPage({ searchParams }: { searchParams
   const kind = kindOf(Array.isArray(sp.kind) ? sp.kind[0] : sp.kind);
   // The On hold and Waiting for approval lists hold every type, unless a type is picked too.
   const everyKind = !sp.kind && (sp.status === "ON_HOLD" || sp.status === "IN_APPROVAL");
-  const q = installationListQuerySchema.parse({ ...sp, kind: everyKind ? undefined : kind });
+  const q = soFar(installationListQuerySchema.parse({ ...sp, kind: everyKind ? undefined : kind }));
   const [result, customers, counts, options, ds] = await Promise.all([
     installationsService.list(db, user, q),
     installationsService.customerOptions(db),
@@ -225,20 +227,20 @@ export default async function InstallationsPage({ searchParams }: { searchParams
                 <TableCell>
                   {i.status === "ON_HOLD" ? (
                     <div>
-                      <Badge variant="outline" className="border-amber-500/60 text-amber-600">
+                      <Badge variant="outline" className="border-amber-500/60 text-amber-600" {...explain("installation", "ON_HOLD")}>
                         On hold
                       </Badge>
                       {i.holdBy && <p className="text-muted-foreground mt-1 text-xs">by {i.holdBy}</p>}
                     </div>
                   ) : i.status === "IN_APPROVAL" ? (
                     <div className="max-w-56 whitespace-normal">
-                      <Badge variant="outline" className="border-blue-500/60 text-blue-600 dark:text-blue-400">
+                      <Badge variant="outline" className="border-blue-500/60 text-blue-600 dark:text-blue-400" {...explain("installation", "IN_APPROVAL")}>
                         {STATUS_LABEL.IN_APPROVAL}
                       </Badge>
                       {i.holdReason && <p className="text-muted-foreground mt-1 text-xs whitespace-pre-line">Asked: {i.holdReason}</p>}
                     </div>
                   ) : (
-                    <Badge variant="secondary">Completed</Badge>
+                    <Badge variant="secondary" {...explain("installation", "COMPLETED")}>Completed</Badge>
                   )}
                 </TableCell>
                 <TableCell>

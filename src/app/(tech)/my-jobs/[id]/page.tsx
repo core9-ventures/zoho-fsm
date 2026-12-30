@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
 import { JobView } from "./job-client";
+import { BackLink } from "@/components/layout/keep-place";
 import { dbFor, requirePermission, requireRole, requireUser } from "@/lib/auth";
 import { NotFoundError } from "@/lib/errors";
 import { fieldService } from "@/modules/field";
+import { photoChangesService } from "@/modules/photo-changes";
 
 export const metadata: Metadata = { title: "Job" };
 
@@ -15,20 +15,19 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   requireRole(user, ["TECHNICIAN"]);
   requirePermission(user, "field:view");
   const db = dbFor(user);
-  const [job, parts] = await Promise.all([
+  const [job, parts, changes] = await Promise.all([
     fieldService.job(db, user, id).catch((e) => {
       if (e instanceof NotFoundError) notFound();
       throw e;
     }),
     fieldService.partOptions(db),
+    photoChangesService.states(db, "WORK_ORDER", id),
   ]);
 
   return (
     <div className="space-y-4">
-      <Link href="/my-jobs" className="text-muted-foreground inline-flex items-center gap-1 text-sm">
-        <ChevronLeft className="size-4" /> My jobs
-      </Link>
-      <JobView job={job} parts={parts} />
+      <BackLink href="/my-jobs" label="My jobs" />
+      <JobView job={job} parts={parts} changes={changes} />
     </div>
   );
 }

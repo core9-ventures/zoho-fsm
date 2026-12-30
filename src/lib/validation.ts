@@ -15,8 +15,6 @@ export const optionalEmail = z.union([
   z.string().trim().toLowerCase().email("Enter a valid email address.").max(200),
 ]);
 
-export const optionalUrl = z.union([z.literal(""), z.string().trim().url("Enter a full URL (https://…).").max(500)]);
-
 export const timeZoneSchema = z.string().refine(isValidTimeZone, "Choose a valid time zone.");
 
 export const currencySchema = z.string().regex(/^[A-Z]{3}$/, "Use a 3-letter ISO currency code, e.g. PKR.");

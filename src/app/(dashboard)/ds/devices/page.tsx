@@ -208,7 +208,7 @@ function Registry({
                   <TableCell>{d.type}</TableCell>
                   <TableCell className="text-muted-foreground">{(d.model as string) || "Not recorded"}</TableCell>
                   <TableCell>
-                    <StatusBadge status={d.stage} />
+                    <StatusBadge status={d.stage} of="device" />
                   </TableCell>
                   <TableCell className="font-mono text-xs">{(d.imei as string) || "—"}</TableCell>
                   <TableCell className="font-mono text-xs">{(d.sim as string) || "—"}</TableCell>

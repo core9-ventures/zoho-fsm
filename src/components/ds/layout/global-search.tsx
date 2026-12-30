@@ -111,7 +111,7 @@ export function GlobalSearch() {
                 >
                   <span className="font-mono font-medium">{h.title}</span>
                   <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{h.sub}</span>
-                  <span className="text-muted-foreground text-[10px] uppercase">{h.kind}</span>
+                  <span className="text-muted-foreground text-xs uppercase">{h.kind}</span>
                 </button>
               </li>
             ))

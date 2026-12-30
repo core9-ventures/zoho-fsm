@@ -18,11 +18,11 @@ const ALL_DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 /** A visit nobody started this long after it should have ended is late. */
 const LATE_MS = 60 * 60_000;
 
-const zone = async (c: BotContext) => (await c.db.company.findFirst({ where: { id: c.user.companyId! }, select: { timeZone: true } }))?.timeZone ?? "Asia/Karachi";
+export const zone = async (c: BotContext) => (await c.db.company.findFirst({ where: { id: c.user.companyId! }, select: { timeZone: true } }))?.timeZone ?? "Asia/Karachi";
 /** The company's wall clock as if it were UTC (what dispatch.rules works with). */
-const wall = (d: Date, tz: string) => Date.parse(`${formatIn(d, tz, LOCAL)}:00Z`);
-const local = (ms: number) => new Date(ms).toISOString().slice(0, 16);
-const say = (ms: number) => formatIn(new Date(ms), "UTC", "EEE d MMM, HH:mm");
+export const wall = (d: Date, tz: string) => Date.parse(`${formatIn(d, tz, LOCAL)}:00Z`);
+export const local = (ms: number) => new Date(ms).toISOString().slice(0, 16);
+export const say = (ms: number) => formatIn(new Date(ms), "UTC", "EEE d MMM, HH:mm");
 
 const jobSelect = {
   id: true,
@@ -33,7 +33,7 @@ const jobSelect = {
   address: { select: { latitude: true, longitude: true } },
 } as const;
 
-async function technicians(c: BotContext, tz: string): Promise<Tech[]> {
+export async function technicians(c: BotContext, tz: string): Promise<Tech[]> {
   const [people, booked, spots] = await Promise.all([
     c.db.user.findMany({
       where: { role: "TECHNICIAN", isActive: true },

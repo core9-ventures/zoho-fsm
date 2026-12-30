@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import { formatIn, todayIn } from "@/lib/tz";
 import { dateOrNull } from "@/lib/validation";
 import { LIST_KEY, type SavedList } from "@/modules/ds/bots/inventory.rules";
+import { assignedTo } from "@/modules/ds/records/records.assigned";
 import { NOT_REMOVED } from "@/modules/ds/vehicles/vehicles.rules";
 import { addDays, maintenanceService, type GenerationResult } from "@/modules/maintenance";
 
@@ -135,8 +136,12 @@ export async function deviceListReminders(db: AppDb, companyId: string, now = ne
 export async function botReminders(db: AppDb, companyId: string, now = new Date()) {
   const title = "Bots: ";
   if (await alreadyTold(db, "/home", title, new Date(now.getTime() - 7 * 86_400_000 + 3_600_000))) return false;
-  const [jobs, approvals, unbilled, offline] = await Promise.all([
+  const [jobs, visits, approvals, unbilled, offline] = await Promise.all([
     db.workOrder.count({ where: { status: "NEW" } }),
+    // This table belongs to the DriveSense side, so the company is named here.
+    db.serviceRecord
+      .findMany({ where: { companyId, status: "Scheduled", submittedAt: null, archived: false, deletedAt: null }, select: { extra: true } })
+      .then((rows) => rows.filter((r) => !assignedTo(r.extra)).length),
     db.installation.count({ where: { status: "IN_APPROVAL" } }),
     db.workOrder.count({ where: { status: "CLOSED", lines: { some: { deletedAt: null } }, invoices: { none: { status: { not: "VOID" }, deletedAt: null } } } }),
     // Only fresh readings: old ones say nothing about today.
@@ -146,6 +151,7 @@ export async function botReminders(db: AppDb, companyId: string, now = new Date(
   ]);
   const parts = [
     jobs && `${jobs} jobs without a technician`,
+    visits && `${visits} visits to assign`,
     approvals && `${approvals} installations to approve`,
     unbilled && `${unbilled} closed jobs without an invoice`,
     offline && `${offline} vehicles offline for more than 10 days`,

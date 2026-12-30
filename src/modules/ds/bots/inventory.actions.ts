@@ -20,9 +20,16 @@ export async function approveDeviceListAction() {
   return res;
 }
 
-export async function decideDevicesAction(input: { serials: string[]; what: "off" | "keep" | "drop" }) {
-  const schema = z.object({ serials: z.array(serial).min(1).max(5000), what: z.enum(["off", "keep", "drop"]) });
+export async function decideDevicesAction(input: { serials: string[]; what: "off" | "keep" | "owner" | "drop" }) {
+  const schema = z.object({ serials: z.array(serial).min(1).max(5000), what: z.enum(["off", "keep", "owner", "drop"]) });
   const res = await runAction({ access, input: schema }, input, ({ user, db, input }) => inventoryBot.decide(user, db, input.serials, input.what));
+  if (res.ok) revalidatePath("/ds", "layout");
+  return res;
+}
+
+export async function setOwnersAction(input: { serials: string[]; whose: "client" | "core9" }) {
+  const schema = z.object({ serials: z.array(serial).min(1).max(5000), whose: z.enum(["client", "core9"]) });
+  const res = await runAction({ access, input: schema }, input, ({ user, db, input }) => inventoryBot.owners(user, db, input.serials, input.whose));
   if (res.ok) revalidatePath("/ds", "layout");
   return res;
 }

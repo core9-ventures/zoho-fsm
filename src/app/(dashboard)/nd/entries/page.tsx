@@ -10,6 +10,7 @@ import { UrlSelect } from "@/components/data-table/url-select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import {
   ND_STATUS_LABEL,
   ND_TEST_STATUSES,
@@ -42,7 +43,7 @@ export default async function NdEntriesPage({ searchParams }: { searchParams: Se
         </p>
       </div>
     );
-  const q = ndEntryListQuerySchema.parse(sp);
+  const q = soFar(ndEntryListQuerySchema.parse(sp));
   const live = ndSourceIsLive();
   // The dropdowns come from DriveSense when it is set up; if it cannot be reached, the page still shows the entries.
   const lists = (async (): Promise<{ sites: NdSite[]; vehicles: NdVehicle[]; error: string | null }> => {

@@ -10,6 +10,6 @@ export const GET = route({ access: superAdmin }, async ({ db, user }) => (await 
 /** POST /api/v1/ds/admin/hetu — read Hetu's vehicle list now and bring the fleet up to date; returns the summary. */
 export const POST = route({ access: superAdmin, rateLimitPerMinute: 4 }, async () => {
   const r = await runHetuSync();
-  if (!r) throw new BadRequestError("The Hetu link is not set up on this server (HETU_SQL_* settings).");
+  if (!r) throw new BadRequestError("The Hetu link is not set up yet. Enter the login under Settings, Connections.");
   return r;
 });

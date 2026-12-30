@@ -133,7 +133,7 @@ export function DeviceOptionsManager({ options }: { options: DeviceOptions }) {
           <ListPlus className="size-4" /> Device & city options
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Device & city options</DialogTitle>
           <DialogDescription>

@@ -4,7 +4,7 @@
  * when its `gate` is allowed. A page without a visible tab, and a module without a visible page, are left out.
  * Core9's own people get MODULES; a client's own people get CUSTOMER_MODULES, the same screens under fewer names.
  */
-export type ModuleIcon = "home" | "work" | "vehicles" | "tower" | "devices" | "nd" | "inspect" | "recovery" | "chat" | "billing" | "settings";
+export type ModuleIcon = "home" | "work" | "installations" | "team" | "vehicles" | "tower" | "devices" | "nd" | "inspect" | "recovery" | "chat" | "billing" | "settings";
 
 /** What must be allowed: an FSM menu page, a DriveSense menu key, logging visits, or the Home page (a customer's: asking too). */
 type Gate = { fsm: string } | { ds: string } | { visits: true } | { home: true };
@@ -30,7 +30,7 @@ export const MODULES: MenuModule[] = [
     hint: "The day at a glance",
     icon: "home",
     pages: [
-      { label: "To do", hint: "What waits for you, from every module", tabs: [home("To do")] },
+      { label: "Tasks to review", hint: "What needs your decision, urgent first", tabs: [home("Tasks to review")] },
       {
         label: "Numbers",
         hint: "Key figures across the fleet and operations",
@@ -48,7 +48,13 @@ export const MODULES: MenuModule[] = [
       { key: "tower/safety", label: "Safety alerts", hint: "Driving alerts, risk levels and follow-up", tabs: [fsm("Safety alerts", "/tower/safety")] },
     ],
   },
-  // ND, Nestlé's own service: each function is a button of its own. Their keys start with "nd-" (menu.ts shows them with Nestlé only).
+  // ND, Nestlé's own service: each function is a button of its own. Their keys start with "nd-" (menu.ts gives them a tab of their own).
+  {
+    key: "nd-home",
+    label: "ND home",
+    icon: "home",
+    pages: [{ label: "ND home", hint: "What waits in ND today", tabs: [fsm("ND home", "/nd/home")] }],
+  },
   {
     key: "nd-trips",
     label: "Trips",
@@ -77,7 +83,7 @@ export const MODULES: MenuModule[] = [
   {
     key: "nd-recovery",
     label: "Device recovery",
-    hint: "Permanent devices that went offline",
+    hint: "Devices that are offline or make no trips",
     icon: "recovery",
     pages: [
       {
@@ -87,6 +93,7 @@ export const MODULES: MenuModule[] = [
         tabs: [
           fsm("Redo", "/nd/redo"),
           fsm("Removal", "/nd/redo?tab=removal", "/nd/redo"),
+          fsm("Installed, no trips", "/nd/redo?tab=idle", "/nd/redo"),
           fsm("Permanent devices", "/nd/redo?tab=devices", "/nd/redo"),
           fsm("History", "/nd/redo?tab=history", "/nd/redo"),
         ],
@@ -113,8 +120,6 @@ export const MODULES: MenuModule[] = [
           fsm("Work orders", "/work-orders"),
           fsm("Service requests", "/requests"),
           fsm("Dispatch board", "/dispatch"),
-          fsm("Live map", "/live-map"),
-          fsm("Job locations", "/live-map/jobs", "/live-map"),
           fsm("Maintenance plans", "/maintenance"),
         ],
       },
@@ -122,8 +127,9 @@ export const MODULES: MenuModule[] = [
       {
         key: "work/visits",
         label: "Field visits",
-        hint: "Visit logging and field message import",
+        hint: "Plan a visit, give it to a technician, and record it",
         tabs: [
+          fsm("Plan visits", "/ds/visit/plan", "/dispatch"),
           ds("My work", "field"),
           ...visitTabs,
         ],
@@ -134,9 +140,17 @@ export const MODULES: MenuModule[] = [
         hint: "Quarterly service, extra visits and tampering cases",
         tabs: [ds("Service", "service", ["/ds/records"])],
       },
+    ],
+  },
+  {
+    key: "installations",
+    label: "Installations",
+    hint: "Every device put in or taken out, with its pictures",
+    icon: "installations",
+    pages: [
       {
         key: "work/installation",
-        label: "Installations",
+        label: "Records",
         hint: "Installation and removal records with evidence",
         tabs: [
           fsm("All records", "/installations"),
@@ -144,7 +158,39 @@ export const MODULES: MenuModule[] = [
           ds("Installation", "installation"),
         ],
       },
+      {
+        label: "Approvals",
+        hint: "What an admin has to check before it counts",
+        tabs: [
+          fsm("Waiting for approval", "/installations?status=IN_APPROVAL", "/installations"),
+          fsm("On hold", "/installations?status=ON_HOLD", "/installations"),
+          fsm("Picture changes", "/installations/photo-changes", "/installations"),
+        ],
+      },
       { key: "work/pictures", label: "Photo library", hint: "Field evidence by vehicle and category", tabs: [ds("Photo library", "pictures")] },
+    ],
+  },
+  {
+    key: "team",
+    label: "Team",
+    hint: "Who is at work, and where",
+    icon: "team",
+    pages: [
+      {
+        key: "team/attendance",
+        label: "Attendance",
+        hint: "Selfie, place and hours of each technician",
+        tabs: [
+          fsm("Attendance", "/attendance"),
+          fsm("Work places", "/attendance/places", "/attendance"),
+          fsm("Location check", "/attendance/team", "/attendance"),
+        ],
+      },
+      {
+        label: "Technician map",
+        hint: "Where technicians are now, and where they started each job",
+        tabs: [fsm("Live map", "/live-map"), fsm("Job locations", "/live-map/jobs", "/live-map")],
+      },
     ],
   },
   {
@@ -214,6 +260,7 @@ export const MODULES: MenuModule[] = [
         hint: "Accounts, roles and sign-in history",
         tabs: [fsm("Users", "/users"), fsm("Roles", "/roles"), ds("Client access", "users")],
       },
+      { label: "Connections", hint: "Logins of the systems we read from", tabs: [fsm("Connections", "/settings/connections")] },
       {
         key: "settings/admin",
         label: "Administration",

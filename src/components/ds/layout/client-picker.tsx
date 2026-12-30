@@ -19,14 +19,22 @@ import { cn } from "@/lib/ds/utils";
 import { switchClientAction } from "@/modules/ds/auth/auth.actions";
 
 /** id = FSM Customer id, key = ds-job client id ("ul"), which KNOWN_CLIENTS is keyed by. */
-export type ClientOption = { id: string; key: string; name: string };
+export type ClientOption = {
+  id: string;
+  key: string;
+  name: string;
+  /** A tab that is not a client itself, such as ND: its mark, the client whose data it opens, and its first page. */
+  tag?: string;
+  clientId?: string;
+  home?: string;
+};
 
 /** One colour per client, so the open client is told apart at a glance. */
-const COLOURS = ["bg-sky-600", "bg-rose-600", "bg-amber-600", "bg-emerald-600", "bg-violet-600", "bg-teal-600"];
+const COLOURS = ["bg-sky-700", "bg-rose-700", "bg-amber-700", "bg-emerald-700", "bg-violet-700", "bg-teal-700"];
 
 export const shortName = (c: ClientOption) => KNOWN_CLIENTS[keyOf(c)]?.shortName ?? c.name;
 const letters = (c: ClientOption) =>
-  (KNOWN_CLIENTS[keyOf(c)]?.tag ?? c.name)
+  (c.tag ?? KNOWN_CLIENTS[keyOf(c)]?.tag ?? c.name)
     .replace(/[^A-Za-zÀ-ÿ ]/g, "")
     .split(/\s+/)
     .map((w) => w.slice(0, w.length <= 3 ? 3 : 2))
@@ -38,7 +46,7 @@ export function Mark({ client, i, className }: { client: ClientOption; i: number
   return (
     <span
       className={cn(
-        "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white",
+        "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-bold text-white",
         COLOURS[i % COLOURS.length],
         className,
       )}
@@ -52,7 +60,7 @@ export function Mark({ client, i, className }: { client: ClientOption; i: number
  * The client workspace picker in the top bar: colour mark and short name, Alt+1…9 to switch without the menu.
  * `phone`: on a wider screen the client tabs do this, with the same keys.
  */
-export function ClientPicker({ clients, customerId: clientId, phone }: { clients: ClientOption[]; customerId: string; phone?: boolean }) {
+export function ClientPicker({ clients, customerId: clientId, home, phone }: { clients: ClientOption[]; customerId: string; home: string; phone?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const at = Math.max(
@@ -64,7 +72,9 @@ export function ClientPicker({ clients, customerId: clientId, phone }: { clients
   const go = (c: ClientOption) => {
     if (c.id === clientId) return;
     start(async () => {
-      if ((await switchClientAction(c.id)).ok) {
+      if ((await switchClientAction(c.clientId ?? c.id)).ok) {
+        // To or from a tab with pages of its own.
+        if (c.home || current?.home) router.push(c.home ?? home);
         router.refresh();
         toast.success(`Switched to ${c.name}`);
       } else toast.error("Could not switch client.");

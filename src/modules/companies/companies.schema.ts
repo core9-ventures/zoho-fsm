@@ -4,7 +4,6 @@ import {
   currencySchema,
   optionalEmail,
   optionalText,
-  optionalUrl,
   percentSchema,
   requiredText,
   timeZoneSchema,
@@ -16,7 +15,6 @@ export const companySettingsSchema = z.object({
   email: optionalEmail,
   phone: optionalText(50),
   address: optionalText(500),
-  logoUrl: optionalUrl,
   timeZone: timeZoneSchema,
   currency: currencySchema,
   taxPercent: percentSchema,
@@ -48,6 +46,7 @@ export type CompanyDto = {
   email: string | null;
   phone: string | null;
   address: string | null;
+  /** Where the logo is shown from: our own address for an uploaded one, or an older link. */
   logoUrl: string | null;
   timeZone: string;
   currency: string;

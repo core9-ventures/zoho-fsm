@@ -186,9 +186,15 @@ model Company {
   ndFixedDevices          NdFixedDevice[]
   ndDeviceTasks           NdDeviceTask[]
   ndFixedRule             NdFixedRule?
+  ndInstalled             NdInstalled[]
   towerVehicles           TowerVehicle[]
   towerAlerts             TowerAlert[]
   towerCases              TowerCase[]
+  photoChanges            PhotoChange[]
+  workPlaces              WorkPlace[]
+  workPlaceAssignments    WorkPlaceAssignment[]
+  attendanceRules         AttendanceRule[]
+  attendance              Attendance[]
   technicianLocations     TechnicianLocation[]
   notifications           Notification[]
   numberSequences         NumberSequence[]
@@ -274,6 +280,9 @@ model User {
   technicianLocations TechnicianLocation[]
   notifications       Notification[]
   checklistItemsDone  WorkOrderChecklistItem[]
+  workPlaces          WorkPlaceAssignment[]
+  attendanceRule      AttendanceRule?
+  attendance          Attendance[]
 
   // Unique per company; SUPER_ADMIN emails are unique via a partial index in the RLS migration.
   workOrderStatusChanges WorkOrderStatusChange[]
@@ -880,6 +889,122 @@ model WorkOrderIssue {
   @@index([companyId, workOrderId])
 }
 
+/// A technician asks to change a picture of a finished record. The old picture stays until an admin approves the new one.
+model PhotoChange {
+  id              String    @id @default(cuid())
+  companyId       String
+  company         Company   @relation(fields: [companyId], references: [id])
+  /// INSTALLATION or WORK_ORDER, and its id.
+  entityType      String
+  entityId        String
+  /// The picture on the record, and the one that would replace it (an Attachment under PHOTO_CHANGE until it is approved).
+  attachmentId    String
+  newAttachmentId String
+  reason          String
+  /// PENDING | APPROVED | REJECTED. At most one PENDING per picture (partial index in the migration).
+  status          String    @default("PENDING")
+  /// What the admin wrote when refusing it.
+  note            String?
+  requestedById   String
+  requestedBy     String
+  decidedBy       String?
+  decidedAt       DateTime? @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([companyId, status, createdAt])
+  @@index([companyId, entityType, entityId])
+}
+
+/// A place where technicians mark their attendance (an office, a depot, a plant). Job sites count as places by themselves.
+model WorkPlace {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  name      String
+  latitude  Decimal  @db.Decimal(9, 6)
+  longitude Decimal  @db.Decimal(9, 6)
+  /// How far from the pin still counts as being there.
+  radiusM   Int      @default(200)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  technicians WorkPlaceAssignment[]
+
+  @@index([companyId, isActive])
+}
+
+model WorkPlaceAssignment {
+  id           String    @id @default(cuid())
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id])
+  placeId      String
+  place        WorkPlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  technicianId String
+  technician   User      @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([placeId, technicianId])
+  @@index([companyId, technicianId])
+}
+
+/// The location check of one technician, when the office switched it off (for good, or until a day).
+model AttendanceRule {
+  id           String    @id @default(cuid())
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id])
+  technicianId String    @unique
+  technician   User      @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  fenceOff     Boolean   @default(false)
+  /// The last day it is off; empty = until somebody switches it on again.
+  offUntil     DateTime? @db.Date
+  reason       String?
+  setBy        String?
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([companyId])
+}
+
+/// One stay at one place: a selfie and the position at the start and at the end. A technician can have several a day.
+model Attendance {
+  id             String    @id @default(cuid())
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id])
+  technicianId   String
+  technician     User      @relation(fields: [technicianId], references: [id])
+  /// The day it started, in the company's time zone.
+  day            DateTime  @db.Date
+  placeId        String?
+  workOrderId    String?
+  /// The place as it was then, so a later change of the place does not change old entries.
+  placeName      String
+  siteLat        Decimal?  @db.Decimal(9, 6)
+  siteLng        Decimal?  @db.Decimal(9, 6)
+  radiusM        Int?
+  /// INSIDE (checked) | OFF (switched off by the office) | NO_PIN (the job has no map pin) | OPEN (no place assigned)
+  fence          String
+  startAt        DateTime  @db.Timestamptz(3)
+  startLat       Decimal?  @db.Decimal(9, 6)
+  startLng       Decimal?  @db.Decimal(9, 6)
+  startAccuracy  Int?
+  startDistanceM Int?
+  startPhotoId   String?
+  endAt          DateTime? @db.Timestamptz(3)
+  endLat         Decimal?  @db.Decimal(9, 6)
+  endLng         Decimal?  @db.Decimal(9, 6)
+  endAccuracy    Int?
+  endDistanceM   Int?
+  endPhotoId     String?
+  /// Set when the office entered the end because the technician forgot.
+  endedBy        String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([companyId, day])
+  @@index([technicianId, startAt(sort: Desc)])
+}
+
 model TechnicianLocation {
   id           String    @id @default(cuid())
   companyId    String
@@ -1346,6 +1471,8 @@ model NdFixedDevice {
   site         String?
   transporter  String?
   installedOn  DateTime? @db.Date
+  /// False: here only for its removal, because the vehicle makes no trips (NdInstalled). The offline check skips it.
+  permanent    Boolean   @default(true)
   /// Off when the device was removed from the vehicle, or taken off the list.
   isActive     Boolean   @default(true)
   /// OK | REDO | REMOVAL | NOT_FOUND | WAITING (not read yet)
@@ -1385,12 +1512,45 @@ model NdDeviceTask {
   byName      String?
   openedAt    DateTime      @default(now()) @db.Timestamptz(3)
   closedAt    DateTime?     @db.Timestamptz(3)
-  /// BACK_ONLINE | REMOVED | TO_REMOVAL | TAKEN_OFF
+  /// BACK_ONLINE | REMOVED | TO_REMOVAL | TAKEN_OFF | BACK_ON_TRIPS
   closeReason String?
   updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
 
   @@index([companyId, kind, closedAt])
   @@index([deviceRefId])
+}
+
+/// Non Dedicated: every vehicle with a device (DriveSense vehicle list) and its last trip, to find devices that were
+/// installed long ago on vehicles that make no trips.
+model NdInstalled {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  /// The vehicle number without spaces and dashes.
+  key           String
+  vehicleNo     String
+  deviceId      String    @default("")
+  fleet         String?
+  installedOn   DateTime? @db.Date
+  /// Off when the device was taken out.
+  isActive      Boolean   @default(true)
+  lastTripAt    DateTime? @db.Timestamptz(3)
+  lastTripSite  String?
+  /// The period whose trips were read (empty: not read yet, so nothing is known).
+  tripsFrom     DateTime? @db.Timestamptz(3)
+  tripsTo       DateTime? @db.Timestamptz(3)
+  lastSeenAt    DateTime? @db.Timestamptz(3)
+  seenCheckedAt DateTime? @db.Timestamptz(3)
+  /// REMOVE | PERMANENT | LEAVE (until quietUntil); empty: waiting for a person.
+  decision      String?
+  decidedBy     String?
+  decidedAt     DateTime? @db.Timestamptz(3)
+  quietUntil    DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([companyId, key])
+  @@index([companyId, isActive, decision])
 }
 
 /// Non Dedicated: when a permanent device goes to redo and to removal, and who is told. One row per company.
@@ -1402,6 +1562,8 @@ model NdFixedRule {
   redoDays       Int      @default(10)
   /// More than this many days offline: removal.
   removalDays    Int      @default(30)
+  /// A device counts as installed long ago after more than this many days (the list of vehicles without trips).
+  installedDays  Int      @default(30)
   /// Users told about new redo and removal tasks (empty: every Admin and Dispatcher).
   redoUserIds    String[] @default([])
   removalUserIds String[] @default([])
@@ -1891,4 +2053,16 @@ model TowerCase {
   updatedAt DateTime  @updatedAt @db.Timestamptz(3)
 
   @@index([companyId, closedAt])
+}
+
+/// The login of another system, typed in on Settings, Connections. For the whole app, not for one company.
+model Connection {
+  key       String    @id
+  /// Encrypted (lib/ds/secret-box.ts).
+  sealed    String
+  changedBy String
+  changedAt DateTime  @default(now()) @db.Timestamptz(3)
+  testedAt  DateTime? @db.Timestamptz(3)
+  testOk    Boolean?
+  testNote  String?
 }

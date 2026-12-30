@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
+import { Tilt } from "@/components/lean";
 import { NativeSelect } from "@/components/forms/field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ export function PictureCard({ picture: p, labels, canEdit }: { picture: Picture;
     <li className="bg-card flex flex-col overflow-hidden rounded-lg border">
       {p.state === "ok" ? (
         <a href={url} target="_blank" rel="noopener noreferrer" className="bg-muted block">
+          <Tilt>
           {/* eslint-disable-next-line @next/next/no-img-element -- private file route, not a static asset */}
           <img
             src={`${url}&thumb=1`}
@@ -37,6 +39,7 @@ export function PictureCard({ picture: p, labels, canEdit }: { picture: Picture;
             className={`aspect-[4/3] w-full object-contain ${pending ? "opacity-40" : ""}`}
             loading="lazy"
           />
+          </Tilt>
         </a>
       ) : (
         <div className="bg-muted text-muted-foreground flex aspect-[4/3] flex-col items-center justify-center gap-2 text-xs">
@@ -52,10 +55,10 @@ export function PictureCard({ picture: p, labels, canEdit }: { picture: Picture;
       )}
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div className="flex items-start justify-between gap-2">
-          <Link href={`/ds/records/${encodeURIComponent(p.visit.code)}`} className="min-w-0 hover:underline">
+          <Link href={p.folder ? `/ds/fleet/${encodeURIComponent(p.visit.vid)}` : `/ds/records/${encodeURIComponent(p.visit.code)}`} className="min-w-0 hover:underline">
             <span className="block truncate font-mono text-sm font-medium">{p.visit.plate}</span>
             <span className="text-muted-foreground block truncate text-xs">
-              {p.visit.type} · {formatDay(p.visit.date)}
+              {p.visit.type} · {p.visit.date ? formatDay(p.visit.date) : "no date"}
             </span>
           </Link>
           {p.old && <Badge variant="secondary">Old portal</Badge>}

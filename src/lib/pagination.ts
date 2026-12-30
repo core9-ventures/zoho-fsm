@@ -23,6 +23,16 @@ export const toSkipTake = (q: Pick<PagedQuery, "page" | "pageSize">) => ({
   take: q.pageSize,
 });
 
+/** The most rows one screen loads by scrolling; past it, the search or a filter is the way. */
+export const MOST_ROWS = 2000;
+
+/** A screen's list grows while you scroll: ?page=3 shows the first three pages together. */
+export const soFar = <Q extends Pick<PagedQuery, "page" | "pageSize">>(q: Q): Q => ({
+  ...q,
+  page: 1,
+  pageSize: Math.min(q.page * q.pageSize, MOST_ROWS),
+});
+
 /** Only allow sorting by known columns; falls back to `fallback`. */
 export function orderBy<T extends string>(
   q: Pick<PagedQuery, "sortBy" | "sortDir">,

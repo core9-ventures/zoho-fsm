@@ -7,6 +7,9 @@
 
 import type { NdDeviceReading } from "./nd.fixed";
 
+/** One trip that really started. */
+export type NdTripStart = { vehicleNo: string; deviceId: string; site: string | null; at: Date };
+
 export type NdSite = { code: string; name: string };
 
 export type NdVehicle = {
@@ -181,6 +184,13 @@ export const dummySource = {
         return [key, { state: "seen", at: new Date(Date.now() - (daysOff[key] ?? 0) * 86_400_000 - 3 * 60_000), deviceId: v.deviceId }];
       }),
     );
+  },
+  /** Dummy trips: every vehicle started one yesterday, except COR-2601 (14 days ago), PSH-1207 (45 days) and TLC-145 (none). */
+  async tripsStarted(from: Date, to: Date): Promise<NdTripStart[]> {
+    const daysAgo: Record<string, number> = { COR2601: 14, PSH1207: 45 };
+    return VEHICLES.filter((v) => v.vehicleNo !== "TLC-145")
+      .map((v) => ({ ...v, at: new Date(Date.now() - (daysAgo[vehicleKey(v.vehicleNo)] ?? 1) * 86_400_000) }))
+      .filter((t) => t.at >= from && t.at <= to);
   },
   async plateOfDevice(deviceId: string): Promise<string | null> {
     return VEHICLES.find((v) => vehicleKey(v.deviceId) === vehicleKey(deviceId))?.vehicleNo ?? null;

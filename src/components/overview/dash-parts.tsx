@@ -57,7 +57,7 @@ function Columns({ rows }: { rows: { label: string; value: number }[] }) {
     <div>
       <ul className="flex h-40 items-end gap-1 border-b pt-5">
         {rows.map((r, i) => (
-          <li key={r.label} tabIndex={0} className="group relative flex h-full flex-1 items-end justify-center outline-none">
+          <li key={r.label} tabIndex={0} className="group relative focus-visible:ring-ring flex h-full flex-1 items-end justify-center rounded outline-none focus-visible:ring-2">
             <span className="sr-only">
               {r.label}: {r.value.toLocaleString()}
             </span>

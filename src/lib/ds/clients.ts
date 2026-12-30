@@ -66,6 +66,9 @@ const infoOf = (c: ClientKey) => KNOWN_CLIENTS[keyOf(c)];
 export const clientTag = (c: { id: string; name: string; key?: string | null }) => infoOf(c)?.tag ?? c.name;
 export const clientShortName = (c: { id: string; name: string; key?: string | null }) => infoOf(c)?.shortName ?? c.name;
 export const ownDevices = (c: ClientKey) => infoOf(c)?.ownDevices ?? GENERAL.ownDevices;
+/** The same on a device that is in use at another client: "Client-owned" would name the wrong client there. */
+export const ownDevicesElsewhere = (c: { id: string; name: string; key?: string | null }) =>
+  ownDevices(c) === GENERAL.ownDevices ? `${clientShortName(c)}-owned` : ownDevices(c);
 export const fleetTypes = (c: ClientKey) => infoOf(c)?.fleetTypes ?? GENERAL.fleetTypes;
 export const newVehicleFleet = (c: ClientKey) => infoOf(c)?.newVehicleFleet ?? GENERAL.newVehicleFleet;
 

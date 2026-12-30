@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { PriorityText, WorkOrderStatusBadge } from "@/components/domain/badges";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EvidenceSection } from "@/components/domain/evidence-section";
+import { PhotoChangeButton } from "@/components/domain/photo-change-button";
 import { ServiceForm } from "@/components/domain/service-form";
 import { VoiceNotes } from "@/components/domain/voice-notes";
 import { Field, NativeSelect } from "@/components/forms/field";
@@ -40,6 +41,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { copyText } from "@/lib/clipboard";
 import { readFix } from "@/lib/geo";
 import { cn } from "@/lib/utils";
+import type { ChangeStates } from "@/modules/photo-changes/photo-changes.schema";
 import { missingSlotPhotos } from "@/modules/work-orders/evidence";
 import { mapsUrl } from "@/modules/customers/customers.schema";
 import {
@@ -76,7 +78,7 @@ const ACTION_ICON: Record<FieldAction, typeof Truck> = {
   complete: CheckCircle2,
 };
 
-export function JobView({ job, parts }: { job: FieldJobDetail; parts: PartOption[] }) {
+export function JobView({ job, parts, changes }: { job: FieldJobDetail; parts: PartOption[]; changes: ChangeStates }) {
   const router = useRouter();
   const [busy, setBusy] = useState<FieldAction | null>(null);
   const [holdOpen, setHoldOpen] = useState(false);
@@ -195,6 +197,8 @@ export function JobView({ job, parts }: { job: FieldJobDetail; parts: PartOption
           deleteIssue: (issueId) => deleteJobIssueAction(job.id, issueId),
           deleteFile: (attachmentId) => deleteJobFileAction(job.id, attachmentId),
           setTempSensor: (on) => setJobTempSensorAction(job.id, on),
+          // Once the job is finished a picture changes only with an admin's approval.
+          onPicture: job.status === "CANCELLED" ? undefined : ({ id, label }) => <PhotoChangeButton id={id} label={label} state={changes[id]} />,
         }}
       />
       <ServiceForm

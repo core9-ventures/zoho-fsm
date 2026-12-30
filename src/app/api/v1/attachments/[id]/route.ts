@@ -4,10 +4,12 @@ import { NotFoundError } from "@/lib/errors";
 import { DS_ONLY } from "@/lib/roles";
 import { getCurrentUser as getDsUser } from "@/lib/ds/auth";
 import { photoFileName } from "@/lib/ds/photo-label";
+import { ATTENDANCE, attendanceService } from "@/modules/attendance";
 import { assertMine } from "@/modules/field";
 import { installationsService } from "@/modules/installations";
 import { pictureLabel } from "@/modules/ds/records/visit-photos";
 import { ndService } from "@/modules/nd";
+import { PHOTO_CHANGE, photoChangesService } from "@/modules/photo-changes";
 import { workOrdersService } from "@/modules/work-orders";
 
 /** "bytes=START-END" → the slice to send, or null when it is not a usable single range. */
@@ -47,6 +49,10 @@ export const GET = route({ roles: ROLES }, async ({ db, user, params, req }) => 
       throw new NotFoundError("Attachment", params.id);
   } else if (meta.entityType.startsWith("ND_")) {
     if (!(await ndService.canOpenFile(db, user, meta))) throw new NotFoundError("Attachment", params.id);
+  } else if (meta.entityType === PHOTO_CHANGE) {
+    if (!(await photoChangesService.canOpen(db, user, meta.id))) throw new NotFoundError("Attachment", params.id);
+  } else if (meta.entityType === ATTENDANCE) {
+    if (!(await attendanceService.canOpenPhoto(db, user, meta.entityId))) throw new NotFoundError("Attachment", params.id);
   } else if (user.role === "GATE_STAFF") {
     throw new NotFoundError("Attachment", params.id);
   } else if (meta.entityType === "INSTALLATION") {

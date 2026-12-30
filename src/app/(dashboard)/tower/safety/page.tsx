@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Counters, Empty, Freshness, MAX_ROWS, More, one, Pills, STATE, Tabs, time, TONE, VehicleCell, type SP } from "../tower-bits";
 import { CaseButtons, OpenCase, ReviewButtons } from "../tower-controls";
 import { Badge } from "@/components/ui/badge";
+import { explain } from "@/lib/explain";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
@@ -173,7 +174,7 @@ export default async function TowerSafetyPage({ searchParams }: { searchParams: 
                       <VehicleCell v={a.vehicle} />
                       <TableCell>
                         <p className="mb-1">{t.label}</p>
-                        <Badge variant="outline" className={SEV_TONE[t.severity]}>
+                        <Badge variant="outline" className={SEV_TONE[t.severity]} {...explain("severity", t.severity)}>
                           {SEVERITY[t.severity].label}
                         </Badge>
                       </TableCell>
@@ -280,11 +281,11 @@ function HealthCell({ v }: { v: Pick<TowerVehicleRow, "state" | "blocked"> }) {
   return (
     <TableCell>
       <div className="flex flex-wrap gap-1">
-        <Badge variant="outline" className={STATE[v.state][1]}>
+        <Badge variant="outline" className={STATE[v.state][1]} {...explain("monitoring", v.state)}>
           {STATE[v.state][0]}
         </Badge>
         {v.blocked > 0 && (
-          <Badge variant="outline" className={TONE.amber}>
+          <Badge variant="outline" className={TONE.amber} {...explain("monitoring", "BLOCKED")}>
             Camera blocked
           </Badge>
         )}

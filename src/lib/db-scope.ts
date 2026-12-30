@@ -45,11 +45,17 @@ export const TENANT_MODELS = new Set<string>([
   "NdMessageRead",
   "NdTestConfig",
   "NdFixedDevice",
+  "NdInstalled",
   "NdDeviceTask",
   "NdFixedRule",
   "TowerVehicle",
   "TowerAlert",
   "TowerCase",
+  "PhotoChange",
+  "WorkPlace",
+  "WorkPlaceAssignment",
+  "AttendanceRule",
+  "Attendance",
   // nullable companyId, but always scoped for tenant callers:
   "User",
   "AuditLog",
@@ -104,6 +110,12 @@ export const AUDITED_MODELS = new Set<string>([
   "NdFixedRule",
   // Safety follow-ups (alert reviews and out of use are logged by the tower service itself).
   "TowerCase",
+  // Picture changes and who decided; attendance, its places and who switched a location check off.
+  "PhotoChange",
+  "WorkPlace",
+  "WorkPlaceAssignment",
+  "AttendanceRule",
+  "Attendance",
 ]);
 
 const READ_OPS = new Set([

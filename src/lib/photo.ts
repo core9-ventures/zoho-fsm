@@ -21,6 +21,17 @@ export type CompressedPhoto = { data: Buffer; thumb: Buffer; width: number; heig
 /** A quarter, half or three-quarter turn clockwise. */
 export type Turn = 0 | 90 | 180 | 270;
 
+/** A company logo: small, still see-through where it was, without hidden data. Throws when it is not a JPG, PNG or WEBP. */
+export async function logoPicture(input: Buffer): Promise<Buffer> {
+  const { format } = await sharp(input).metadata();
+  if (format !== "jpeg" && format !== "png" && format !== "webp") throw new Error(`Unsupported image format: ${format}`);
+  return sharp(input, { failOn: "error" })
+    .rotate()
+    .resize({ width: 800, height: 400, fit: "inside", withoutEnlargement: true })
+    .png()
+    .toBuffer();
+}
+
 /**
  * Throws when the bytes are not a readable image. `turn` turns the picture clockwise, after its camera orientation was
  * applied: for photos that lost that orientation and still lie on their side.

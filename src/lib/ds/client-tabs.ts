@@ -6,6 +6,9 @@ export const OPEN_CLIENT = "core9:open-client";
 /** The open client tabs: customer ids in order, and the page each one was left on. */
 export type ClientTabsState = { open: string[]; at: Record<string, string> };
 
+/** With an ND tab, ND pages belong to it and to no client. */
+const ofTab = (id: string, page: string, ids: string[]) => !ids.includes("nd") || page.startsWith("/nd/") === (id === "nd");
+
 /** The saved tabs, without clients this person no longer has, and always with the client on screen (null: none is). */
 export function readTabs(saved: string | null, clientIds: string[], current: string | null): ClientTabsState {
   let open: string[] = [];
@@ -14,7 +17,7 @@ export function readTabs(saved: string | null, clientIds: string[], current: str
     const s = JSON.parse(saved ?? "null") as Partial<ClientTabsState> | null;
     if (Array.isArray(s?.open)) open = [...new Set(s.open)].filter((id) => clientIds.includes(id));
     // Only pages of this app.
-    for (const id of open) if (typeof s?.at?.[id] === "string" && /^\/(?![/\\])/.test(s.at[id])) at[id] = s.at[id];
+    for (const id of open) if (typeof s?.at?.[id] === "string" && /^\/(?![/\\])/.test(s.at[id]) && ofTab(id, s.at[id], clientIds)) at[id] = s.at[id];
   } catch {
     /* not readable: start again */
   }

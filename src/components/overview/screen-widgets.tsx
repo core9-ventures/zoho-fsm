@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { ChartPanel, CounterGrid, ListPanel } from "./dash-parts";
 import { ExcelLink } from "./excel-link";
+import { CounterLink } from "@/components/domain/counter-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { placeOf, type MenuModule } from "@/lib/modules";
 import type { Chart, Dash } from "@/modules/overview/overview.types";
@@ -93,7 +93,7 @@ function Widgets({ id, cacheKey, counters, charts, line, excel }: { excel?: stri
   if (!counters && !shown.length && !list && !dash.note) return null;
   if (!charts)
     return (
-      <p aria-label="Counters" className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-sm">
+      <p aria-label="Counters" className="text-muted-foreground flex flex-wrap items-center gap-x-1 gap-y-1 text-sm">
         {dash.counters.map((c) => {
           const body = (
             <>
@@ -101,11 +101,11 @@ function Widgets({ id, cacheKey, counters, charts, line, excel }: { excel?: stri
             </>
           );
           return c.href ? (
-            <Link key={c.label} href={c.href} title={c.hint} className="hover:text-foreground hover:underline">
+            <CounterLink key={c.label} href={c.href} title={c.hint} className="hover:text-foreground hover:bg-accent rounded-full px-2.5 py-1">
               {body}
-            </Link>
+            </CounterLink>
           ) : (
-            <span key={c.label} title={c.hint}>
+            <span key={c.label} title={c.hint} className="px-2.5 py-1">
               {body}
             </span>
           );

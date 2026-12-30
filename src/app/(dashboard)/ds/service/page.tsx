@@ -435,7 +435,7 @@ function Tampering({ fleet, params }: { fleet: Fleet; params: SP }) {
                     </TableCell>
                     <TableCell>{n || <span className="text-xs text-amber-600">None yet</span>}</TableCell>
                     <TableCell>
-                      <StatusBadge status={c.status} />
+                      <StatusBadge status={c.status} of="case" />
                     </TableCell>
                   </TableRow>
                 );

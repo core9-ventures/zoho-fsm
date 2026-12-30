@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
+import { soFar } from "@/lib/pagination";
 import { ROLE_LABEL } from "@/lib/roles";
 import { companiesService } from "@/modules/companies";
 import { STAFF_ROLES, userListQuerySchema, usersService } from "@/modules/users";
@@ -28,7 +29,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
   requirePagePermission(user, "/users");
   const db = dbFor(user);
 
-  const q = userListQuerySchema.parse(sp);
+  const q = soFar(userListQuerySchema.parse(sp));
   const [result, company, customRoles, ndSites] = await Promise.all([
     usersService.list(db, q),
     companiesService.getSettings(db, user),

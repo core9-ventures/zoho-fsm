@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, ExternalLink, FileText, Inbox, MapPin } from "lucide-react";
+import { ExternalLink, FileText, Inbox, MapPin } from "lucide-react";
 import { EstimateActions, EstimateLines } from "./estimate-client";
 import { EstimateStatusBadge } from "@/components/domain/badges";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,10 +45,6 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <Link href="/estimates" className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
-        <ChevronLeft className="size-4" /> Estimates
-      </Link>
-
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="text-muted-foreground font-mono text-sm">{estimate.number}</p>

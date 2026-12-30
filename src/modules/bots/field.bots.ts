@@ -7,7 +7,7 @@ import { isCore9Email } from "@/lib/ds/client-access";
 import { env } from "@/lib/ds/env";
 import { canWriteRecords } from "@/lib/ds/permissions";
 import { isTopAdmin } from "@/lib/roles";
-import { formatIn } from "@/lib/tz";
+import { formatIn, todayIn } from "@/lib/tz";
 import { loadFleet, type DerivedVehicle, type Fleet } from "@/modules/ds/fleet";
 import { inScope } from "@/modules/ds/fleet/derive";
 import { recordsService } from "@/modules/ds/records";
@@ -18,6 +18,7 @@ import { plannedWork, planVisit } from "@/modules/field/nearby.service";
 import { installationsService, KIND_LABEL, kindOf } from "@/modules/installations";
 import { vehicleKey } from "@/modules/nd/nd.source";
 import { towerScope, towerService } from "@/modules/tower";
+import { logPlannedVisit } from "@/modules/visits";
 
 const DAY = 86_400_000;
 const TZ = "Asia/Karachi";
@@ -166,7 +167,8 @@ async function serviceState(c: BotContext) {
   ]);
   const due = fleet.fVehicles.filter((v) => v.dueQ && !v.servicedQ);
   const jobOf = (v: DerivedVehicle) => done.find((w) => vehicleKey(w.title).includes(vehicleKey(v.plate)));
-  const notLogged = due.flatMap((v) => (jobOf(v) ? [{ v, job: jobOf(v)! }] : []));
+  // A job made from a planned visit has its open record already: the Visits bot asks for that one.
+  const notLogged = due.flatMap((v) => (jobOf(v) && !isPlanned(ds.client.id, v.plate) ? [{ v, job: jobOf(v)! }] : []));
   const toPlan = due
     .filter((v) => !jobOf(v) && !isPlanned(ds.client.id, v.plate))
     .sort((a, b) => Number(b.rag === "r") - Number(a.rag === "r") || (a.transporter ?? "").localeCompare(b.transporter ?? "") || a.plate.localeCompare(b.plate));
@@ -200,11 +202,11 @@ export const serviceBot: BotDef = {
       tasks.push({
         key: "plan",
         title: `Plan ${count(s.plan.length, "service visit")}`,
-        hint: `${missed ? `${missed} missed last quarter, they come first. ` : ""}${people ? "Each goes to the My work list of the technician shown." : "Each becomes a job on the Dispatch board."}`,
+        hint: `${missed ? `${missed} missed last quarter, they come first. ` : ""}${people ? "Each goes to the My work list of the technician shown." : "Each is logged under Plan visits, where the Visits bot suggests a technician."}`,
         acts: write ? [{ key: "plan", one: "Plan", all: "Approve all" }] : undefined,
         rows: s.plan.map(({ v, tech }) => ({
           id: `${v.id}|${tech?.id ?? ""}`,
-          cells: [v.plate, v.transporter || "No transporter", v.rag === "r" ? "Missed last quarter" : "Due this quarter", tech?.fullName ?? "Dispatch board"],
+          cells: [v.plate, v.transporter || "No transporter", v.rag === "r" ? "Missed last quarter" : "Due this quarter", tech?.fullName ?? "To assign"],
           href: `/ds/fleet/${encodeURIComponent(v.id)}`,
         })),
       });
@@ -260,8 +262,7 @@ export const serviceBot: BotDef = {
           const note = v.rag === "r" ? "Service missed last quarter" : "Service due this quarter";
           const tech = techs.get(techId);
           if (tech) return planVisit(c.db, s.ds, s.fleet, { code: v.id, plate: v.plate }, "SERVICE", tech, note);
-          if (!may(c, "workOrders:create")) throw unknownButton();
-          return makeJob(c, { customerId: s.ds.client.id, plate: v.plate, what: "Service", priority: "MEDIUM", lines: [note, v.transporter && `Transporter: ${v.transporter}`] });
+          return logPlannedVisit(s.ds, s.fleet, { vehicle: v.id, type: "Service", date: todayIn(s.ds.client.timeZone), note });
         },
       );
     }
