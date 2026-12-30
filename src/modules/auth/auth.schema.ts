@@ -44,6 +44,8 @@ export type SessionUser = {
   companyName: string | null;
   timeZone: string | null;
   currency: string | null;
+  /** What a custom role may do, so the phone app hides the rest; null for a built-in role. */
+  rights?: string[] | null;
 };
 
 export type TokenResponse = {

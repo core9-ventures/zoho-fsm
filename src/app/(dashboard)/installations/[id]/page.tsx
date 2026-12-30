@@ -9,6 +9,7 @@ import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/au
 import { NotFoundError } from "@/lib/errors";
 import { formatDay } from "@/lib/format";
 import type { Place } from "@/lib/geo";
+import { may } from "@/lib/permissions";
 import { formatIn } from "@/lib/tz";
 import { companiesService } from "@/modules/companies";
 import { deviceOptionsService } from "@/modules/device-options";
@@ -26,6 +27,9 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/installations");
   const db = dbFor(user);
+  // A role with only "View" can read the record but not change it.
+  const canEdit = may(user, "installations:edit");
+  const canDelete = user.role === "ADMIN" && may(user, "installations:delete");
   let i: InstallationDetail;
   let customers: CustomerChoice[];
   const { timeZone } = await companiesService.getSettings(db, user);
@@ -100,15 +104,15 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
           </p>
         </div>
         <div className="flex gap-2">
-          {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
-          {i.status === "ON_HOLD" && (!i.holdBy || isTopAdmin(user)) && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
+          {canEdit && i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
+          {canEdit && i.status === "ON_HOLD" && (!i.holdBy || isTopAdmin(user)) && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} size="default" />}
           {i.status === "IN_APPROVAL" && isTopAdmin(user) && (
             <>
               <CompleteHeldButton approve id={i.id} vehicleNo={i.vehicleNo} size="default" />
               <PutOnHoldButton back id={i.id} vehicleNo={i.vehicleNo} size="default" />
             </>
           )}
-          {user.role === "ADMIN" && (
+          {canDelete && (
             <DeleteRecordButton
               action={deleteInstallationAction.bind(null, i.id)}
               name={i.vehicleNo || "this record"}
@@ -129,7 +133,12 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
       )}
       {i.fillHistory.map((h, n) => at(h, `Earlier fill-in ${n + 1}`))}
       {i.fill && at(i.fill, i.fillHistory.length > 0 ? "Latest fill-in" : "Filled in")}
-      <InstallationEditor installation={i} customers={customers} deviceOptions={await deviceOptionsService.names(db, user)} />
+      <InstallationEditor
+        installation={i}
+        customers={customers}
+        deviceOptions={await deviceOptionsService.names(db, user)}
+        canEdit={canEdit}
+      />
     </div>
   );
 }

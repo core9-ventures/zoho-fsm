@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { soFar } from "@/lib/pagination";
 import { formatDay } from "@/lib/format";
+import { may } from "@/lib/permissions";
 import {
   INSTALLATION_KINDS,
   KIND_LABEL,
@@ -43,6 +44,9 @@ export default async function InstallationsPage({ searchParams }: { searchParams
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, "/installations");
   const db = dbFor(user);
+  // A role with only "View" sees the records without the buttons that change them.
+  const canEdit = may(user, "installations:edit");
+  const canDelete = user.role === "ADMIN" && may(user, "installations:delete");
   // One tab per record type: new installations (the default), uninstallations, tamperings and removals.
   const kind = kindOf(Array.isArray(sp.kind) ? sp.kind[0] : sp.kind);
   // The On hold and Waiting for approval lists hold every type, unless a type is picked too.
@@ -265,15 +269,15 @@ export default async function InstallationsPage({ searchParams }: { searchParams
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-1">
-                    {i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} />}
-                    {i.status === "ON_HOLD" && (!i.holdBy || isTopAdmin(user)) && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} />}
+                    {canEdit && i.status === "COMPLETED" && <PutOnHoldButton id={i.id} vehicleNo={i.vehicleNo} />}
+                    {canEdit && i.status === "ON_HOLD" && (!i.holdBy || isTopAdmin(user)) && <CompleteHeldButton id={i.id} vehicleNo={i.vehicleNo} />}
                     {i.status === "IN_APPROVAL" && isTopAdmin(user) && (
                       <>
                         <CompleteHeldButton approve id={i.id} vehicleNo={i.vehicleNo} />
                         <PutOnHoldButton back id={i.id} vehicleNo={i.vehicleNo} />
                       </>
                     )}
-                    {user.role === "ADMIN" && (
+                    {canDelete && (
                       <DeleteRecordButton
                         action={deleteInstallationAction.bind(null, i.id)}
                         name={i.vehicleNo || "this record"}

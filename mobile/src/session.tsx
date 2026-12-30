@@ -124,6 +124,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
+/** May the signed-in user do this (e.g. "installations:edit")? Built-in roles may; a custom role needs the right. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useMay(permission: string): boolean {
+  const { user } = useSession();
+  return !user?.rights || user.rights.includes(permission);
+}
+
 // eslint-disable-next-line react-refresh/only-export-components
 export function useSession() {
   const s = useContext(SessionContext);

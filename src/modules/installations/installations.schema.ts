@@ -113,10 +113,24 @@ export const INSTALLATION_PARTS: readonly InstallationPart[] = [
 /** A removal takes no photos of the fitted devices on the vehicle. */
 export const REMOVAL_HIDDEN_SLOTS: readonly string[] = ["VEHICLE_MAIN", "VEHICLE_ADAS", "VEHICLE_DSM"];
 
-/** The parts to show for a record type: a removal leaves out the I Vehicle Main, ADAS and DSM photos. */
-export const installationParts = (kind: string | null | undefined): readonly InstallationPart[] =>
+/** The removal photo the office can hide in Company settings. */
+export const CONNECTION_SLOT = "CONNECTION";
+
+/**
+ * The parts to show for a record type: a removal leaves out the I Vehicle Main, ADAS and DSM photos, and the
+ * Connection photo too when the office hides it (Company settings).
+ */
+export const installationParts = (
+  kind: string | null | undefined,
+  hideConnectionPhoto = false,
+): readonly InstallationPart[] =>
   kind === "REMOVAL"
-    ? INSTALLATION_PARTS.map((p) => ({ ...p, slots: p.slots.filter((s) => !REMOVAL_HIDDEN_SLOTS.includes(s.key)) }))
+    ? INSTALLATION_PARTS.map((p) => ({
+        ...p,
+        slots: p.slots.filter(
+          (s) => !REMOVAL_HIDDEN_SLOTS.includes(s.key) && !(hideConnectionPhoto && s.key === CONNECTION_SLOT),
+        ),
+      }))
     : INSTALLATION_PARTS;
 
 /** A label for lists that show every photo together: "Before: Front", "After: Front". */
@@ -364,6 +378,8 @@ export type InstallationListItem = {
 };
 
 export type InstallationDetail = Omit<InstallationListItem, "fileCount" | "thumbs"> & {
+  /** The office hides the Connection photo of removals, so its box is left out too. */
+  hideConnectionPhoto?: boolean;
   customerId: string | null;
   simNo: string | null;
   imei: string | null;

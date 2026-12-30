@@ -60,6 +60,14 @@ export function canQa(user: Holder): boolean {
   return user.role === "ADMIN" || user.role === "DISPATCHER";
 }
 
+/**
+ * For screens: may this user do it, so should the button show? Same rule as `requirePermission` on the server
+ * (built-in roles are gated by role; a custom role must hold the permission).
+ */
+export function may(user: Pick<Holder, "customRoleId" | "permissions">, permission: AppPermission): boolean {
+  return !user.customRoleId || user.permissions.includes(permission);
+}
+
 const API_RESOURCES: Record<string, PermissionResource> = {
   assets: "assets",
   "checklist-templates": "checklists",

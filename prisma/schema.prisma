@@ -146,6 +146,8 @@ model Company {
   taxPercent                 Decimal   @default(0) @db.Decimal(5, 2)
   logoUrl                    String?
   requireSignatureOnComplete Boolean   @default(false)
+  /// The office does not see the Connection photo of removals (it is kept, and technicians still take it).
+  hideRemovalConnectionPhoto Boolean   @default(false)
   isActive                   Boolean   @default(true)
   createdAt                  DateTime  @default(now()) @db.Timestamptz(3)
   createdById                String?
