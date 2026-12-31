@@ -83,7 +83,7 @@ describe("control tower", () => {
     const adms = {
       readings: new Map<string, NdDeviceReading>([["DB7", { state: "seen", at: hoursAgo(1), deviceId: "X7" }]]),
       alerts: new Map([["DB7", [{ alarmNo: "db-1", vehicleNo: "DB-7", alarmType: "smoke", at: pkTimeAgo(30), location: null }]]]),
-      alertsUnread: new Set<string>(),
+      hidden: new Set<string>(), alertsUnread: new Set<string>(),
       failed: ["Magnum"],
     };
     expect(await towerService.read(db, companyId, adms)).toMatchObject({ vehicles: 6, alerts: 1, notFound: 0 });

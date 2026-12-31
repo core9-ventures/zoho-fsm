@@ -131,7 +131,7 @@ function ApiDetails({ def, card }: { def: ConnectionDef; card: ConnectionCard })
       <p>
         <span className="font-medium">Token</span>{" "}
         <span className="text-muted-foreground">
-          {card.tokenFrom === "drivesense" ? "Taken from DriveSense, always the newest one" : "From this app's own Hetu account"}
+          {card.tokenFrom === "drivesense" ? `Taken from ${def.tokenOf}, always the newest one` : "From this app's own Hetu account"}
         </span>
       </p>
       <div className="space-y-1.5">

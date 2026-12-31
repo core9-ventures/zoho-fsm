@@ -22,6 +22,8 @@ export type ConnectionDef = {
   clears?: string[];
   /** Two optional fields that only work as a pair: both filled in, or both empty. The second one is the secret. */
   pair?: [string, string];
+  /** Hetu: the name of the connection its token is taken from. */
+  tokenOf?: string;
   /** What the app calls there, shown on the card. */
   apis?: { method: "GET" | "POST"; path: string; use: string }[];
 };
@@ -39,6 +41,32 @@ const adms = (key: string, name: string, clients: string, prefix: string): Conne
   ],
 });
 
+/** The Hetu API of one client. `from` is the connection its token is taken from. */
+const hetu = (key: string, name: string, use: string, prefix: string, from: { name: string }): ConnectionDef => ({
+  key,
+  name,
+  use,
+  note: `Only the address is needed: the token is taken from ${from.name}. Fill in the App ID and the App secret only if this app has a Hetu account of its own.`,
+  fields: [
+    { key: `${prefix}_API_URL`, label: "API address", placeholder: "https://api.hetuv2x.com" },
+    { key: `${prefix}_APP_CID`, label: "App ID (appCid)", optional: true, hint: `Leave empty to use the token of ${from.name}.` },
+    { key: `${prefix}_APP_SECRET`, label: "App secret (appSecret)", secret: true, optional: true },
+  ],
+  pair: [`${prefix}_APP_CID`, `${prefix}_APP_SECRET`],
+  tokenOf: from.name,
+  apis: [
+    { method: "GET", path: "alarm/commonAlarm/list", use: "Alerts of the vehicles" },
+    { method: "GET", path: "alarm/asAlarm/list", use: "Safety alerts of the vehicles" },
+    ...(key === "hetu" ? [{ method: "GET" as const, path: "alarm/file/list", use: "Photos and videos of an alert" }] : []),
+    { method: "POST", path: "device/list", use: "Devices, only for the test here" },
+  ],
+});
+/** One client: its DriveSense database, and beside it its Hetu. */
+const client = (key: string, name: string, clients: string, sql: string, api: string): ConnectionDef[] => {
+  const db = adms(`adms-${key}`, `DriveSense ${name}`, clients, sql);
+  return [db, hetu(`hetu-${key}`, `Hetu ${name}`, `Fresh alerts of ${clients} in Vehicle health`, api, db)];
+};
+
 export const CONNECTIONS: ConnectionDef[] = [
   {
     key: "drivesense",
@@ -51,27 +79,12 @@ export const CONNECTIONS: ConnectionDef[] = [
     ],
   },
   {
-    key: "hetu",
-    name: "Hetu API",
-    use: "Fresh alerts with their photos, straight from the devices",
-    note: "Only the address is needed: the token is taken from DriveSense. Fill in the App ID and the App secret only if this app has a Hetu account of its own.",
-    fields: [
-      { key: "HETU_API_URL", label: "API address", placeholder: "https://api.hetuv2x.com" },
-      { key: "HETU_APP_CID", label: "App ID (appCid)", optional: true, hint: "Leave empty to use the token of DriveSense." },
-      { key: "HETU_APP_SECRET", label: "App secret (appSecret)", secret: true, optional: true },
-    ],
+    ...hetu("hetu", "Hetu Nestlé Non Dedicated", "Fresh alerts with their photos, straight from the devices", "HETU", { name: "DriveSense Non Dedicated" }),
     clears: ["HETU_LOGIN_PATH"],
-    pair: ["HETU_APP_CID", "HETU_APP_SECRET"],
-    apis: [
-      { method: "GET", path: "alarm/commonAlarm/list", use: "Alerts of the vehicles" },
-      { method: "GET", path: "alarm/asAlarm/list", use: "Safety alerts of the vehicles" },
-      { method: "GET", path: "alarm/file/list", use: "Photos and videos of an alert" },
-      { method: "POST", path: "device/list", use: "Devices, only for the test here" },
-    ],
   },
-  adms("adms-ul", "DriveSense Unilever", "Unilever, Allied, KKC and Haq", "HETU_SQL"),
-  adms("adms-mg", "DriveSense Magnum", "Magnum", "HETU_SQL_MAGNUM"),
-  adms("adms-ne", "DriveSense Nestlé Dedicated", "Nestlé Dedicated", "HETU_SQL_NESTLE"),
+  ...client("ul", "Unilever", "Unilever, Allied, KKC and Haq", "HETU_SQL", "HETU_UL"),
+  ...client("mg", "Magnum", "Magnum", "HETU_SQL_MAGNUM", "HETU_MG"),
+  ...client("ne", "Nestlé Dedicated", "Nestlé Dedicated", "HETU_SQL_NESTLE", "HETU_NE"),
   {
     key: "ai",
     name: "AI model",

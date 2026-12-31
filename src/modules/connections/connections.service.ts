@@ -6,7 +6,7 @@ import { AppError, ForbiddenError, NotFoundError, ValidationError } from "@/lib/
 import { logger } from "@/lib/logger";
 import { isTopAdmin } from "@/lib/roles";
 import { refreshSavedSettings, withSaved } from "@/lib/saved-settings";
-import { hetuRead, hetuSettings, jobsClient } from "@/modules/ds/integrations";
+import { clientHetuToken, hetuAccounts, hetuRead, hetuSettings, jobsClient } from "@/modules/ds/integrations";
 import { createHetuClient, HetuError, hetuToken, signInToDriveSense } from "@/modules/nd";
 import { CONNECTIONS, connectionDef, mergeValues, type ConnectionCard, type ConnectionDef, type Values } from "./connections.defs";
 import { connectionRows } from "./connections.store";
@@ -43,44 +43,52 @@ function defOf(key: string): ConnectionDef {
 
 /** The API address of Hetu ends in /vehicle-openapi/; its documents show it without. */
 function tidy(def: ConnectionDef, values: Values): Values {
-  const url = values.HETU_API_URL;
-  if (def.key !== "hetu" || !url || /vehicle-openapi\/?$/i.test(url)) return values;
-  return { ...values, HETU_API_URL: `${url.replace(/\/+$/, "")}/vehicle-openapi/` };
+  const { key } = def.fields[0];
+  const url = values[key];
+  if (!def.tokenOf || !url || /vehicle-openapi\/?$/i.test(url)) return values;
+  return { ...values, [key]: `${url.replace(/\/+$/, "")}/vehicle-openapi/` };
 }
 
 /** Hetu with an account of this app's own. Otherwise its token is taken from DriveSense. */
-const ownHetu = (v: Values) => !!(v.HETU_APP_CID && v.HETU_APP_SECRET);
+const ownHetu = (def: ConnectionDef, v: Values) => !!def.pair && def.pair.every((k) => v[k]);
+/** "hetu-ul" is the Hetu of the account "ul"; "hetu" alone is Nestlé Non Dedicated, which signs in to the DriveSense API. */
+const accountOf = (def: ConnectionDef) => hetuAccounts().find((a) => `hetu-${a.key}` === def.key);
 
-function driveSenseReady(): boolean {
+function tokenReady(def: ConnectionDef): boolean {
+  if (def.key !== "hetu") return !!accountOf(def);
   const now = withSaved(process.env);
   return !!(now.DRIVESENSE_API_URL && now.DRIVESENSE_USERNAME && now.DRIVESENSE_PASSWORD);
 }
 
+async function tryHetu(def: ConnectionDef, v: Values): Promise<string> {
+  const url = v[def.fields[0].key];
+  if (ownHetu(def, v)) {
+    const [appCid, appSecret] = def.pair!.map((k) => v[k]);
+    const devices = await createHetuClient({ url, token: { kind: "login", loginPath: "sys/login", appCid, appSecret } }).check();
+    return devices === null ? "Signed in to Hetu." : `Signed in to Hetu. ${devices.toLocaleString("en-US")} devices can be read.`;
+  }
+  if (!tokenReady(def)) throw new Error(`The token comes from ${def.tokenOf}, so connect that first.`);
+  const account = accountOf(def);
+  let end = "";
+  const load = async () => {
+    const borrowed = (await (account ? clientHetuToken(account.key) : hetuToken())).trim();
+    // Enough to compare it with the one in DriveSense, and of no use to anyone else.
+    end = borrowed.slice(-4);
+    return borrowed;
+  };
+  const devices = await createHetuClient({ url, token: { kind: "borrow", load } }).check();
+  // A token was found, but only an answer from Hetu shows that it is still good.
+  if (devices === null) throw new Error(`${def.tokenOf} gave a token, but Hetu did not accept it. Check the API address.`);
+  return `Connected with the token of ${def.tokenOf} (it ends in ${end}). ${devices.toLocaleString("en-US")} devices can be read.`;
+}
+
 /** Tries a login. Only reads, and the answer never holds a password. */
 async function tryLogin(def: ConnectionDef, v: Values): Promise<string> {
+  if (def.tokenOf) return tryHetu(def, v);
   switch (def.key) {
     case "drivesense":
       await signInToDriveSense({ url: v.DRIVESENSE_API_URL, username: v.DRIVESENSE_USERNAME, password: v.DRIVESENSE_PASSWORD });
       return "Signed in to DriveSense.";
-    case "hetu": {
-      if (!ownHetu(v)) {
-        if (!driveSenseReady()) throw new Error("The token comes from DriveSense, so connect DriveSense Non Dedicated first.");
-        let end = "";
-        const load = async () => {
-          const borrowed = await hetuToken();
-          // Enough to compare it with the one in DriveSense, and of no use to anyone else.
-          end = borrowed.trim().slice(-4);
-          return borrowed;
-        };
-        const read = await createHetuClient({ url: v.HETU_API_URL, token: { kind: "borrow", load } }).check();
-        // A token was found, but only an answer from Hetu shows that it is still good.
-        if (read === null) throw new Error("DriveSense gave a token, but Hetu did not accept it. Check the API address.");
-        return `Connected with the token of DriveSense (it ends in ${end}). ${read.toLocaleString("en-US")} devices can be read.`;
-      }
-      const token = { kind: "login" as const, loginPath: "sys/login", appCid: v.HETU_APP_CID, appSecret: v.HETU_APP_SECRET };
-      const devices = await createHetuClient({ url: v.HETU_API_URL, token }).check();
-      return devices === null ? "Signed in to Hetu." : `Signed in to Hetu. ${devices.toLocaleString("en-US")} devices can be read.`;
-    }
     case "ai":
       await testModel({ base: v.LLM_BASE_URL, model: v.LLM_MODEL, key: v.LLM_API_KEY ?? "", azure: v.LLM_AZURE === "1" });
       return "The model answered.";
@@ -131,7 +139,7 @@ function inUse(def: ConnectionDef): Values | null {
   if (def.key === "ai") values.LLM_AZURE = now.LLM_AZURE ?? "";
   // One ADMS server can serve all three accounts.
   if (def.key.startsWith("adms-")) values[def.fields[0].key] ||= now.HETU_SQL_SERVER ?? "";
-  if (def.key === "hetu" && !ownHetu(values) && !driveSenseReady()) return null;
+  if (def.tokenOf && !ownHetu(def, values) && !tokenReady(def)) return null;
   return def.fields.every((f) => f.optional || values[f.key]) ? values : null;
 }
 
@@ -155,7 +163,7 @@ export const connectionsService = {
         changedBy: row?.changedBy ?? null,
         changedAt: row?.changedAt.toISOString() ?? null,
         test: row?.testedAt ? { ok: !!row.testOk, note: (row.testNote ?? "").replace("ADMS", "the database"), at: row.testedAt.toISOString() } : null,
-        ...(def.key === "hetu" && values ? { tokenFrom: ownHetu(values) ? ("own" as const) : ("drivesense" as const) } : {}),
+        ...(def.tokenOf && values ? { tokenFrom: ownHetu(def, values) ? ("own" as const) : ("drivesense" as const) } : {}),
       };
     });
   },
