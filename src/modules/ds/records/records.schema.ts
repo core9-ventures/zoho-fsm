@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ALL_TYPES, EV_CATS, REGIONS, STAGES } from "@/modules/ds/fleet/derive";
+import { ALL_TYPES, EV_CATS, INSTALL_TYPES, REGIONS, STAGES } from "@/modules/ds/fleet/derive";
 
 const opt = z.string().trim().max(200).optional().or(z.literal(""));
 /** Statuses a person can save a record with; "Submitted" only comes from submit(). */
@@ -74,6 +74,18 @@ export const recordSchema = z.object({
     .optional(),
 });
 export type RecordInput = z.infer<typeof recordSchema>;
+
+/** An installation done before this app: what an old paper or list still says. */
+export const oldInstallationSchema = z.object({
+  type: z.enum(INSTALL_TYPES as [string, ...string[]]),
+  vid: z.string().trim().min(1, "Choose a vehicle").max(40),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date"),
+  device: z.string().trim().min(1, "Enter the device number").max(40),
+  newDevice: opt,
+  techName: opt,
+  notes: z.string().trim().max(5000).optional().or(z.literal("")),
+});
+export type OldInstallationInput = z.input<typeof oldInstallationSchema>;
 
 /** "Start work" on a visit: `fix` is null when the phone's location is off, `at` is the phone's time (it may be sent later). */
 export const startSchema = z.object({ fix: fixSchema.nullable(), at: z.string().datetime().optional() });

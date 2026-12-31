@@ -99,6 +99,7 @@ export function BulkImport() {
           </span>
         ))}
         . Bold columns are required. Dates as YYYY-MM-DD.
+        {area === "Installations" && " An installation older than what is on the vehicle now goes into the history only, so the device fitted today stays."}
       </p>
       {p && (
         <>
@@ -121,7 +122,7 @@ export function BulkImport() {
                       return;
                     }
                     toast.success(
-                      `Imported ${res.data.imported} row(s)${res.data.failed.length ? `, ${res.data.failed.length} failed` : ""}`,
+                      `Imported ${res.data.imported} row(s)${res.data.history ? `, ${res.data.history} into the history only` : ""}${res.data.failed.length ? `, ${res.data.failed.length} failed` : ""}`,
                     );
                     if (res.data.failed.length) toast.error(res.data.failed.slice(0, 3).join(" · "));
                     setP(null);

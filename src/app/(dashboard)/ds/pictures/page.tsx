@@ -12,7 +12,7 @@ import { loadFleet } from "@/modules/ds/fleet";
 import { EV_CATS } from "@/modules/ds/fleet/derive";
 import { picturesService } from "@/modules/ds/pictures/pictures.service";
 import { canUploadOldPictures } from "@/modules/ds/pictures/old-pictures.service";
-import { OldPictures } from "./_components/old-pictures";
+import { DropPictures } from "@/components/ds/domain/drop-pictures";
 import { PictureCard } from "./_components/picture-card";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
@@ -25,7 +25,9 @@ const NO_LABEL = "none";
 export default async function PicturesPage({ searchParams }: { searchParams: Promise<SP> }) {
   const params = await searchParams;
   const user = await requireUser();
-  const pictures = await picturesService.all(user, await loadFleet(user));
+  const fleet = await loadFleet(user);
+  const pictures = await picturesService.all(user, fleet);
+  const mayAdd = canUploadOldPictures(user);
 
   const q = norm(sp(params, "q"));
   const visit = sp(params, "visit");
@@ -55,10 +57,12 @@ export default async function PicturesPage({ searchParams }: { searchParams: Pro
     <div className="space-y-4">
       <PageHeader
         title="Photo library"
-        note="Every picture of the visits, and old pictures by vehicle. Photos are turned upright by themselves; use the turn buttons for one that is still on its side."
+        note="Every picture of the visits, and the pictures added to each vehicle. Photos are turned upright by themselves; use the turn buttons for one that is still on its side."
       />
 
-      {canUploadOldPictures(user) && <OldPictures client={user.client.name} />}
+      {mayAdd && (
+        <DropPictures labels={EV_CATS} vehicles={Object.values(fleet.vmap).filter((v) => fleet.vOk(v.id)).map((v) => ({ id: v.id, plate: v.plate }))} />
+      )}
       <ScreenWidgets />
       <form className="flex flex-wrap items-center gap-2" action={PATH}>
         <div className="relative">
@@ -97,7 +101,7 @@ export default async function PicturesPage({ searchParams }: { searchParams: Pro
         options={[
           { value: "", label: "All", count: found.length },
           { value: "old", label: "From the old portal", count: found.filter(shows.old).length },
-          { value: "folder", label: "Uploaded folders", count: found.filter(shows.folder).length },
+          { value: "folder", label: "Added to vehicles", count: found.filter(shows.folder).length },
           { value: "new", label: "Made in this app", count: found.filter(shows.new).length },
           { value: "broken", label: "Cannot be shown", count: found.filter(shows.broken).length },
         ]}
@@ -106,7 +110,7 @@ export default async function PicturesPage({ searchParams }: { searchParams: Pro
         <>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
             {items.map((p) => (
-              <PictureCard key={p.id} picture={p} labels={EV_CATS} canEdit={canEdit} />
+              <PictureCard key={p.id} picture={p} labels={EV_CATS} canEdit={canEdit} canRemove={mayAdd} />
             ))}
           </ul>
           <Pagination page={page} pageSize={pageSize} totalCount={total} basePath={PATH} searchParams={params} />

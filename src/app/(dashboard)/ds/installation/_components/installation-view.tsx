@@ -5,6 +5,8 @@ import { HBars, Kpi, LinkTabs, PageHeader, Panel, StatusBadge, urlWith } from "@
 import { formatDay } from "@/lib/ds/format";
 import { requireUser, type CurrentUser } from "@/lib/ds/auth";
 import { Button } from "@/components/ui/button";
+import { OldInstallationButton } from "@/components/ds/domain/old-installation-button";
+import { canAddOldInstallations } from "@/modules/ds/records/records.track";
 import { FitLoanButton } from "./fit-loan-button";
 import { can, canWriteDevices, canWriteRecords, fieldHidden } from "@/lib/ds/permissions";
 import { loanFits } from "@/modules/ds/devices";
@@ -55,11 +57,19 @@ export async function InstallationView({
   const tabKey = sp(params, "tab") || "new";
   const [key, label, types] = TABS.find((t) => t[0] === tabKey) ?? TABS[0];
 
+  const old = canAddOldInstallations(user) && (
+    <OldInstallationButton
+      vehicles={Object.values(fleet.vmap).filter((v) => fleet.vOk(v.id)).map((v) => ({ id: v.id, plate: v.plate }))}
+      photos={can(user, "pics") && !fieldHidden(user, "pics")}
+    />
+  );
+
   return (
     <div className="space-y-4">
       {embedded ? (
         canWriteRecords(user) && (
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            {old}
             <Button asChild>
               <Link href="/ds/records/new?type=New+Installation">New installation record</Link>
             </Button>
@@ -71,9 +81,12 @@ export async function InstallationView({
           note="New installations, re-installs, replacements and removals."
           actions={
             canWriteRecords(user) ? (
-              <Button asChild>
-                <Link href="/ds/records/new?type=New+Installation">New installation record</Link>
-              </Button>
+              <>
+                {old}
+                <Button asChild>
+                  <Link href="/ds/records/new?type=New+Installation">New installation record</Link>
+                </Button>
+              </>
             ) : undefined
           }
         />

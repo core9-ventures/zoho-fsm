@@ -1,3 +1,5 @@
+import type { CurrentUser } from "@/lib/ds/auth";
+import { canWriteRecords } from "@/lib/ds/permissions";
 import type { Fix, Place } from "@/lib/geo";
 
 /** Where and when a technician started and finished a visit, kept in the record's `extra.track`. */
@@ -31,3 +33,5 @@ export function withTrack(extra: unknown, part: Track) {
 
 /** A technician of the DriveSense service: they start a visit and must be on site to finish it, as in the technician app. */
 export const isFieldTech = (user: { fsm: { role: string } }) => user.fsm.role === "STANDARD_USER";
+/** Old installations are typed in by Core9's office. */
+export const canAddOldInstallations = (u: CurrentUser) => u.core9 && canWriteRecords(u) && !isFieldTech(u);
