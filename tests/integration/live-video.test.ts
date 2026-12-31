@@ -9,6 +9,7 @@ import type { CurrentUser } from "@/lib/auth";
 import { createDb, tenantContext, type AppDb } from "@/lib/db";
 import { permissionForApi } from "@/lib/permissions";
 import { signAccessToken } from "@/lib/tokens";
+import { HetuError } from "@/modules/nd";
 import { LIVE_FOR_ALL, LIVE_PER_USER, liveVideoPath, openLiveVideo, type LiveDeps } from "@/modules/tower";
 
 const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_DATABASE_URL });
@@ -114,6 +115,9 @@ describe("opening a live video", () => {
 
   it("says so when Hetu is not connected or gives no usable address", async () => {
     await expect(open({ source: () => null })).rejects.toMatchObject({ status: 503, code: "LIVE_NOT_CONNECTED" });
+    await expect(open({ paused: async () => true })).rejects.toMatchObject({ code: "LIVE_PAUSED" });
+    const away = Object.assign(new HetuError("500"), { offline: true });
+    await expect(open({ source: () => async () => Promise.reject(away) })).rejects.toMatchObject({ code: "LIVE_OFFLINE" });
     for (const url of [null, "file:///etc/passwd"]) await expect(open({ source: () => async () => url })).rejects.toMatchObject({ status: 502, code: "LIVE_NO_ADDRESS" });
     await expect(open({ source: () => async () => Promise.reject(new Error("LIVE-1")) })).rejects.toMatchObject({ code: "LIVE_NO_ADDRESS" });
     await expect(open({ source: () => () => new Promise(() => {}), firstMs: 20 })).rejects.toMatchObject({ code: "LIVE_NO_ADDRESS" });

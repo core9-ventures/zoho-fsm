@@ -89,6 +89,7 @@ export const NAV: NavItem[] = [
   { href: "/checklists", label: "Checklist templates", icon: "checklists", roles: ADMIN, phase: 3, group: "Admin" },
   { href: "/settings", label: "Company settings", icon: "settings", roles: ADMIN, phase: 1, group: "Admin" },
   { href: "/settings/connections", label: "Connections", icon: "settings", roles: ["ADMIN", "SUPER_ADMIN"], phase: 11, group: "Admin" },
+  { href: "/settings/live", label: "Live functions", icon: "settings", roles: ["ADMIN", "SUPER_ADMIN"], phase: 11, group: "Admin" },
   { href: "/settings/emails", label: "Scheduled emails", icon: "settings", roles: ["ADMIN", "SUPER_ADMIN"], phase: 11, group: "Admin" },
   { href: "/companies", label: "Companies", icon: "companies", roles: ["SUPER_ADMIN"], phase: 1, group: "Platform" },
   { href: "/mobile-app", label: "Mobile app", icon: "mobileApp", roles: ["SUPER_ADMIN"], phase: 1, group: "Platform" },

@@ -88,6 +88,16 @@ describe("camera bot", () => {
     expect(await inTab()).toEqual(["CAM-2", "CAM-3"]);
   });
 
+  it("opens no live camera while the live pictures are paused", async () => {
+    looked.length = 0;
+    const day = new Date("2027-01-07T05:00:00Z");
+    await owner.towerVehicle.updateMany({ where: { companyId }, data: { lastSeenAt: day } });
+    expect(await runCameraBot(day, { ...deps, livePaused: async () => true }, companyId)).toBe(1);
+    expect(looked).toEqual([]);
+    expect(await row("CAM-3")).toMatchObject({ cameraNote: expect.stringContaining("paused") });
+    await owner.towerVehicle.updateMany({ where: { companyId }, data: { cameraTriedAt: null } });
+  });
+
   it("uses the alert pictures when a camera gives no live picture", async () => {
     noLive = true;
     const day3 = new Date("2027-01-06T05:00:00Z");

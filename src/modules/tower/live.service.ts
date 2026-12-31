@@ -2,9 +2,12 @@ import "server-only";
 import type { CurrentUser } from "@/lib/auth";
 import type { AppDb } from "@/lib/db";
 import { AppError, TooManyRequestsError } from "@/lib/errors";
-import { hetuNow } from "@/modules/nd/nd.drivesense";
+import { logger } from "@/lib/logger";
+import { isPaused } from "@/lib/paused";
+import { HetuError } from "@/modules/nd/nd.hetu";
 import type { VideoSource } from "./camera.service";
 import { LIVE_CAMERAS, LIVE_FOR_ALL, LIVE_MINUTES, LIVE_PER_USER } from "./live.rules";
+import { hetuOf, type Client } from "./live.source";
 import { followed } from "./tower.service";
 
 /**
@@ -13,22 +16,26 @@ import { followed } from "./tower.service";
  */
 
 export type LiveDeps = {
-  /** Who gives the address of a video, or null when nobody is connected. */
-  source: () => VideoSource | null;
+  /** Who gives the address of a video of this client's vehicles, or null when nobody is connected. */
+  source: (client: Client) => VideoSource | null;
+  /** Is live video paused in Settings? */
+  paused?: () => Promise<boolean>;
   open: (url: string, signal: AbortSignal) => Promise<Response>;
   /** How long to wait for the first bytes, and how long a video may run. */
   firstMs: number;
   limitMs: number;
 };
 const REAL: LiveDeps = {
-  source: () => hetuNow()?.liveUrl ?? null,
+  source: (client) => hetuOf(client)?.liveUrl ?? null,
+  paused: () => isPaused("live-video"),
   // "internal" keeps Next.js out of it: in development its own fetch keeps a copy of every answer, and this one has no end.
   open: (url, signal) => fetch(url, { signal, cache: "no-store", next: { internal: true } } as RequestInit),
   firstMs: 15_000,
   limitMs: LIVE_MINUTES * 60_000,
 };
 
-const noAddress = () => new AppError("This vehicle has no live video now. It is probably offline. Try again later.", 502, "LIVE_NO_ADDRESS");
+const offline = () => new AppError("This vehicle is offline now, so it cannot send video.", 502, "LIVE_OFFLINE");
+const noAddress = () => new AppError("Hetu did not open this video. If this happens on every vehicle, press Test in Settings, Connections.", 502, "LIVE_NO_ADDRESS");
 const noVideo = () => new AppError("This camera is not giving a video. The vehicle is offline or has no camera there.", 504, "LIVE_NO_VIDEO");
 const closed = () => new AppError("The video was closed.", 499, "LIVE_CLOSED");
 
@@ -58,8 +65,10 @@ export async function openLiveVideo(
   deps: LiveDeps = REAL,
 ): Promise<ReadableStream<Uint8Array>> {
   const v = await followed(db, user, vehicleId);
-  const source = deps.source();
-  if (!source) throw new AppError("Live video needs the Hetu connection, and it is not set up yet.", 503, "LIVE_NOT_CONNECTED");
+  if (await deps.paused?.()) throw new AppError("Live video is paused in Settings, Live functions.", 503, "LIVE_PAUSED");
+  const client = await db.customer.findFirst({ where: { id: v.customerId }, select: { id: true, legacyId: true } });
+  const source = client && deps.source(client);
+  if (!source) throw new AppError("Live video needs the Hetu connection of this client, and it is not set up yet.", 503, "LIVE_NOT_CONNECTED");
   if (request.aborted) throw closed();
 
   const free = takeSlot(user.id);
@@ -81,7 +90,11 @@ export async function openLiveVideo(
   const orStopped = <T>(p: Promise<T>) => Promise.race([p, stopped]);
 
   try {
-    const url = await orStopped(source(v.plate.trim(), channel).catch(() => null));
+    const url = await orStopped(source(v.plate.trim(), channel).catch((err) => {
+        if (err instanceof HetuError && err.offline) throw offline();
+        logger.warn({ err: String(err), vehicleId: v.id }, "live.no_address");
+        return null;
+      }));
     if (!url || !/^https?:\/\//i.test(url)) throw noAddress();
     asking = false;
     const res = await orStopped(deps.open(url, stop.signal).catch(() => null));

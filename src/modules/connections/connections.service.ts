@@ -18,14 +18,14 @@ import { connectionRows } from "./connections.store";
  * Settings, Connections: the logins of the systems this app reads from. They count for the whole app, are kept
  * encrypted, and a password never leaves the server again, not on the page, in an answer or in the log.
  */
-type Actor = { id: string; role: string; customRoleId: string | null; companyId: string | null; fullName: string };
+export type Actor = { id: string; role: string; customRoleId: string | null; companyId: string | null; fullName: string };
 export type TestResult = { ok: boolean; note: string };
 
 /**
  * Super admins only. The logins serve every company of this app, so a company's own admin may only change them in the
  * company that uses them (the one with the DriveSense clients), or when there is just one company.
  */
-async function requireOwner(actor: Actor) {
+export async function requireOwner(actor: Actor) {
   if (!isTopAdmin(actor)) throw new ForbiddenError("Only a super admin can see or change connections.");
   if (actor.role === "SUPER_ADMIN") return;
   const db = systemDb("connections: whose they are");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Maximize, Minimize, RotateCcw } from "lucide-react";
+import { Loader2, Maximize, Minimize, Pause, Play, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LIVE_MINUTES, liveVideoPath } from "@/modules/tower/live.rules";
 
@@ -200,7 +200,10 @@ function openCamera(host: HTMLElement, path: string, show: (state: State) => voi
   return close;
 }
 
-/** One camera, live. It opens when it is on the page and closes when it is taken off. */
+/**
+ * One camera, live. It opens when it is on the page and closes when it is taken off. Pause closes the stream too, so that
+ * no SIM data is used; Play opens it again, at the picture of that moment.
+ */
 export function LivePlayer({ vehicleId, channel, label }: { vehicleId: string; channel: number; label: string }) {
   const [turn, setTurn] = useState(0);
   const path = liveVideoPath(vehicleId, channel);
@@ -212,8 +215,10 @@ function Screen({ path, label, again }: { path: string; label: string; again: ()
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>({ is: "connecting" });
   const [full, setFull] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const running = !paused && (state.is === "playing" || state.is === "connecting");
 
-  useEffect(() => (host.current ? openCamera(host.current, path, setState) : undefined), [path]);
+  useEffect(() => (host.current && !paused ? openCamera(host.current, path, setState) : undefined), [path, paused]);
   useEffect(() => {
     const onChange = () => setFull(!!frame.current && document.fullscreenElement === frame.current);
     document.addEventListener("fullscreenchange", onChange);
@@ -222,11 +227,18 @@ function Screen({ path, label, again }: { path: string; label: string; again: ()
   const fullScreen = () => void (full ? document.exitFullscreen() : frame.current?.requestFullscreen())?.catch(() => undefined);
 
   return (
-    <div ref={frame} role="group" aria-label={label} className="relative aspect-video overflow-hidden rounded-lg border bg-black text-white">
+    <div ref={frame} role="group" aria-label={label} className="relative aspect-video min-h-44 w-full overflow-hidden rounded-lg border bg-black text-white">
       <div ref={host} className="absolute inset-0" />
-      {state.is !== "playing" && (
-        <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 pt-8 pb-3 text-center text-sm">
-          {state.is === "connecting" ? (
+      {(paused || state.is !== "playing") && (
+        <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto px-3 pt-9 pb-2 text-center text-xs sm:text-sm">
+          {paused ? (
+            <>
+              <p>Paused. No SIM data is used.</p>
+              <Button size="sm" variant="secondary" onClick={again}>
+                <Play /> Play
+              </Button>
+            </>
+          ) : state.is === "connecting" || state.is === "playing" ? (
             <>
               <Loader2 className="size-6 animate-spin" />
               <p>Connecting to the camera. This can take 15 seconds.</p>
@@ -242,8 +254,20 @@ function Screen({ path, label, again }: { path: string; label: string; again: ()
         </div>
       )}
       <p className="absolute top-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs font-medium">{label}</p>
+      {running && (
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={() => setPaused(true)}
+          aria-label={`Pause ${label}`}
+          title="Pause"
+          className="absolute bottom-2 left-2 bg-black/60 text-white hover:bg-black/80 hover:text-white"
+        >
+          <Pause />
+        </Button>
+      )}
       {/* An iPhone has no full screen for this kind of video. */}
-      {(full || (state.is === "playing" && document.fullscreenEnabled)) && (
+      {(full || (running && state.is === "playing" && document.fullscreenEnabled)) && (
         <Button
           size="icon"
           variant="ghost"

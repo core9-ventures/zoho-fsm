@@ -1,18 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MAX_ROWS, More, one, Pills, STATE, time, TONE, type SP } from "../tower-bits";
+import { MAX_ROWS, More, one, PausedNote, Pills, STATE, time, TONE, type SP } from "../tower-bits";
 import { LiveCameras } from "./live-cameras";
 import { SearchInput } from "@/components/data-table/search-input";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { explain } from "@/lib/explain";
+import { isPaused } from "@/lib/paused";
 import { inHealthTab, livePicturesReady, towerService, towerView, type TowerVehicleRow } from "@/modules/tower";
 
 export const metadata: Metadata = { title: "Live video" };
 export const dynamic = "force-dynamic";
 
 const online = (v: TowerVehicleRow) => inHealthTab(v, "online");
+const seen = (v: TowerVehicleRow) => v.tower?.lastSeenAt?.getTime() ?? 0;
+/** The register is read every hour, so a vehicle of two hours ago has most likely stopped sending. */
+const away = (v: TowerVehicleRow) => Date.now() - seen(v) > 2 * 3_600_000;
 const lastOnline = (v: TowerVehicleRow) =>
   v.tower?.lastSeenAt ? `Last online ${time(v.tower.lastSeenAt)}` : v.state === "OFFLINE" ? "Never online" : "Last online not known";
 
@@ -29,11 +33,12 @@ export default async function TowerLivePage({ searchParams }: { searchParams: SP
   const words = search.toLowerCase();
   const list = rows
     .filter((v) => !words || [v.plate, v.transporter].some((x) => x?.toLowerCase().includes(words)))
-    .sort((a, b) => Number(online(b)) - Number(online(a)));
+    .sort((a, b) => Number(online(b)) - Number(online(a)) || seen(b) - seen(a));
 
   const wanted = one(sp.vehicle);
   const vehicle = rows.find((v) => v.id === wanted);
-  const ready = livePicturesReady();
+  const connected = livePicturesReady();
+  const ready = connected && !(await isPaused("live-video"));
   const link = (over: Record<string, string>) => {
     const all = { customer: clients.length ? (client?.id ?? "") : "", search, vehicle: vehicle?.id ?? "", ...over };
     return `/tower/live?${new URLSearchParams(Object.entries(all).filter(([, v]) => v))}`;
@@ -45,7 +50,8 @@ export default async function TowerLivePage({ searchParams }: { searchParams: SP
         <h1 className="text-2xl font-semibold tracking-tight">Live video</h1>
         <p className="text-muted-foreground text-sm">Pick a vehicle and watch its cameras live. Vehicles that are online come first.</p>
       </div>
-      {!ready && (
+      <PausedNote fn="live-video" />
+      {!connected && (
         <p role="status" className={`rounded-lg border px-3 py-2 text-sm ${TONE.amber}`}>
           Live video does not work yet, because Hetu is not connected. An admin can connect it in Settings, Connections.
         </p>
@@ -97,7 +103,7 @@ export default async function TowerLivePage({ searchParams }: { searchParams: SP
                 </div>
                 <p className="text-muted-foreground text-sm">{[vehicle.transporter, lastOnline(vehicle)].filter(Boolean).join(" · ")}</p>
               </div>
-              {(vehicle.state === "OFFLINE" || vehicle.state === "NOT_FOUND") && (
+              {(away(vehicle) || vehicle.state === "NOT_FOUND") && (
                 <p role="status" className={`rounded-lg border px-3 py-2 text-sm ${TONE.amber}`}>
                   This vehicle does not seem to be online. You can still try, but its cameras may not answer.
                 </p>

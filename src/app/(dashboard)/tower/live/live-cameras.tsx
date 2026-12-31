@@ -45,7 +45,7 @@ export function LiveCameras({ vehicleId, ready }: { vehicleId: string; ready: bo
         </p>
       </div>
       {watching && (
-        <div className={`grid gap-3 ${shown.length > 1 ? "sm:grid-cols-2" : ""}`}>
+        <div className={`grid gap-3 ${shown.length > 1 ? "xl:grid-cols-2" : ""}`}>
           {shown.map((c) => (
             <LivePlayer key={c.channel} vehicleId={vehicleId} channel={c.channel} label={c.label} />
           ))}

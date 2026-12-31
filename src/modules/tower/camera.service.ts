@@ -5,14 +5,16 @@ import { createDb, systemDb, tenantContext, type AppDb } from "@/lib/db";
 import { chat, mainModelReady, type ContentPart } from "@/lib/ds/ai";
 import { NotFoundError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { isPaused } from "@/lib/paused";
 import { deleteStoredFile, readStoredFile, saveFile } from "@/lib/storage";
 import { turns } from "@/lib/turns";
 import { formatIn } from "@/lib/tz";
 import { NOT_REMOVED } from "@/modules/ds/vehicles/vehicles.rules";
-import { driveSenseLiveUrl, hetuNow } from "@/modules/nd/nd.drivesense";
+import { driveSenseLiveUrl } from "@/modules/nd/nd.drivesense";
 import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
 import { CAMERA_PROMPT, pickShots, readAnswer, type CameraAnswer, type cameraReviewSchema, type Shot } from "./camera.rules";
 import { admsShots, filesBase, frameOf, loadShot } from "./camera.source";
+import { anyHetu, hetuOf, type Client } from "./live.source";
 
 /**
  * The camera bot. From 07:00 every vehicle is looked at once a day, all clients side by side: one live picture of each
@@ -62,14 +64,14 @@ async function alertPictures(shots: Shot[]): Promise<Picture[]> {
 }
 
 export type VideoSource = (plate: string, channel: number) => Promise<string | null>;
-/** Who is asked for a live video, in this order: DriveSense, then Hetu. */
-const VIDEO_SOURCES: VideoSource[] = [driveSenseLiveUrl, async (plate, channel) => (await hetuNow()?.liveUrl(plate, channel)) ?? null];
+/** Who is asked for a live video, in this order: DriveSense, then the Hetu of the client. */
+export const videoSources = (client: Client): VideoSource[] => [driveSenseLiveUrl, async (plate, channel) => (await hetuOf(client)?.liveUrl(plate, channel)) ?? null];
 
 /** The first source that really gives a picture. One that fails, has no video or gives an empty one is passed over. */
 export async function firstLiveFrame(
   plate: string,
   channel: number,
-  sources = VIDEO_SOURCES,
+  sources: VideoSource[],
   frame: (url: string) => Promise<Buffer | null> = (url) => frameOf(url, 2),
 ): Promise<Buffer | null> {
   for (const source of sources) {
@@ -81,10 +83,10 @@ export async function firstLiveFrame(
 }
 
 /** One picture of each live camera. This opens the video for a moment, as a person does, and keeps one frame. */
-async function livePictures(plate: string): Promise<Picture[]> {
+async function livePictures(plate: string, client: Client): Promise<Picture[]> {
   const all = await Promise.all(
     LIVE_CHANNELS.map(async (channel): Promise<Picture[]> => {
-      const frame = await firstLiveFrame(plate, channel);
+      const frame = await firstLiveFrame(plate, channel, videoSources(client));
       return frame ? [{ channel, at: new Date(), source: "LIVE", pictures: [frame] }] : [];
     }),
   );
@@ -92,7 +94,7 @@ async function livePictures(plate: string): Promise<Picture[]> {
 }
 
 /** Live pictures come from Hetu: DriveSense has no video call of its own. Without it the bot has only the pictures of the alerts. */
-export const livePicturesReady = () => !!hetuNow();
+export const livePicturesReady = anyHetu;
 
 /** What the bot needs and does not have yet, in words for the page. */
 export function cameraBotMissing(): string[] {
@@ -123,8 +125,8 @@ async function store(db: AppDb, companyId: string, vehicleId: string, p: Picture
   if (had?.picture) await deleteStoredFile(had.picture);
 }
 
-export type CameraDeps = { look: Look; shots: (since: string) => Promise<Map<string, Shot[]>>; alert: typeof alertPictures; live: typeof livePictures };
-const REAL: CameraDeps = { look: askAi, shots: admsShots, alert: alertPictures, live: livePictures };
+export type CameraDeps = { look: Look; shots: (since: string) => Promise<Map<string, Shot[]>>; alert: typeof alertPictures; live: typeof livePictures; livePaused?: () => Promise<boolean> };
+const REAL: CameraDeps = { look: askAi, shots: admsShots, alert: alertPictures, live: livePictures, livePaused: () => isPaused("bot-live") };
 
 let listed: { at: number; shots: Map<string, Shot[]> } | null = null;
 
@@ -151,7 +153,7 @@ export async function runCameraBot(now = new Date(), deps: CameraDeps = REAL, on
         },
       },
     },
-    select: { id: true, plate: true, companyId: true, customerId: true, tower: { select: { cameraTriedAt: true, lastSeenAt: true } } },
+    select: { id: true, plate: true, companyId: true, customerId: true, customer: { select: { id: true, legacyId: true } }, tower: { select: { cameraTriedAt: true, lastSeenAt: true } } },
     orderBy: { id: "asc" },
   });
   if (!waiting.length) return 0;
@@ -171,7 +173,8 @@ export async function runCameraBot(now = new Date(), deps: CameraDeps = REAL, on
     if (!mine.count) return;
     const listedShots = shots.get(vehicleKey(v.plate)) ?? [];
     const online = !!v.tower!.lastSeenAt && now.getTime() - v.tower!.lastSeenAt.getTime() < 2 * HOUR;
-    const live = online ? await deps.live(v.plate) : [];
+    const paused = online && !!(await deps.livePaused?.());
+    const live = online && !paused ? await deps.live(v.plate, v.customer) : [];
     // Channel 0 is an alert that does not say which camera: only of use when no camera was seen live.
     const rest = listedShots.filter((s) => !live.length || (s.channel && !live.some((p) => p.channel === s.channel)));
     const pictures = [...live, ...(rest.length ? await deps.alert(rest) : [])];
@@ -200,6 +203,8 @@ export async function runCameraBot(now = new Date(), deps: CameraDeps = REAL, on
               ? "The AI did not answer."
               : pictures.length
                 ? "The AI gave no clear answer."
+                : paused
+                  ? "Live pictures are paused in Settings, and no alert picture could be used."
                 : online
                   ? "Online, but the cameras gave no picture."
                   : listedShots.length

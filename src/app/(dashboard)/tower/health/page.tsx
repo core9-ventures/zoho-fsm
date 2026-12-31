@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download } from "lucide-react";
-import { day, Empty, Freshness, MAX_ROWS, More, one, Pills, STATE, Tabs, time, VehicleCell, type SP } from "../tower-bits";
+import { day, Empty, Freshness, MAX_ROWS, More, one, PausedNote, Pills, STATE, Tabs, time, VehicleCell, type SP } from "../tower-bits";
 import { FleetPulse } from "../fleet-pulse";
 import { BackInUse, CameraReview, OutOfUse } from "../tower-controls";
 import { Badge } from "@/components/ui/badge";
@@ -56,6 +56,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
           </a>
         </Button>
       </div>
+      <PausedNote fn="tower-read" />
       <Freshness live={towerIsLive()} at={newest} />
       <Pills
         label="Client"
@@ -73,7 +74,13 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
           </Link>
         </p>
       )}
-      {tab === "view" && <CameraBot rows={rows} />}
+      {tab === "view" && (
+        <>
+          <PausedNote fn="camera-check" />
+          <PausedNote fn="bot-live" />
+          <CameraBot rows={rows} />
+        </>
+      )}
       <Card className="overflow-hidden p-0">
         <Table>
           <TableHeader>

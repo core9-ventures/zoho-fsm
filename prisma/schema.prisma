@@ -2087,6 +2087,13 @@ model Connection {
   testNote  String?
 }
 
+/// A function that is paused on Settings, Live functions (lib/live-functions.ts). No row: it runs. For the whole app.
+model PausedFunction {
+  key       String   @id
+  changedBy String
+  changedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
 /// What the camera bot last saw on one camera of a vehicle.
 model CameraCheck {
   id             String    @id @default(cuid())

@@ -94,6 +94,7 @@ const SCREEN_ICONS: Record<string, LucideIcon> = {
   "/ds/users": UserCheck,
   "/ds/admin": Plug,
   "/settings": Building2,
+  "/settings/live": CirclePause,
   "/checklists": ListChecks,
   "/companies": Building2,
   "/mobile-app": Smartphone,

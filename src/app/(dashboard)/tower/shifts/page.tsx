@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Counters, Empty, MAX_ROWS, More, one, Pills, Tabs, time, TONE, VehicleCell, type SP } from "../tower-bits";
+import { Counters, Empty, MAX_ROWS, More, one, PausedNote, Pills, Tabs, time, TONE, VehicleCell, type SP } from "../tower-bits";
 import { ShiftReview } from "../tower-controls";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -61,9 +61,11 @@ export default async function DriverShiftsPage({ searchParams }: { searchParams:
           before and after each stop.
         </p>
       </div>
+      <PausedNote fn="shift-check" />
+      <PausedNote fn="bot-live" />
       {missing.times && <Notice text="Driving time is not read here, because no DriveSense database is connected (Settings, Connections)." />}
       {missing.faces.length > 0 && <Notice text={`Drivers are not compared yet. The bot still needs ${missing.faces.join(" and ")} (Settings, Connections).`} />}
-      {!missing.times &&
+      {!missing.times && all.length > 0 &&
         (readTo ? (
           <p className="text-muted-foreground text-xs">Driving read up to {time(readTo)}, every 10 minutes</p>
         ) : (
