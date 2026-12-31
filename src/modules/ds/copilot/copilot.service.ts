@@ -4,6 +4,7 @@ import { dbFor, type CurrentUser } from "@/lib/ds/auth";
 import { ROLE_LABEL } from "@/lib/ds/roles";
 import { quarterOf, RAG_LABEL } from "@/modules/ds/fleet/derive";
 import { loadFleet, type DerivedRecord, type DerivedVehicle, type Fleet } from "@/modules/ds/fleet";
+import { HEALTH_LISTS, maySeeTower, safetyAlerts, vehicleHealth } from "./copilot.tower";
 
 /**
  * The portal's assistant (legacy copilot.js): the same read-only tools and rules, but the tool loop runs on the server
@@ -63,7 +64,7 @@ function tools(user: CurrentUser, f: Fleet): Record<string, Tool> {
   return Object.fromEntries([
     t(
       "fleet_overview",
-      "Current fleet KPIs: total, active, pending installation, devices by stage, servicing this quarter, back camera coiling, tampering.",
+      "Register KPIs: total, active (a device is installed, which does not mean it is online), pending installation, devices by stage, servicing this quarter, back camera coiling, tampering. Not for online or offline.",
       { type: "object", properties: {} },
       () => {
         const act = f.fVehicles.filter((v) => v.fleetStatus === "Active");
@@ -193,6 +194,26 @@ function tools(user: CurrentUser, f: Fleet): Record<string, Tool> {
         };
       },
     ),
+    ...(maySeeTower(user, "/tower/health")
+      ? [
+          t(
+            "vehicle_health",
+            "Live vehicle health, as on Home and Vehicle health: how many vehicles are online, offline, not alerting, with a blocked or misaligned camera or a device fault. Give `list` to also get the vehicles of one group, or `search` (plate or transporter) for the state and last online time of certain vehicles.",
+            { type: "object", properties: { list: { type: "string", enum: HEALTH_LISTS }, search: { type: "string" }, limit: { type: "number" } } },
+            (i) => vehicleHealth(user, i),
+          ),
+        ]
+      : []),
+    ...(maySeeTower(user, "/tower/safety")
+      ? [
+          t(
+            "safety_alerts",
+            "Driving alerts such as drowsy driver, phone use or no seat belt: totals, by type, per day, open follow-ups and the vehicles with the highest risk points.",
+            { type: "object", properties: {} },
+            () => safetyAlerts(user, f.today),
+          ),
+        ]
+      : []),
   ]);
 }
 
@@ -202,6 +223,7 @@ function rules(user: CurrentUser, today: string) {
 Answer questions about the ${name} fleet, devices, installations, servicing, tampering, inventory and reports. "ADMS" is called DriveSense.
 Rules:
 - Use the tools for every fact. Never invent vehicles, numbers, dates or links. If the data is not there, say so.
+- Online, offline, not alerting and camera or device problems come only from vehicle_health. "Active" in the register means that a device is installed, never that it is online. Without that tool, say you cannot see vehicle health; never work it out from other numbers.
 - Keep answers short: lead with the answer and its number, then at most 8 bullet lines. Use plain words.
 - Mention vehicles by plate, for example JW-1234.
 - To share a record, give the link exactly as the tool returned it, as a markdown link.
@@ -222,6 +244,7 @@ export async function ask(user: CurrentUser, history: { role: "user" | "assistan
     const plates = [...new Set(q.toUpperCase().match(/[A-Z]{2,5}-?\s?\d{2,5}/g) ?? [])];
     const digest = {
       overview: await T.fleet_overview.run({}),
+      vehicleHealth: (await T.vehicle_health?.run({})) ?? "not visible for this person",
       vehicles: plates.flatMap((p) => T.find_vehicle.run({ query: p }) as unknown[]).slice(0, 5),
     };
     messages.splice(1, 0, {

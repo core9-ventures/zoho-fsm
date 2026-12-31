@@ -148,4 +148,36 @@ describe("Ask assistant", () => {
     expect(await ask(user, [{ role: "user", content: `Where is ${STAYS}?` }])).toBe("Found it.");
     expect(facts.join()).toContain(STAYS);
   });
+
+  it("counts offline vehicles as Home does, for the open client only, and not for someone without the page", async () => {
+    vi.stubEnv("LLM_BASE_URL", "http://main.test/v1");
+    vi.stubEnv("LLM_MODEL", "main");
+    const cars = await owner.vehicle.findMany({ where: { customerId: a.id }, orderBy: { plate: "asc" } });
+    const other = await owner.vehicle.create({ data: { companyId: a.companyId, customerId: b.id, code: `OT${n}`, plate: `OT-${n}`, inRegister: true } });
+    const now = new Date();
+    const long = new Date(now.getTime() - 20 * 86_400_000);
+    for (const [vehicleId, lastSeenAt] of [[cars[0].id, long], [other.id, long]] as const)
+      await owner.towerVehicle.create({ data: { companyId: a.companyId, vehicleId, found: true, checkedAt: now, alertsReadAt: now, lastSeenAt } });
+    let offered: string[] = [];
+    let fact = "";
+    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+      const sent = JSON.parse(init.body);
+      offered = sent.tools.map((x: { function: { name: string } }) => x.function.name);
+      const last = sent.messages.at(-1);
+      if (last.role === "tool") fact = last.content;
+      return last.role === "tool" || !offered.includes("vehicle_health")
+        ? json({ choices: [{ message: { role: "assistant", content: "ok" } }] })
+        : json({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "1", type: "function", function: { name: "vehicle_health", arguments: '{"list":"offline"}' } }] } }] });
+    });
+    await ask(user, [{ role: "user", content: "How many vehicles are offline?" }]);
+    const got = JSON.parse(fact);
+    expect(got).toMatchObject({ vehiclesFollowed: cars.length, offline: 1, listed: 1, offlineByAge: { "10 to 30 days": 1 } });
+    expect(got.vehicles.map((v: { vehicle: string }) => v.vehicle)).toEqual([cars[0].plate]);
+
+    await ask({ ...user, fsm: { ...user.fsm, customRoleId: "limited", permissions: [] } } as CurrentUser, [{ role: "user", content: "How many vehicles are offline?" }]);
+    expect(offered).toContain("fleet_overview");
+    expect(offered).not.toContain("vehicle_health");
+    expect(offered).not.toContain("safety_alerts");
+    await owner.vehicle.delete({ where: { id: other.id } });
+  });
 });
