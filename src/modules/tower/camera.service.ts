@@ -9,7 +9,7 @@ import { deleteStoredFile, readStoredFile, saveFile } from "@/lib/storage";
 import { turns } from "@/lib/turns";
 import { formatIn } from "@/lib/tz";
 import { NOT_REMOVED } from "@/modules/ds/vehicles/vehicles.rules";
-import { hetuNow } from "@/modules/nd/nd.drivesense";
+import { driveSenseLiveUrl, hetuNow } from "@/modules/nd/nd.drivesense";
 import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
 import { CAMERA_PROMPT, pickShots, readAnswer, type CameraAnswer, type cameraReviewSchema, type Shot } from "./camera.rules";
 import { admsShots, filesBase, frameOf, loadShot } from "./camera.source";
@@ -61,21 +61,37 @@ async function alertPictures(shots: Shot[]): Promise<Picture[]> {
   return out;
 }
 
-/** One picture of each live camera. This opens the video for a moment, as a person does in Hetu, and keeps one frame. */
+export type VideoSource = (plate: string, channel: number) => Promise<string | null>;
+/** Who is asked for a live video, in this order: DriveSense, then Hetu. */
+const VIDEO_SOURCES: VideoSource[] = [driveSenseLiveUrl, async (plate, channel) => (await hetuNow()?.liveUrl(plate, channel)) ?? null];
+
+/** The first source that really gives a picture. One that fails, has no video or gives an empty one is passed over. */
+export async function firstLiveFrame(
+  plate: string,
+  channel: number,
+  sources = VIDEO_SOURCES,
+  frame: (url: string) => Promise<Buffer | null> = (url) => frameOf(url, 2),
+): Promise<Buffer | null> {
+  for (const source of sources) {
+    const url = await source(plate, channel).catch(() => null);
+    const picture = url ? await frame(url) : null;
+    if (picture) return picture;
+  }
+  return null;
+}
+
+/** One picture of each live camera. This opens the video for a moment, as a person does, and keeps one frame. */
 async function livePictures(plate: string): Promise<Picture[]> {
-  const hetu = hetuNow();
-  if (!hetu) return [];
   const all = await Promise.all(
     LIVE_CHANNELS.map(async (channel): Promise<Picture[]> => {
-      const url = await hetu.liveUrl(plate, channel).catch(() => null);
-      const frame = url ? await frameOf(url, 2) : null;
+      const frame = await firstLiveFrame(plate, channel);
       return frame ? [{ channel, at: new Date(), source: "LIVE", pictures: [frame] }] : [];
     }),
   );
   return all.flat();
 }
 
-/** Live pictures come from Hetu. Without it the bot has only the pictures of the alerts. */
+/** Until the video call of DriveSense is known, live pictures come from Hetu. Without it the bot has only the pictures of the alerts. */
 export const livePicturesReady = () => !!hetuNow();
 
 /** What the bot needs and does not have yet, in words for the page. */

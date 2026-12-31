@@ -25,12 +25,14 @@ export type AdmsHealth = {
   alerts: Map<string, AdmsAlert[]>;
   /** Vehicles of a database whose alerts could not be read: nothing may be said about their alerts. */
   alertsUnread: Set<string>;
+  /** Numbers of the alerts that DriveSense's team hid or took out. Hetu does not know that and still gives them. */
+  hidden: Set<string>;
   /** Accounts that did not answer. While there is one, a missing vehicle may still be in it. */
   failed: string[];
 };
 
 type PositionRow = { LicenseNum: string | null; DeviceNum: string | null; LastAt: string | null };
-type AlertRow = { AlarmNo: string | null; LicenseNum: string | null; AlarmType: string | null; At: string | null; Location: string | null };
+type AlertRow = { AlarmNo: string | null; LicenseNum: string | null; AlarmType: string | null; At: string | null; Location: string | null; Hidden?: number | null };
 
 /** Times are sent as text: the databases keep Pakistan time without a zone. */
 export const ADMS_POSITIONS_SQL = `SELECT v.LicenseNum, MAX(v.DeviceNum) AS DeviceNum, CONVERT(varchar(19), MAX(p.PositioningDateTime), 120) AS LastAt
@@ -38,11 +40,21 @@ FROM dbo.VehicleList v LEFT JOIN dbo.VehicleLatestPositionLatestData p ON p.Lice
 WHERE v.LicenseNum IS NOT NULL AND LTRIM(RTRIM(v.LicenseNum)) <> ''
 GROUP BY v.LicenseNum`;
 
-/** As in DriveSense, alerts that its team hid (Mask) or took out are left out. */
-export const admsAlertsSql = (types: number) => `SELECT AlarmNo, LicenseNum, AlarmType, CONVERT(varchar(19), StartDateTime, 120) AS At, Location
+/** Alerts that DriveSense's team hid (Mask) or took out are marked: they are never shown, also not when Hetu gives them. */
+export const admsAlertsSql = (types: number) => `SELECT AlarmNo, LicenseNum, AlarmType, CONVERT(varchar(19), StartDateTime, 120) AS At, Location,
+CASE WHEN ISNULL(Mask, 'N') = 'Y' OR ISNULL(IsDeleted, 0) <> 0 THEN 1 ELSE 0 END AS Hidden
 FROM dbo.VehicleAlarm
-WHERE StartDateTime >= CONVERT(datetime, @since, 120) AND AlarmType IN (${Array.from({ length: types }, (_, i) => `@t${i}`).join(", ")})
-AND ISNULL(Mask, 'N') <> 'Y' AND ISNULL(IsDeleted, 0) = 0`;
+WHERE StartDateTime >= CONVERT(datetime, @since, 120) AND AlarmType IN (${Array.from({ length: types }, (_, i) => `@t${i}`).join(", ")})`;
+
+/**
+ * One vehicle's alerts, Hetu first: what Hetu gives, then what only the database has. Each alert counts once, and an alert
+ * that was hidden in DriveSense stays hidden.
+ */
+export function hetuFirst(fresh: AdmsAlert[], own: AdmsAlert[], hidden: Set<string>): AdmsAlert[] {
+  const byNo = new Map<string, AdmsAlert>();
+  for (const a of [...fresh, ...own]) if (!hidden.has(a.alarmNo) && !byNo.has(a.alarmNo)) byNo.set(a.alarmNo, a);
+  return [...byNo.values()];
+}
 
 const pkDate = (s: string) => new Date(`${s.replace(" ", "T")}+05:00`);
 const seenAt = (r: NdDeviceReading | undefined) => (r?.state === "seen" ? r.at.getTime() : r ? 0 : -1);
@@ -52,7 +64,7 @@ export async function readAdmsHealth(alarmTypes: string[], since: string): Promi
   const accounts = hetuAccounts();
   if (!accounts.length) return null;
   const types = [...new Set(alarmTypes)];
-  const out: AdmsHealth = { readings: new Map(), alerts: new Map(), alertsUnread: new Set(), failed: [] };
+  const out: AdmsHealth = { readings: new Map(), alerts: new Map(), alertsUnread: new Set(), hidden: new Set(), failed: [] };
   for (const a of accounts) {
     const [positions, alerts] = await Promise.allSettled([
       hetuRead<PositionRow>(a.settings, ADMS_POSITIONS_SQL),
@@ -78,6 +90,10 @@ export async function readAdmsHealth(alarmTypes: string[], since: string): Promi
     for (const r of alerts.value) {
       const key = vehicleKey(r.LicenseNum ?? "");
       if (!key || !r.AlarmNo || !r.AlarmType || !r.At) continue;
+      if (r.Hidden) {
+        out.hidden.add(r.AlarmNo);
+        continue;
+      }
       const list = out.alerts.get(key) ?? [];
       list.push({ alarmNo: r.AlarmNo, vehicleNo: r.LicenseNum!.trim(), alarmType: r.AlarmType, at: r.At, location: r.Location?.trim() || null });
       out.alerts.set(key, list);

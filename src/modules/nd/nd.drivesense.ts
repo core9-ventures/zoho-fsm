@@ -26,6 +26,10 @@ async function fromHetu<T>(what: string, load: (h: NonNullable<ReturnType<typeof
   }
 }
 
+/** Alerts straight from Hetu, for any client. Undefined when Hetu is not set up or does not answer. `since` is Pakistan time. */
+export const hetuAlerts = (vehicleNos: string[], alarmTypes: string[], since: string): Promise<HetuAlert[] | undefined> =>
+  fromHetu("hetuAlerts", (h) => h.alerts(vehicleNos, alarmTypes, since, pkTime(new Date(Date.now() + 5 * 60_000))));
+
 /**
  * The live ND data from the DriveSense API (the .NET backend, NdDataController):
  *  - plants:       GET NdData/GetPlants
@@ -183,6 +187,19 @@ async function post<T>(path: string, payload: unknown, retried = false): Promise
   const body = (await res.json().catch(() => undefined)) as T | undefined;
   if (body === undefined) throw new DriveSenseError("DriveSense sent an answer it could not read.");
   return body;
+}
+
+/**
+ * The DriveSense call that gives the address of a camera's live video. Not known yet (asked from the DriveSense team):
+ * while this is null DriveSense gives no video and Hetu is asked. Fill it in and DriveSense is asked first.
+ */
+const LIVE_VIDEO_PATH: ((vehicleNo: string, channel: number) => string) | null = null as ((vehicleNo: string, channel: number) => string) | null;
+
+/** The live video of one camera from DriveSense, or null when it has none. */
+export async function driveSenseLiveUrl(vehicleNo: string, channel: number): Promise<string | null> {
+  if (!LIVE_VIDEO_PATH || !driveSenseConfigured()) return null;
+  const url = await get<unknown>(LIVE_VIDEO_PATH(vehicleNo, channel));
+  return typeof url === "string" && url ? url : null;
 }
 
 /** "YYYY-MM-DD HH:mm:ss" in Pakistan time, as the DriveSense alert endpoints expect. */

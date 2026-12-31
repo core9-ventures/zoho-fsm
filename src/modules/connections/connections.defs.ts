@@ -50,7 +50,7 @@ export const CONNECTIONS: ConnectionDef[] = [
   {
     key: "hetu",
     name: "Hetu API",
-    use: "Live pictures for the camera bot, and fresh alerts with their photos",
+    use: "Alerts of all clients, asked first, and live pictures for the camera bot",
     note: "Use an account of its own. A new sign-in may end the one DriveSense uses.",
     fields: [
       { key: "HETU_API_URL", label: "API address", placeholder: "https://api.hetuv2x.com" },
