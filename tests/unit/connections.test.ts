@@ -31,6 +31,18 @@ describe("connections", () => {
     expect(mergeValues(jt, {}, old).values).toEqual(old);
   });
 
+  it("takes Hetu with only an address, or with both the App ID and the secret", () => {
+    const hetu = connectionDef("hetu")!;
+    const url = { HETU_API_URL: "https://h.test" };
+    const own = { ...url, HETU_APP_CID: "id", HETU_APP_SECRET: "s" };
+    expect(mergeValues(hetu, url, null).missing).toEqual({});
+    expect(Object.keys(mergeValues(hetu, { ...url, HETU_APP_CID: "id" }, null).missing)).toEqual(["HETU_APP_SECRET"]);
+    expect(Object.keys(mergeValues(hetu, { ...url, HETU_APP_SECRET: "s" }, null).missing)).toEqual(["HETU_APP_CID"]);
+    expect(mergeValues(hetu, { ...url, HETU_APP_CID: "id" }, own)).toEqual({ values: own, missing: {} });
+    // Taking the App ID out goes back to the token of DriveSense, and the kept secret goes with it.
+    expect(mergeValues(hetu, url, own)).toEqual({ values: { ...url, HETU_APP_CID: "", HETU_APP_SECRET: "" }, missing: {} });
+  });
+
   it("asks for what is missing and for a real web address", () => {
     expect(Object.keys(mergeValues(ds, {}, null).missing)).toHaveLength(3);
     expect(mergeValues(ds, { ...saved, DRIVESENSE_API_URL: "a.test" }, null).missing).toHaveProperty("DRIVESENSE_API_URL");

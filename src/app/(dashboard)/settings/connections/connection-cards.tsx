@@ -82,6 +82,7 @@ export function ConnectionCards({ cards }: { cards: ConnectionCard[] }) {
                 Entered by {card.changedBy}, {card.changedAt}
               </p>
             )}
+            {def.apis && card.tokenFrom && <ApiDetails def={def} card={card} />}
             <div className="mt-auto flex flex-wrap gap-2 pt-1">
               <Button size="sm" variant={card.state === "off" ? "default" : "outline"} disabled={busy} onClick={() => setEditing(def.key)}>
                 {card.state === "off" ? "Set up" : "Change"}
@@ -119,6 +120,33 @@ export function ConnectionCards({ cards }: { cards: ConnectionCard[] }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+/** Where the token comes from, and the calls the app makes there. */
+function ApiDetails({ def, card }: { def: ConnectionDef; card: ConnectionCard }) {
+  return (
+    <div className="space-y-3 border-t pt-3 text-sm">
+      <p>
+        <span className="font-medium">Token</span>{" "}
+        <span className="text-muted-foreground">
+          {card.tokenFrom === "drivesense" ? "Taken from DriveSense, always the newest one" : "From this app's own Hetu account"}
+        </span>
+      </p>
+      <div className="space-y-1.5">
+        <h3 className="font-medium">APIs in use</h3>
+        <p className="text-muted-foreground text-xs break-all">{card.shown[def.fields[0].key]}</p>
+        <ul className="space-y-1.5">
+          {def.apis!.map((a) => (
+            <li key={a.path} className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-muted-foreground w-9 shrink-0 text-xs">{a.method}</span>
+              <code className="text-xs break-all">{a.path}</code>
+              <span className="text-muted-foreground text-xs">{a.use}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
@@ -172,7 +200,7 @@ function EditDialog({ def, card, onClose }: { def: ConnectionDef; card: Connecti
                 label={f.optional ? `${f.label} (optional)` : f.label}
                 htmlFor={f.key}
                 error={errors[f.key]?.[0]}
-                hint={f.secret && kept ? "Leave empty to keep the saved one." : f.hint}
+                hint={f.secret && kept && !(def.pair && !card.shown[def.pair[0]]) ? "Leave empty to keep the saved one." : f.hint}
               >
                 <Control
                   id={f.key}

@@ -7,5 +7,5 @@ export * from "./nd.idle";
 export * from "./nd.schema";
 export { ndSource, ndSourceIsLive } from "./nd.data";
 export { siteName, vehicleKey, type NdSite, type NdVehicle } from "./nd.source";
-export { DriveSenseError, signInToDriveSense } from "./nd.drivesense";
+export { DriveSenseError, hetuToken, signInToDriveSense } from "./nd.drivesense";
 export { createHetuClient, HetuError } from "./nd.hetu";

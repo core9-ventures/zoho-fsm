@@ -20,6 +20,10 @@ export type ConnectionDef = {
   fields: ConnectionField[];
   /** Server settings that belong to the server's own login and must not mix with a saved one. */
   clears?: string[];
+  /** Two optional fields that only work as a pair: both filled in, or both empty. The second one is the secret. */
+  pair?: [string, string];
+  /** What the app calls there, shown on the card. */
+  apis?: { method: "GET" | "POST"; path: string; use: string }[];
 };
 
 const adms = (key: string, name: string, clients: string, prefix: string): ConnectionDef => ({
@@ -50,13 +54,20 @@ export const CONNECTIONS: ConnectionDef[] = [
     key: "hetu",
     name: "Hetu API",
     use: "Fresh alerts with their photos, straight from the devices",
-    note: "Use an account of its own. A new sign-in may end the one DriveSense uses.",
+    note: "Only the address is needed: the token is taken from DriveSense. Fill in the App ID and the App secret only if this app has a Hetu account of its own.",
     fields: [
       { key: "HETU_API_URL", label: "API address", placeholder: "https://api.hetuv2x.com" },
-      { key: "HETU_APP_CID", label: "App ID (appCid)" },
-      { key: "HETU_APP_SECRET", label: "App secret (appSecret)", secret: true },
+      { key: "HETU_APP_CID", label: "App ID (appCid)", optional: true, hint: "Leave empty to use the token of DriveSense." },
+      { key: "HETU_APP_SECRET", label: "App secret (appSecret)", secret: true, optional: true },
     ],
     clears: ["HETU_LOGIN_PATH"],
+    pair: ["HETU_APP_CID", "HETU_APP_SECRET"],
+    apis: [
+      { method: "GET", path: "alarm/commonAlarm/list", use: "Alerts of the vehicles" },
+      { method: "GET", path: "alarm/asAlarm/list", use: "Safety alerts of the vehicles" },
+      { method: "GET", path: "alarm/file/list", use: "Photos and videos of an alert" },
+      { method: "POST", path: "device/list", use: "Devices, only for the test here" },
+    ],
   },
   adms("adms-ul", "ADMS Unilever", "Unilever, Allied, KKC and Haq", "HETU_SQL"),
   adms("adms-mg", "ADMS Magnum", "Magnum", "HETU_SQL_MAGNUM"),
@@ -102,6 +113,13 @@ export function mergeValues(def: ConnectionDef, typed: Values, saved: Values | n
     if (f !== address) values[f.key] = clean(f.key) || (f.secret && same ? (saved?.[f.key] ?? "") : "");
     if (!values[f.key] && !f.optional) missing[f.key] = f.secret && saved && !same ? "The address is new, so enter this again." : "Fill this in.";
   }
+  if (def.pair) {
+    const [id, secret] = def.pair;
+    // Without the ID the kept secret is of no use, so it goes too.
+    if (!values[id] && !clean(secret)) values[secret] = "";
+    if (values[id] && !values[secret]) missing[secret] = "Fill this in too, or leave both empty.";
+    if (!values[id] && values[secret]) missing[id] = "Fill this in too, or leave both empty.";
+  }
   if (url && address.key.endsWith("_URL") && !/^https?:\/\/[^\s/]+/i.test(url)) missing[address.key] = "Start with https://";
   return { values, missing };
 }
@@ -116,4 +134,6 @@ export type ConnectionCard = {
   changedBy: string | null;
   changedAt: string | null;
   test: { ok: boolean; note: string; at: string } | null;
+  /** Hetu only: where its token comes from. */
+  tokenFrom?: "drivesense" | "own";
 };
