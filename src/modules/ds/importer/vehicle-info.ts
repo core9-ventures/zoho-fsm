@@ -107,10 +107,10 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
   const byGroup = new Set<string>();
   for (const r of rows) {
     const t = groupTarget(r.group, r.account);
-    // A client that was deleted in the portal is not made again.
-    if (!t || clients.deleted.has(t.customerId)) skipped[r.group] = (skipped[r.group] ?? 0) + 1;
+    const moved = t && nowAt(t.customerId, r.plate);
+    // A client that was deleted in the portal is not made again. Its vehicles that were moved to another client go on.
+    if (!t || (!moved && clients.deleted.has(t.customerId))) skipped[r.group] = (skipped[r.group] ?? 0) + 1;
     else {
-      const moved = nowAt(t.customerId, r.plate);
       if (!moved) byGroup.add(t.customerId);
       const key = moved ?? t.customerId;
       byClient.set(key, [...(byClient.get(key) ?? []), r]);

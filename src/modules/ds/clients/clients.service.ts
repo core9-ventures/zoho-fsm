@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { CurrentUser } from "@/lib/ds/auth";
-import { systemDb, withAuditNote } from "@/lib/ds/db";
+import { systemDb, systemTx, withAuditNote } from "@/lib/ds/db";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/ds/errors";
 import { OPEN_WORK_ORDER_STATUSES } from "@/lib/statuses";
 
@@ -34,6 +34,13 @@ async function clientFor(u: CurrentUser, id: string, deleted = false) {
   if (!c) throw new NotFoundError("Client", id);
   return c;
 }
+
+/** Two people closing the last two clients together: the second one waits here, and then finds only one left. */
+const oneAtATime = <T>(u: CurrentUser, fn: () => Promise<T>) =>
+  systemTx("close a client", u.id, async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`close-client:${u.client.companyId}`}))`;
+    return fn();
+  });
 
 /** Somebody must always have a client to open. */
 async function notTheLast(u: CurrentUser, id: string) {
@@ -99,21 +106,28 @@ export const clientsService = {
   /** Archives a client (nobody can open it, its data stays) or brings it back. */
   async setActive(u: CurrentUser, id: string, isActive: boolean) {
     const c = await clientFor(u, id);
-    if (!isActive) await notTheLast(u, id);
-    return withAuditNote({ action: isActive ? "Restored a client" : "Archived a client", label: c.name, byName: u.fullName }, () =>
-      db(u).customer.update({ where: { id }, data: { isActive, updatedById: u.id } }),
-    );
+    const save = () =>
+      withAuditNote({ action: isActive ? "Restored a client" : "Archived a client", label: c.name, byName: u.fullName }, () =>
+        db(u).customer.update({ where: { id }, data: { isActive, updatedById: u.id } }),
+      );
+    if (isActive) return save();
+    return oneAtATime(u, async () => {
+      await notTheLast(u, id);
+      return save();
+    });
   },
 
   /** Takes a client out of the whole app. Its records stay in the database untouched, so `undelete` brings all of it back. */
   async remove(u: CurrentUser, id: string) {
     const c = await clientFor(u, id);
-    await notTheLast(u, id);
     const open = await db(u).workOrder.count({ where: { companyId: u.client.companyId, customerId: id, status: { in: OPEN_WORK_ORDER_STATUSES } } });
     if (open) throw new ConflictError(`${c.name} has ${open} open work order${open === 1 ? "" : "s"}. Complete or cancel ${open === 1 ? "it" : "them"} first.`);
-    return withAuditNote({ action: "Deleted a client", label: c.name, byName: u.fullName }, () =>
-      db(u).customer.update({ where: { id }, data: { isActive: false, deletedAt: new Date(), updatedById: u.id } }),
-    );
+    return oneAtATime(u, async () => {
+      await notTheLast(u, id);
+      return withAuditNote({ action: "Deleted a client", label: c.name, byName: u.fullName }, () =>
+        db(u).customer.update({ where: { id }, data: { isActive: false, deletedAt: new Date(), updatedById: u.id } }),
+      );
+    });
   },
 
   async undelete(u: CurrentUser, id: string) {
