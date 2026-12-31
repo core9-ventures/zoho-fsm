@@ -190,8 +190,8 @@ async function post<T>(path: string, payload: unknown, retried = false): Promise
 }
 
 /**
- * The DriveSense call that gives the address of a camera's live video. Not known yet (asked from the DriveSense team):
- * while this is null DriveSense gives no video and Hetu is asked. Fill it in and DriveSense is asked first.
+ * The DriveSense call that gives the address of a camera's live video. DriveSense has none: its own website asks Hetu
+ * (video/monitor/realtimeUrl), as we do. Should DriveSense get one, fill it in here and it is asked first.
  */
 const LIVE_VIDEO_PATH: ((vehicleNo: string, channel: number) => string) | null = null as ((vehicleNo: string, channel: number) => string) | null;
 

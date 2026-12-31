@@ -54,6 +54,10 @@ export const SCENES: Record<string, Scene[]> = {
     look(rows, "One vehicle per line", "You see when it was last online, its last alert, and what you can do about it."),
     look('[aria-label="Vehicle health bot"]', "The bot helps", "It writes the message for each transporter, ready to copy, and prepares the next step. Anything big waits for your approval."),
   ],
+  "/tower/live": [
+    look('[aria-label="Vehicles to watch"]', "Pick a vehicle", "Vehicles that are online come first. You can try one that is offline, but its cameras may not answer."),
+    see("Watch live", "Watch live", "Tick the cameras you need, then press this. The video uses the vehicle's SIM data, so press Stop when you have seen enough."),
+  ],
   "/tower/safety": [
     look('[aria-label="Safety lists"]', "Alerts, vehicles, follow-ups", "Start with the alerts, then look at the vehicles with the most risk."),
     look('[aria-label="Severity"]', "Serious ones first", "Choose High to see only the dangerous alerts."),

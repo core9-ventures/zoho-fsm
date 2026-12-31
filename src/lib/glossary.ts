@@ -357,6 +357,13 @@ export const FIELDS: Record<string, string> = {
 
 /** Words that mean something else on one screen (and the screens under it). The longest address wins. */
 export const SCREEN_WORDS: Record<string, { buttons?: Record<string, string>; fields?: Record<string, string>; tiles?: Record<string, string> }> = {
+  "/tower/live": {
+    buttons: {
+      "watch live": "Opens the ticked cameras. This uses the vehicle's SIM data.",
+      "watch again": "Opens this camera again. This uses the vehicle's SIM data.",
+      stop: "Closes all cameras, so no more SIM data is used.",
+    },
+  },
   "/nd/redo": {
     buttons: {
       start: "Tells the others that you are working on this device.",

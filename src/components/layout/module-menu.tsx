@@ -7,7 +7,7 @@ import {
   Bell, BellOff, Boxes, Building2, CalendarRange, Camera, ChartColumn, ChevronDown, CircleCheck, CirclePause, ClipboardCheck, ClipboardList, ClipboardPen, Contact, Cpu, FileInput,
   FilePen, FileText, Gauge, HeartPulse, History, House, Images, Inbox, KeyRound, LayoutGrid, ListChecks, Map as MapIcon, MapPin, MessagesSquare, Package, PackageOpen,
   PanelLeftClose, PanelLeftOpen, Plug, Plus, RadioTower, Receipt, Repeat, Route, Settings, ShieldAlert, Smartphone, SlidersHorizontal, Tag, TrendingUp, Truck, Undo2, UserCheck,
-  Users, Wrench, Zap, type LucideIcon,
+  Users, Video, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 import { HoverCard } from "radix-ui";
 import { SwapIcon } from "@/components/swap-icon";
@@ -37,6 +37,7 @@ const SCREEN_ICONS: Record<string, LucideIcon> = {
   "/dashboard": ChartColumn,
   "/ds/dashboard": Gauge,
   "/tower/health": HeartPulse,
+  "/tower/live": Video,
   "/tower/safety": ShieldAlert,
   "/tower/trends": TrendingUp,
   "/nd/home": ListChecks,
