@@ -13,6 +13,7 @@ import { rememberSites, vehicleKey, type NdSite, type NdTripStart, type NdVehicl
  */
 /** The Hetu client, with the token borrowed from DriveSense unless .env gives Hetu's own app ID and secret. */
 const hetuClient = () => hetu(driveSenseConfigured() ? hetuToken : null);
+export const hetuNow = hetuClient;
 
 async function fromHetu<T>(what: string, load: (h: NonNullable<ReturnType<typeof hetu>>) => Promise<T>): Promise<T | undefined> {
   const h = hetuClient();
@@ -24,6 +25,10 @@ async function fromHetu<T>(what: string, load: (h: NonNullable<ReturnType<typeof
     return undefined;
   }
 }
+
+/** Alerts straight from Hetu, for any client. Undefined when Hetu is not set up or does not answer. `since` is Pakistan time. */
+export const hetuAlerts = (vehicleNos: string[], alarmTypes: string[], since: string): Promise<HetuAlert[] | undefined> =>
+  fromHetu("hetuAlerts", (h) => h.alerts(vehicleNos, alarmTypes, since, pkTime(new Date(Date.now() + 5 * 60_000))));
 
 /**
  * The live ND data from the DriveSense API (the .NET backend, NdDataController):
@@ -182,6 +187,19 @@ async function post<T>(path: string, payload: unknown, retried = false): Promise
   const body = (await res.json().catch(() => undefined)) as T | undefined;
   if (body === undefined) throw new DriveSenseError("DriveSense sent an answer it could not read.");
   return body;
+}
+
+/**
+ * The DriveSense call that gives the address of a camera's live video. DriveSense has none: its own website asks Hetu
+ * (video/monitor/realtimeUrl), as we do. Should DriveSense get one, fill it in here and it is asked first.
+ */
+const LIVE_VIDEO_PATH: ((vehicleNo: string, channel: number) => string) | null = null as ((vehicleNo: string, channel: number) => string) | null;
+
+/** The live video of one camera from DriveSense, or null when it has none. */
+export async function driveSenseLiveUrl(vehicleNo: string, channel: number): Promise<string | null> {
+  if (!LIVE_VIDEO_PATH || !driveSenseConfigured()) return null;
+  const url = await get<unknown>(LIVE_VIDEO_PATH(vehicleNo, channel));
+  return typeof url === "string" && url ? url : null;
 }
 
 /** "YYYY-MM-DD HH:mm:ss" in Pakistan time, as the DriveSense alert endpoints expect. */
@@ -395,14 +413,15 @@ export type DsAlert = {
  * for processed and not processed alerts (POST Alert/GetNDSafetyLedgerDetailsByAlarmTypeAndLicenseNum and
  * Alert/GetSafetyLedgerDetailsByAlarmTypeAndLicenseNum). Vehicles go 100 at a time. Kept for 2 minutes.
  */
-async function alertList(vehicleNos: string[], alarmTypes: string[], since: string): Promise<DsAlert[]> {
+async function alertList(vehicleNos: string[], alarmTypes: string[], since: string, until?: string): Promise<DsAlert[]> {
   if (!vehicleNos.length || !alarmTypes.length) return [];
-  if (!hetuClient()) return dsAlertList(vehicleNos, alarmTypes, since);
+  if (!hetuClient()) return dsAlertList(vehicleNos, alarmTypes, since, until);
   // Hetu for the alerts; DriveSense alongside for the team's "Tampered" marks (and any alert Hetu missed).
   const [fresh, ds] = await Promise.allSettled([
-    fromHetu("alertList", (h) => h.alerts(vehicleNos, alarmTypes, since, pkTime(new Date(Date.now() + 5 * 60_000)))),
-    dsAlertList(vehicleNos, alarmTypes, since),
+    fromHetu("alertList", (h) => h.alerts(vehicleNos, alarmTypes, since, until ?? pkTime(new Date(Date.now() + 5 * 60_000)))),
+    dsAlertList(vehicleNos, alarmTypes, since, until),
   ]);
+  if (until && ds.status === "rejected") throw ds.reason;
   const hetuRows = fresh.status === "fulfilled" ? fresh.value : undefined;
   if (!hetuRows) {
     if (ds.status === "rejected") throw ds.reason;
@@ -425,8 +444,8 @@ async function alertList(vehicleNos: string[], alarmTypes: string[], since: stri
 }
 
 /** The DriveSense alert list (both ledgers). */
-async function dsAlertList(vehicleNos: string[], alarmTypes: string[], since: string): Promise<DsAlert[]> {
-  const key = `alerts:${since}:${[...alarmTypes].sort().join(",")}:${[...vehicleNos].sort().join(",")}`;
+async function dsAlertList(vehicleNos: string[], alarmTypes: string[], since: string, until?: string): Promise<DsAlert[]> {
+  const key = `alerts:${since}:${until ?? ""}:${[...alarmTypes].sort().join(",")}:${[...vehicleNos].sort().join(",")}`;
   return cached(key, 2 * 60_000, async () => {
     type Row = {
       alarmNo?: string | null;
@@ -437,7 +456,7 @@ async function dsAlertList(vehicleNos: string[], alarmTypes: string[], since: st
       alarmSubType?: string | null;
       location?: string | null;
     };
-    const end = pkTime(new Date(Date.now() + 5 * 60_000));
+    const end = until ?? pkTime(new Date(Date.now() + 5 * 60_000));
     const calls: Promise<Row[]>[] = [];
     for (let i = 0; i < vehicleNos.length; i += 100) {
       const licenseNum = vehicleNos.slice(i, i + 100);
@@ -450,7 +469,8 @@ async function dsAlertList(vehicleNos: string[], alarmTypes: string[], since: st
           );
     }
     const answers = await Promise.allSettled(calls);
-    if (answers.every((a) => a.status === "rejected")) throw (answers[0] as PromiseRejectedResult).reason;
+    const failed = answers.filter((a) => a.status === "rejected");
+    if (until ? failed.length : failed.length === answers.length) throw failed[0].reason;
     const byNo = new Map<string, DsAlert>();
     for (const a of answers) {
       if (a.status !== "fulfilled") continue;

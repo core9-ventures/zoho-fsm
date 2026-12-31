@@ -1,0 +1,179 @@
+/* =====================================================================================================================
+   How the app answers a press. Shared by every page and design; the script part is components/motion.tsx.
+   Everything that moves is inside "no-preference", so people who ask for less movement get none.
+   ===================================================================================================================== */
+
+/* Small buttons take a press a little outside their edge, so they are easier to hit. In a layer: a class still wins. */
+@layer base {
+  [data-slot="button"] {
+    position: relative;
+  }
+}
+[data-slot="button"]:is([data-size="xs"], [data-size="sm"], [data-size="icon-xs"], [data-size="icon-sm"], [data-size="icon"])::before {
+  content: "";
+  position: absolute;
+  inset: -4px -2px;
+}
+
+/* Two signs in one place: the one that goes blurs out while the other comes in (components/swap-icon.tsx). */
+.swap-icon {
+  display: inline-grid;
+  place-items: center;
+}
+.swap-icon > * {
+  grid-area: 1 / 1;
+}
+.swap-icon:not([data-on="true"]) > :last-child,
+.swap-icon[data-on="true"] > :first-child {
+  opacity: 0;
+  filter: blur(4px);
+  scale: 0.6;
+}
+
+/* While a dialog is open, only the dialog is sharp. */
+:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"]) {
+  backdrop-filter: blur(3px);
+}
+
+/* The menu entry you pressed is lit at once, before its page is there (components/layout/loading-bar.tsx). */
+:is([data-side-menu], nav[aria-label="Modules"]) a[data-going] {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .swap-icon > * {
+    transition:
+      opacity 0.2s ease,
+      filter 0.2s ease,
+      scale 0.2s ease;
+  }
+  [data-slot="button"]:active:not(:disabled) {
+    scale: 0.97;
+  }
+
+  /* A page that takes longer than a moment: the old one steps back, so it is clear that something is on its way. */
+  main {
+    transition: opacity 0.25s ease;
+  }
+  html[data-waiting] main {
+    opacity: 0.55;
+  }
+
+  /* A dialog grows out of the button that opened it. */
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+    transform-origin: calc(var(--from-x, 50vw) - 50vw + 50%) calc(var(--from-y, 50vh) - 50vh + 50%);
+  }
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="open"] {
+    --tw-enter-scale: 0.55;
+    animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  /* A box that opens unfolds from its own line. The menu's sections are open from the start, so they stay still. */
+  main details {
+    interpolate-size: allow-keywords;
+  }
+  main details[open]::details-content {
+    animation: unfold 0.24s ease-out;
+  }
+  .unfold {
+    interpolate-size: allow-keywords;
+    animation: unfold 0.24s ease-out;
+  }
+
+  /* Charts are uncovered in the direction they are read. */
+  .reveal-x,
+  .reveal-up {
+    mask-repeat: no-repeat;
+    animation: reveal 0.7s ease-out backwards;
+  }
+  .reveal-x {
+    mask-image: linear-gradient(90deg, #000 60%, transparent 80%);
+    mask-size: 300% 100%;
+    --hidden: 100% 0;
+  }
+  .reveal-up {
+    mask-image: linear-gradient(0deg, #000 60%, transparent 80%);
+    mask-size: 100% 300%;
+    --hidden: 0 0;
+    --shown: 0 100%;
+  }
+
+  /* The Assistant is thinking: a light runs over the word, and the dots come one after the other. */
+  .thinking {
+    background: linear-gradient(90deg, var(--muted-foreground) 40%, var(--primary) 50%, var(--muted-foreground) 60%) 100% 0 / 300% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: thinking 2s linear infinite;
+  }
+  .thinking-dots > i {
+    font-style: normal;
+    animation: thinking-dot 1.4s ease-in-out infinite;
+  }
+  .thinking-dots > :nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .thinking-dots > :nth-child(3) {
+    animation-delay: 0.4s;
+  }
+
+  /* The tick of a success message beats once. */
+  [data-sonner-toast][data-type="success"] [data-icon] {
+    border-radius: 999px;
+    animation: tick-beat 0.6s ease-out 0.15s;
+  }
+
+  /* Sun and moon: next-themes stops transitions while the theme changes, an animation still runs. */
+  html:not(.dark) .theme-sun,
+  html.dark .theme-moon {
+    animation: icon-in 0.28s ease-out;
+  }
+}
+
+@keyframes unfold {
+  from {
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+  }
+  to {
+    height: auto;
+    overflow: clip;
+  }
+}
+@keyframes reveal {
+  from {
+    mask-position: var(--hidden);
+  }
+  to {
+    mask-position: var(--shown, 0 0);
+  }
+}
+@keyframes thinking {
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes thinking-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.2;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes tick-beat {
+  40% {
+    scale: 1.3;
+    box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 22%, transparent);
+  }
+}
+@keyframes icon-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    scale: 0.5;
+  }
+}

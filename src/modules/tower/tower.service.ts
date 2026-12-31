@@ -4,13 +4,15 @@ import { createDb, systemDb, tenantContext, type AppDb } from "@/lib/db";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { dateOrNull } from "@/lib/validation";
-import { readAdmsHealth, type AdmsAlert, type AdmsHealth } from "@/modules/ds/integrations/adms-health";
+import { hetuFirst, readAdmsHealth, type AdmsAlert, type AdmsHealth } from "@/modules/ds/integrations/adms-health";
 import { hetuAccounts } from "@/modules/ds/integrations/hetu-sql";
 import { NOT_REMOVED } from "@/modules/ds/vehicles/vehicles.rules";
 import { ndSource, ndSourceIsLive } from "@/modules/nd/nd.data";
+import { hetuAlerts } from "@/modules/nd/nd.drivesense";
 import type { NdDeviceReading } from "@/modules/nd/nd.fixed";
 import { ND_SILENT_TYPES } from "@/modules/nd/nd.schema";
 import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
+import { CAMERA_ISSUES } from "./camera.rules";
 import {
   CAMERA_TYPE,
   CASE_STAGES,
@@ -30,8 +32,9 @@ import type { moveCaseSchema, openCaseSchema, outSchema, reviewSchema } from "./
 
 /**
  * Control tower. The worker reads every vehicle of the register once an hour and stores the answer; the pages show what
- * is stored. Each vehicle is read from its own ADMS database; one that is in none of them is asked from DriveSense and
- * Hetu. Nothing is ever written to any of them.
+ * is stored. Alerts are asked from Hetu first, for every client; the vehicle's own ADMS database adds what Hetu does not
+ * have, and is the only source when Hetu does not answer. When a vehicle was last online comes from its ADMS database.
+ * One that is in no database is asked from Hetu and DriveSense. Nothing is ever written to any of them.
  */
 
 const HOUR = 3_600_000;
@@ -46,7 +49,7 @@ const companyOf = (user: CurrentUser) => {
 };
 
 /** The vehicles the tower follows: the register, without removed vehicles and deleted or inactive customers. */
-const following = (companyId: string) => ({
+export const following = (companyId: string) => ({
   companyId,
   ...NOT_REMOVED,
   plate: { not: "" },
@@ -72,7 +75,8 @@ const log = (db: AppDb, user: CurrentUser, entityType: string, entityId: string,
 export type TowerRead = { vehicles: number; noAnswer: number; notFound: number; alerts: number; alertsFailed: number };
 
 /** Reads every followed vehicle once. No answer is stored as an error and never as offline. `adms`: null when no database is set up. */
-async function read(db: AppDb, companyId: string, adms: AdmsHealth | null = null): Promise<TowerRead> {
+async function read(db: AppDb, companyId: string, adms: AdmsHealth | null = null, askHetu = hetuAlerts): Promise<TowerRead> {
+  let hetuAnswers = true;
   const sum: TowerRead = { vehicles: 0, noAnswer: 0, notFound: 0, alerts: 0, alertsFailed: 0 };
   const all = (
     await db.vehicle.findMany({ where: following(companyId), select: { id: true, plate: true, tower: true }, orderBy: { id: "asc" } })
@@ -84,11 +88,12 @@ async function read(db: AppDb, companyId: string, adms: AdmsHealth | null = null
     // DriveSense is asked only for the vehicles that the databases do not have, and only when it is connected (its stand-in is sample data).
     const askDs = !adms || ndSourceIsLive();
     const plates = askDs ? [...new Set(batch.filter((v) => !adms?.readings.has(vehicleKey(v.plate))).map((v) => v.plate.trim()))] : [];
+    const own = [...new Set(batch.filter((v) => adms?.readings.has(vehicleKey(v.plate))).map((v) => v.plate.trim()))];
     const now = new Date();
     // From the oldest alert reading of this batch, with two hours over; at least 48 hours for a vehicle never read.
     const oldest = Math.min(...batch.map((v) => v.tower?.alertsReadAt?.getTime() ?? now.getTime() - TOWER_HOURS * HOUR));
     const hours = Math.min(7 * 24, Math.ceil((now.getTime() - oldest) / HOUR) + 2);
-    const [readings, alerts, faults] = await Promise.all([
+    const [readings, alerts, faults, fresh] = await Promise.all([
       plates.length ? ndSource.deviceReadings(plates) : new Map<string, NdDeviceReading>(),
       !plates.length ? [] : ndSource.alertList(plates, ND_SILENT_TYPES, pkTimeAgo(hours * 60)).catch((err) => {
         logger.warn({ err, companyId }, "tower.alerts_not_read");
@@ -99,7 +104,15 @@ async function read(db: AppDb, companyId: string, adms: AdmsHealth | null = null
         logger.warn({ err, companyId }, "tower.faults_not_read");
         return [];
       }),
+      own.length && hetuAnswers ? askHetu(own, [...ND_SILENT_TYPES, ...FAULT_KEYS], pkTimeAgo(hours * 60)) : undefined,
     ]);
+    // Not asked again in this reading: every batch would wait for the same silence.
+    if (own.length && !fresh) hetuAnswers = false;
+    const freshByKey = new Map<string, AdmsAlert[]>();
+    for (const a of fresh ?? []) {
+      const key = vehicleKey(a.vehicleNo);
+      freshByKey.set(key, [...(freshByKey.get(key) ?? []), a]);
+    }
     const byKey = new Map<string, AdmsAlert[]>();
     for (const a of alerts ?? []) {
       const key = vehicleKey(a.vehicleNo);
@@ -122,10 +135,11 @@ async function read(db: AppDb, companyId: string, adms: AdmsHealth | null = null
         continue;
       }
       readings.set(key, own);
-      const mine = adms?.alerts.get(key) ?? [];
+      const mine = hetuFirst(freshByKey.get(key) ?? [], adms?.alerts.get(key) ?? [], adms?.hidden ?? new Set());
       byKey.set(key, mine.filter((a) => !FAULTS.has(a.alarmType)));
       faultsByKey.set(key, mine.filter((a) => FAULTS.has(a.alarmType)));
-      if (!adms?.alertsUnread.has(key)) alertsRead.add(key);
+      // Hetu finding nothing is no proof while the database is unread: its account may not know this vehicle.
+      if (!adms?.alertsUnread.has(key) || freshByKey.has(key)) alertsRead.add(key);
     }
 
     for (const v of batch) {
@@ -167,7 +181,7 @@ async function read(db: AppDb, companyId: string, adms: AdmsHealth | null = null
 export type TowerFilter = { customerId?: string; search?: string; keep?: (v: { fleet: string | null; transporter: string | null }) => boolean };
 
 /** The followed vehicles of a view, for the tables that only know the vehicle. */
-async function vehiclesOf(db: AppDb, user: CurrentUser, f: TowerFilter) {
+export async function vehiclesOf(db: AppDb, user: CurrentUser, f: TowerFilter) {
   const where = { ...following(companyOf(user)), ...(f.customerId && { customerId: f.customerId }) };
   if (!f.keep) return where;
   const all = await db.vehicle.findMany({ where, select: { id: true, fleet: true, transporter: true } });
@@ -180,7 +194,12 @@ async function health(db: AppDb, user: CurrentUser, f: TowerFilter = {}) {
   const [vehicles, blocks] = await Promise.all([
     db.vehicle.findMany({
       where: { ...following(companyId), ...(f.customerId && { customerId: f.customerId }) },
-      select: { ...vehicleSelect, tower: true },
+      select: {
+        ...vehicleSelect,
+        tower: true,
+        // What the camera bot found, without what a person called wrong.
+        cameraChecks: { where: { state: { in: CAMERA_ISSUES }, OR: [{ review: null }, { review: "RIGHT" }] }, orderBy: { channel: "asc" as const } },
+      },
       orderBy: { plate: "asc" },
     }),
     db.towerAlert.groupBy({
@@ -202,14 +221,14 @@ async function health(db: AppDb, user: CurrentUser, f: TowerFilter = {}) {
       const state: HealthState = healthOf(v.tower);
       const cam = state === "OUT" ? undefined : blocked.get(v.id);
       const faults = state === "OUT" ? [] : faultsOf(broken.get(v.id) ?? []);
-      return { ...v, state, blocked: cam?._count ?? 0, blockedAt: cam?._max.at ?? null, faults };
+      return { ...v, state, cameras: state === "OUT" ? [] : v.cameraChecks, blocked: cam?._count ?? 0, blockedAt: cam?._max.at ?? null, faults };
     });
 }
 export type TowerVehicleRow = Awaited<ReturnType<typeof health>>[number];
 
-async function followed(db: AppDb, user: CurrentUser, vehicleId: string) {
+export async function followed(db: AppDb, user: CurrentUser, vehicleId: string) {
   const v = await db.vehicle.findFirst({ where: { ...following(companyOf(user)), id: vehicleId }, include: { tower: true } });
-  if (!v) throw new NotFoundError("This vehicle is not in the register.");
+  if (!v) throw new NotFoundError("This vehicle");
   return v;
 }
 

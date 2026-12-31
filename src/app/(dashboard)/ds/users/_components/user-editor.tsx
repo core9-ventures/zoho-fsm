@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Copy, KeyRound, Loader2 } from "lucide-react";
+import { KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { CopyButton } from "@/components/copy-button";
 import { Field, NativeSelect } from "@/components/forms/field";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -55,14 +56,7 @@ function PasswordShown({ email, password, onClose }: { email: string; password: 
         </DialogHeader>
         <div className="flex items-center gap-2">
           <code className="bg-muted rounded px-3 py-2 font-mono text-lg">{password}</code>
-          <Button
-            size="icon"
-            variant="outline"
-            aria-label="Copy"
-            onClick={() => navigator.clipboard.writeText(password).then(() => toast.success("Copied"))}
-          >
-            <Copy />
-          </Button>
+          <CopyButton text={password} size="icon" variant="outline" aria-label="Copy" />
         </div>
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>

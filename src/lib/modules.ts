@@ -40,12 +40,14 @@ export const MODULES: MenuModule[] = [
   },
   {
     key: "tower",
-    label: "Monitoring",
-    hint: "Is every vehicle online and driven safely?",
+    label: "Control tower",
+    hint: "Live monitoring of vehicle health, safety and trends",
     icon: "tower",
     pages: [
       { key: "tower/health", label: "Vehicle health", hint: "Connectivity, alerting and camera status", tabs: [fsm("Vehicle health", "/tower/health")] },
+      { label: "Live video", hint: "Watch a vehicle's cameras live", tabs: [fsm("Live video", "/tower/live")] },
       { key: "tower/safety", label: "Safety alerts", hint: "Driving alerts, risk levels and follow-up", tabs: [fsm("Safety alerts", "/tower/safety")] },
+      { key: "tower/trends", label: "Trend analysis", hint: "Is driving getting safer, month by month?", tabs: [fsm("Trend analysis", "/tower/trends")] },
     ],
   },
   // ND, Nestlé's own service: each function is a button of its own. Their keys start with "nd-" (menu.ts gives them a tab of their own).
@@ -261,6 +263,7 @@ export const MODULES: MenuModule[] = [
         tabs: [fsm("Users", "/users"), fsm("Roles", "/roles"), ds("Client access", "users")],
       },
       { label: "Connections", hint: "Logins of the systems we read from", tabs: [fsm("Connections", "/settings/connections")] },
+      { label: "Scheduled emails", hint: "Reports sent to chosen people", tabs: [fsm("Scheduled emails", "/settings/emails")] },
       {
         key: "settings/admin",
         label: "Administration",

@@ -3,14 +3,14 @@ import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 import { dbFor, type CurrentUser } from "@/lib/ds/auth";
 import { ownershipOptions } from "@/lib/ds/clients";
-import { systemDb, withAuditNote } from "@/lib/ds/db";
+import { systemDb, withAuditNote, type AppDb } from "@/lib/ds/db";
 import { BadRequestError } from "@/lib/ds/errors";
 import { parseCsv } from "@/modules/ds/boards";
 import { devicesService } from "@/modules/ds/devices";
 import { CAMS, CITY_REGION } from "@/modules/ds/fleet/derive";
-import { loadFleet } from "@/modules/ds/fleet";
+import { loadFleet, type Fleet } from "@/modules/ds/fleet";
 import { recordsService } from "@/modules/ds/records";
-import { checkRows, IMPORT, type Area } from "./bulk.rules";
+import { checkRows, IMPORT, isPast, type Area } from "./bulk.rules";
 
 const COMMON_HW = ["GPS", "SIM", "SD Card", "Harness"];
 const norm = (s: unknown) =>
@@ -71,7 +71,12 @@ export async function preview(user: CurrentUser, area: Area, file: File) {
 export async function runImport(user: CurrentUser, area: Area, file: File) {
   const { checked, fleet } = await preview(user, area, file);
   const ok = checked.filter((c) => c.status === "Valid");
+  // Oldest first, so that a later row of the same vehicle finds what the earlier one did.
+  if (area === "Installations") ok.sort((a, b) => a.row.Date.localeCompare(b.row.Date));
   const db = dbFor(user);
+  const last = area === "Installations" ? await lastDays(db, fleet) : new Map<string, string>();
+  let now = fleet;
+  let history = 0;
   const batch = `imp-${randomUUID().slice(0, 8)}`;
   const why = `Bulk import ${batch}`;
   let n = 0;
@@ -154,7 +159,13 @@ export async function runImport(user: CurrentUser, area: Area, file: File) {
         );
       } else {
         // Installations / Services: a submitted record from the sheet; installations run their device effects.
-        const v = fleet.vmap[norm(r["Vehicle Number"])];
+        const v = now.vmap[norm(r["Vehicle Number"])];
+        const past =
+          area === "Installations" &&
+          isPast(
+            { type: r["Activity Type"], vid: v.id, date: r.Date, device: r["Device Serial"], newDevice: r["New Device Serial"] ?? "" },
+            { vehicle: v, device: (s) => now.dmap[s], last: (id) => last.get(id) ?? "" },
+          );
         const rec = await withAuditNote(
           {
             action: "Imported record",
@@ -189,11 +200,16 @@ export async function runImport(user: CurrentUser, area: Area, file: File) {
                 source: "PORTAL",
                 submittedAt: new Date(),
                 submittedBy: user.fullName,
-                extra: { importBatch: batch },
+                extra: { importBatch: batch, ...(past && { history: true }) },
               },
             }),
         );
-        if (area === "Installations") await recordsService.applyEffects(db, user, await loadFleet(user), rec);
+        if (past) history++;
+        else if (area === "Installations") {
+          await recordsService.applyEffects(db, user, await loadFleet(user), rec);
+          now = await loadFleet(user);
+        }
+        if (area === "Installations") for (const id of [v.id, r["Device Serial"], r["New Device Serial"]]) if (id) later(last, id, r.Date);
       }
       n++;
     } catch (err) {
@@ -221,7 +237,30 @@ export async function runImport(user: CurrentUser, area: Area, file: File) {
         },
       }),
   );
-  return { imported: n, failed, skipped: checked.length - ok.length };
+  return { imported: n, history, failed, skipped: checked.length - ok.length };
+}
+
+const later = (m: Map<string, string>, id: string, day: string) => {
+  if (day > (m.get(id) ?? "")) m.set(id, day);
+};
+
+/** The last day anything is known about each vehicle and device. A move made for a visit counts on the day of the visit. */
+async function lastDays(db: AppDb, fleet: Fleet) {
+  const days = new Map<string, string>();
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const visit = new Map<string, string>();
+  for (const r of fleet.live) {
+    if (r.date) visit.set(r.id, r.date);
+    if (r.status !== "Submitted" || !r.date || r.module !== "Installation") continue;
+    for (const id of [r.vid, r.device, r.newDevice]) if (id) later(days, id, r.date);
+  }
+  const [life, moves] = await Promise.all([
+    db.lifecycleEvent.findMany({ select: { serial: true, vid: true, date: true } }),
+    db.deviceMove.findMany({ select: { serial: true, vid: true, at: true, recordCode: true } }),
+  ]);
+  for (const e of life) for (const id of [e.vid, e.serial]) if (id) later(days, id, iso(e.date));
+  for (const m of moves) for (const id of [m.vid, m.serial]) if (id) later(days, id, visit.get(m.recordCode ?? "") ?? iso(m.at));
+  return days;
 }
 
 export const templateCsv = (area: Area) => `${IMPORT[area].join(",")}\n`;

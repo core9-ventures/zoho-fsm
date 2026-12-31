@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Building2, ChevronRight, Phone, Wrench } from "lucide-react";
+import { ChartView } from "@/components/overview/dash-parts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import type { Fact, HomeView, Job, Who } from "@/modules/overview";
+import type { Fact, HomeView, Job, TowerCard, Who } from "@/modules/overview";
 
 const GROUPS: { who: Who; title: string; icon: typeof Wrench }[] = [
   { who: "visit", title: "Send a technician", icon: Wrench },
@@ -21,7 +22,7 @@ const summary = (jobs: Job[]) => {
 
 /** Home for the office: how the client is doing, then the work, sorted by who does it. */
 export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
-  const { facts, jobs, shared, failed, missing } = await view;
+  const { facts, tower, jobs, shared, failed, missing } = await view;
   const groups = GROUPS.filter((g) => jobs[g.who].length > 0);
   return (
     <div className="arrive space-y-6">
@@ -30,6 +31,19 @@ export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
           {facts.map((f) => (
             <FactCell key={f.label} fact={f} />
           ))}
+        </section>
+      )}
+      {!!tower?.length && (
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Control tower</h2>
+            <p className="text-muted-foreground text-sm">Vehicle health, safety and trends</p>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[repeat(var(--cards),minmax(0,1fr))]" style={{ "--cards": tower.length } as React.CSSProperties}>
+            {tower.map((t) => (
+              <TowerPanel key={t.href} card={t} />
+            ))}
+          </div>
         </section>
       )}
       {groups.length > 0 ? (
@@ -81,6 +95,39 @@ export async function OfficeHome({ view }: { view: Promise<HomeView> }) {
           Could not be read just now: {failed.join(", ")}.
         </p>
       )}
+    </div>
+  );
+}
+
+const TOWER_TONE: Record<string, string> = { r: "text-red-600 dark:text-red-400", a: "text-amber-600 dark:text-amber-400" };
+
+function TowerPanel({ card: { title, href, numbers, chart, note } }: { card: TowerCard }) {
+  return (
+    <div className={cn(CARD, "space-y-4 p-4")}>
+      <h3 className="text-sm font-semibold">
+        <Link href={href} className="hover:text-primary flex items-center justify-between gap-2">
+          {title}
+          <ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0" />
+        </Link>
+      </h3>
+      {numbers.length > 0 && (
+        <div className="grid grid-cols-2 gap-4">
+          {numbers.map((k) => (
+            <Link key={k.label} href={k.href ?? href} className="hover:bg-accent/50 -m-2 block rounded-lg p-2 transition-colors">
+              <span className="text-muted-foreground block text-xs">{k.label}</span>
+              <span className={cn("ds-num mt-0.5 block text-2xl font-semibold tabular-nums", k.value !== 0 && TOWER_TONE[k.tone ?? ""])}>{k.value.toLocaleString()}</span>
+              <span className="text-muted-foreground block text-xs">{k.hint}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+      {chart && (
+        <div>
+          <p className="text-muted-foreground mb-2 text-xs">{chart.title}</p>
+          <ChartView chart={chart} />
+        </div>
+      )}
+      {note && <p className="text-muted-foreground text-sm">{note}</p>}
     </div>
   );
 }

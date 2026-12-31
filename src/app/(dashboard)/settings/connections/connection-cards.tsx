@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { CircleCheck, CircleDashed, Loader2, TriangleAlert } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { ChevronDown, CircleCheck, CircleDashed, LayoutGrid, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Field } from "@/components/forms/field";
 import {
@@ -16,7 +16,17 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { removeConnectionAction, saveConnectionAction, testConnectionAction } from "@/modules/connections/connections.actions";
@@ -30,8 +40,45 @@ function statusOf(c: ConnectionCard) {
   return { icon: CircleCheck, tone: "text-muted-foreground", text: "Set on the server" };
 }
 
+/** What is kept is the list of hidden cards, so a connection that is added later shows by itself. */
+const HIDDEN_KEY = "fieldserve.connections.hidden";
+
+/** Which cards this person took off the page, in this browser only. */
+function useHidden() {
+  const [hidden, setHidden] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const had: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
+      if (Array.isArray(had)) setHidden(had.filter((k) => CONNECTIONS.some((d) => d.key === k)));
+    } catch {
+      /* storage unavailable or not readable: every card shows */
+    }
+  }, []);
+  const keep = (next: string[]) => {
+    setHidden(next);
+    try {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+    } catch {
+      /* storage unavailable: it holds until the page is left */
+    }
+  };
+  return [hidden, keep] as const;
+}
+
+/** The whole page in one line. Hidden cards count too: a broken connection must not go unseen. */
+function summaryOf(cards: ConnectionCard[]): string {
+  const count = new Map<string, number>();
+  for (const c of cards) count.set(statusOf(c).text, (count.get(statusOf(c).text) ?? 0) + 1);
+  return ["Not working", "Enter the login again", "Working", "Set on the server", "Not connected"]
+    .filter((s) => count.has(s))
+    .map((s) => `${count.get(s)} ${s.toLowerCase()}`)
+    .join(", ");
+}
+
 export function ConnectionCards({ cards }: { cards: ConnectionCard[] }) {
   const router = useRouter();
+  const [hidden, setHidden] = useHidden();
+  const [open, setOpen] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ConnectionDef | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
@@ -58,49 +105,129 @@ export function ConnectionCards({ cards }: { cards: ConnectionCard[] }) {
       router.refresh();
     });
 
+  const show = (key: string, on: boolean) => setHidden(on ? hidden.filter((k) => k !== key) : [...hidden, key]);
+  const shown = CONNECTIONS.filter((d) => !hidden.includes(d.key));
+
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {CONNECTIONS.map((def) => {
-        const card = cards.find((c) => c.key === def.key)!;
-        const s = statusOf(card);
-        return (
-          <section key={def.key} className="bg-card flex flex-col gap-3 rounded-xl border p-4">
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="font-semibold">{def.name}</h2>
-              <span className={`flex shrink-0 items-center gap-1.5 text-sm font-medium ${s.tone}`}>
-                <s.icon className="size-4" aria-hidden /> {s.text}
-              </span>
-            </div>
-            <p className="text-muted-foreground text-sm">{def.use}</p>
-            {card.test && (
-              <p className="text-sm">
-                {card.test.note} <span className="text-muted-foreground">Tested {card.test.at}</span>
-              </p>
-            )}
-            {card.changedBy && (
-              <p className="text-muted-foreground text-xs">
-                Entered by {card.changedBy}, {card.changedAt}
-              </p>
-            )}
-            {def.apis && card.tokenFrom && <ApiDetails def={def} card={card} />}
-            <div className="mt-auto flex flex-wrap gap-2 pt-1">
-              <Button size="sm" variant={card.state === "off" ? "default" : "outline"} disabled={busy} onClick={() => setEditing(def.key)}>
-                {card.state === "off" ? "Set up" : "Change"}
-              </Button>
-              {(card.state === "saved" || card.state === "server") && (
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => test(def.key)}>
-                  {testing === def.key && <Loader2 className="animate-spin" />} Test
-                </Button>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Connections</h1>
+          <p className="text-muted-foreground text-sm">
+            {summaryOf(cards)}. Passwords are kept encrypted and are never shown again.
+          </p>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline">
+              <LayoutGrid aria-hidden /> Cards {shown.length} of {CONNECTIONS.length} <ChevronDown aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuLabel>Cards on this page</DropdownMenuLabel>
+            {CONNECTIONS.map((d) => {
+              const s = statusOf(cards.find((c) => c.key === d.key)!);
+              return (
+                <DropdownMenuCheckboxItem
+                  key={d.key}
+                  checked={!hidden.includes(d.key)}
+                  onCheckedChange={(on) => show(d.key, on === true)}
+                  // Stays open, to tick several.
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  {d.name}
+                  <span className={`ml-auto text-xs ${s.tone}`}>{s.text}</span>
+                </DropdownMenuCheckboxItem>
+              );
+            })}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={!hidden.length} onSelect={(e) => { e.preventDefault(); setHidden([]); }}>
+              Show all cards
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      {!shown.length && (
+        <div className="text-muted-foreground flex flex-col items-center gap-3 rounded-xl border border-dashed p-10 text-sm">
+          No card is ticked.
+          <Button size="sm" variant="outline" onClick={() => setHidden([])}>
+            Show all cards
+          </Button>
+        </div>
+      )}
+      <div className="grid items-start gap-3 md:grid-cols-2">
+        {shown.map((def) => {
+          const card = cards.find((c) => c.key === def.key)!;
+          const s = statusOf(card);
+          const more = open.includes(def.key);
+          const failing = !!card.test && !card.test.ok;
+          return (
+            <section key={def.key} className="bg-card flex flex-col gap-3 rounded-xl border p-4">
+              <div className="flex items-center gap-2.5">
+                <Checkbox
+                  id={`show-${def.key}`}
+                  checked
+                  aria-label={`Show ${def.name} on this page`}
+                  title="Untick to take this card off the page"
+                  onCheckedChange={() => {
+                    show(def.key, false);
+                    toast.success(`${def.name} is off the page. Tick it under Cards to bring it back.`);
+                  }}
+                />
+                <h2 className="min-w-0 truncate font-semibold">{def.name}</h2>
+                <span className={`ml-auto flex shrink-0 items-center gap-1.5 text-sm font-medium ${s.tone}`}>
+                  <s.icon className="size-4" aria-hidden /> {s.text}
+                </span>
+              </div>
+              {/* A problem is never folded away. */}
+              {failing && !more && <p className="text-destructive text-sm">{card.test!.note}</p>}
+              {more && (
+                <div id={`about-${def.key}`} className="space-y-2 text-sm">
+                  <p className="text-muted-foreground">{def.use}</p>
+                  {card.test && (
+                    <p>
+                      {card.test.note} <span className="text-muted-foreground">Tested {card.test.at}</span>
+                    </p>
+                  )}
+                  {card.changedBy && (
+                    <p className="text-muted-foreground text-xs">
+                      Entered by {card.changedBy}, {card.changedAt}
+                    </p>
+                  )}
+                  {def.apis && card.tokenFrom && <ApiDetails def={def} card={card} />}
+                </div>
               )}
-              {(card.state === "saved" || card.state === "locked") && (
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(def)}>
-                  Remove
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant={card.state === "off" ? "default" : "outline"} disabled={busy} onClick={() => setEditing(def.key)}>
+                  {card.state === "off" ? "Set up" : "Change"}
                 </Button>
-              )}
-            </div>
-          </section>
-        );
-      })}
+                {(card.state === "saved" || card.state === "server") && (
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => test(def.key)}>
+                    {testing === def.key && <Loader2 className="animate-spin" />} Test
+                  </Button>
+                )}
+                {more && (card.state === "saved" || card.state === "locked") && (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(def)}>
+                    Remove
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="ml-auto"
+                  aria-expanded={more}
+                  aria-controls={more ? `about-${def.key}` : undefined}
+                  aria-label={`Details of ${def.name}`}
+                  onClick={() => setOpen(more ? open.filter((k) => k !== def.key) : [...open, def.key])}
+                >
+                  Details <ChevronDown className={`transition-transform ${more ? "rotate-180" : ""}`} aria-hidden />
+                </Button>
+              </div>
+            </section>
+          );
+        })}
+      </div>
 
       {edited && <EditDialog key={edited.key} def={edited} card={cards.find((c) => c.key === edited.key)!} onClose={() => setEditing(null)} />}
 

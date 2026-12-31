@@ -2,6 +2,7 @@
 
 import { Eye, EyeOff } from "lucide-react";
 import * as React from "react";
+import { SwapIcon } from "@/components/swap-icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +38,10 @@ export function PasswordInput({
         aria-pressed={visible}
         tabIndex={0}
       >
-        {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        <SwapIcon on={visible}>
+          <Eye className="size-4" />
+          <EyeOff className="size-4" />
+        </SwapIcon>
       </button>
     </div>
   );

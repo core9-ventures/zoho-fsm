@@ -19,6 +19,7 @@ export const PAGE_EXPORTS: Record<string, { file: string; /** The page draws the
   "/installations/drivesense": { file: "installations" },
   "/ds/pictures": { file: "photo-library" },
   "/tower/safety": { file: "safety" },
+  "/tower/trends": { file: "trend-analysis" },
   "/ds/devices": { file: "devices" },
   "/ds/inventory": { file: "inventory" },
   "/nd/tamper": { file: "trip-monitoring" },

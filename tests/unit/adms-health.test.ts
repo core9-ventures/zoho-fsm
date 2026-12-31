@@ -16,7 +16,7 @@ vi.mock("@/modules/ds/integrations/hetu-sql", async (real) => ({
 }));
 const hetuAlerts = vi.fn();
 vi.mock("@/modules/ds/integrations/hetu-clients", () => ({ clientHetu: (key: string) => (key === "ul" ? { alerts: hetuAlerts } : null) }));
-import { ADMS_POSITIONS_SQL, admsAlertsSql, readAdmsHealth } from "@/modules/ds/integrations/adms-health";
+import { ADMS_POSITIONS_SQL, admsAlertsSql, hetuFirst, readAdmsHealth } from "@/modules/ds/integrations/adms-health";
 import { assertReadOnly } from "@/modules/ds/integrations/hetu-sql";
 
 const pos = (LicenseNum: string, LastAt: string | null) => ({ LicenseNum, DeviceNum: "D1", LastAt });
@@ -71,6 +71,17 @@ describe("ADMS health", () => {
     expect(hetuAlerts).toHaveBeenCalledWith(["UL-1", "UL-2", "BOTH-3"], ["smoke"], "2026-12-28 10:00:00", expect.any(String));
     hetuAlerts.mockRejectedValue(new Error("down"));
     expect((await read())!.alerts.get("UL1")).toHaveLength(1);
+  });
+
+  it("keeps an alert hidden that DriveSense's team hid, also when Hetu gives it", async () => {
+    db.ul.alerts = [alert("UL-1"), { ...alert("UL-1"), AlarmNo: "A2", Hidden: 1 }];
+    const r = (await read())!;
+    expect(r.alerts.get("UL1")!.map((a) => a.alarmNo)).toEqual(["A1"]);
+    const hetu = (alarmNo: string) => ({ alarmNo, vehicleNo: "UL-1", alarmType: "smoke", at: "2026-12-30 11:00:00", location: "Hetu" });
+    const all = hetuFirst([hetu("A3"), hetu("A2"), hetu("A1")], r.alerts.get("UL1")!, r.hidden);
+    // A1 is in both and counts once, as Hetu gives it.
+    expect(all.map((a) => [a.alarmNo, a.location])).toEqual([["A3", "Hetu"], ["A1", "Hetu"]]);
+    expect(hetuFirst([], r.alerts.get("UL1")!, r.hidden).map((a) => a.alarmNo)).toEqual(["A1"]);
   });
 
   it("is off without an account", async () => {

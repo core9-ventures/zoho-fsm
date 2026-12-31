@@ -2,6 +2,7 @@ import "server-only";
 import { systemDb } from "@/lib/db";
 import { testModel } from "@/lib/ds/ai";
 import { open, seal } from "@/lib/ds/secret-box";
+import { checkMail, mailSettings } from "@/lib/mail";
 import { AppError, ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { isTopAdmin } from "@/lib/roles";
@@ -9,6 +10,8 @@ import { refreshSavedSettings, withSaved } from "@/lib/saved-settings";
 import { clientHetuToken, hetuAccounts, hetuRead, hetuSettings, jobsClient } from "@/modules/ds/integrations";
 import { createHetuClient, HetuError, hetuToken, signInToDriveSense } from "@/modules/nd";
 import { CONNECTIONS, connectionDef, mergeValues, type ConnectionCard, type ConnectionDef, type Values } from "./connections.defs";
+import { pkTimeAgo } from "@/modules/nd/nd.source";
+import { tryFiles } from "@/modules/tower/camera.source";
 import { connectionRows } from "./connections.store";
 
 /**
@@ -89,9 +92,27 @@ async function tryLogin(def: ConnectionDef, v: Values): Promise<string> {
     case "drivesense":
       await signInToDriveSense({ url: v.DRIVESENSE_API_URL, username: v.DRIVESENSE_USERNAME, password: v.DRIVESENSE_PASSWORD });
       return "Signed in to DriveSense.";
-    case "ai":
-      await testModel({ base: v.LLM_BASE_URL, model: v.LLM_MODEL, key: v.LLM_API_KEY ?? "", azure: v.LLM_AZURE === "1" });
-      return "The model answered.";
+    case "ai": {
+      const ask = (base: string) => testModel({ base, model: v.LLM_MODEL, key: v.LLM_API_KEY ?? "", azure: v.LLM_AZURE === "1" });
+      if (!v.LLM_BASE_URL_2) {
+        await ask(v.LLM_BASE_URL);
+        return "The model answered.";
+      }
+      const [first, second] = await Promise.allSettled([ask(v.LLM_BASE_URL), ask(v.LLM_BASE_URL_2)]);
+      if (first.status === "rejected" && second.status === "rejected") throw first.reason;
+      if (first.status === "rejected") return `The model answered at the second address. First address: ${plainError(first.reason)}`;
+      if (second.status === "rejected") return `The model answered at the first address. Second address: ${plainError(second.reason)}`;
+      return "The model answered at both addresses.";
+    }
+    case "files": {
+      const works = await tryFiles(v.HETU_FILES_URL, pkTimeAgo(24 * 60));
+      if (works === null) throw new Error("No DriveSense database lists an alert picture of the last 24 hours, so there is nothing to test with.");
+      if (!works) throw new Error("The alert pictures cannot be opened at this address.");
+      return "An alert picture can be opened.";
+    }
+    case "mail":
+      await checkMail(mailSettings(v)!);
+      return "Zoho answered. Use Send to me now in Scheduled emails to see a real email.";
     case "jobtracker": {
       const auth = v.JOBTRACKER_AUTH_HEADER;
       const r = await fetch(v.JOBTRACKER_EXPORT_URL, { headers: auth ? { Authorization: auth } : {}, signal: AbortSignal.timeout(60_000) });

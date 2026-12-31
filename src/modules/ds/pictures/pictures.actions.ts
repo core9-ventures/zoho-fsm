@@ -29,9 +29,25 @@ export async function turnPictureAction(id: string, turn: 90 | 180 | 270) {
   );
 }
 
-/** Reads the names of a folder of old pictures. Nothing is stored yet. */
-export async function planOldPicturesAction(paths: string[]) {
-  return runAction({ access: canUploadOldPictures, input: z.array(z.string().min(1).max(1000)).min(1).max(MAX_OLD_PICTURES) }, paths, ({ db, user, input }) => oldPicturesService.plan(db, user, input));
+const planSchema = z.object({
+  files: z.array(z.object({ path: z.string().min(1).max(1000), size: z.number().int().min(0) })).min(1).max(MAX_OLD_PICTURES),
+  vehicle: z.string().min(1).max(40).optional(),
+});
+
+/** Reads the names of dropped pictures and folders. Nothing is stored yet. */
+export async function planOldPicturesAction(files: { path: string; size: number }[], vehicle?: string) {
+  return runAction({ access: canUploadOldPictures, input: planSchema }, { files, vehicle }, ({ db, user, input }) => oldPicturesService.plan(db, user, input.files, input.vehicle));
+}
+
+/** Takes a picture off its vehicle. Pictures of a visit are removed on the visit. */
+export async function removePictureAction(id: string, reason: string) {
+  return done(
+    await runAction(
+      { access: canUploadOldPictures, input: z.object({ id: z.string().min(1), reason: z.string().trim().min(4, "Enter a reason").max(1000) }) },
+      { id, reason },
+      ({ db, user, input }) => picturesService.remove(db, user, input.id, input.reason),
+    ),
+  );
 }
 
 export async function labelPictureAction(id: string, category: string) {

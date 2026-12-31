@@ -8,7 +8,8 @@ import { idempotency } from "@/lib/ds/idempotency";
 import { canWriteRecords, isPortalAdmin } from "@/lib/ds/permissions";
 import { loadFleet } from "@/modules/ds/fleet";
 import { recordsService } from "./records.service";
-import { reasonSchema, recordSchema, startSchema, type RecordInput, type StartInput } from "./records.schema";
+import { oldInstallationSchema, reasonSchema, recordSchema, startSchema, type OldInstallationInput, type RecordInput, type StartInput } from "./records.schema";
+import { canAddOldInstallations } from "./records.track";
 import type { Fix } from "@/lib/geo";
 
 const done = <T>(r: T) => {
@@ -48,6 +49,15 @@ export async function saveRecordAction(code: string | null, input: RecordInput, 
         throw e;
       }
     }),
+  );
+}
+
+/** An installation done before this app: into the history only. */
+export async function addOldInstallationAction(input: OldInstallationInput) {
+  return done(
+    await runAction({ access: canAddOldInstallations, input: oldInstallationSchema }, input, async ({ db, user, input }) => ({
+      code: (await recordsService.addOld(db, user, await loadFleet(user), input)).code,
+    })),
   );
 }
 

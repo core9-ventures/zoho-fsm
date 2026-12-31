@@ -17,7 +17,7 @@ function Line({ data }: { data: { label: string; v: number }[] }) {
     <div className="space-y-1">
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="h-32 w-full"
+        className="reveal-x h-32 w-full"
         preserveAspectRatio="none"
         role="img"
         aria-label="Line chart"

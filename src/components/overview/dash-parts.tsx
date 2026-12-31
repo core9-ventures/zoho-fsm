@@ -85,7 +85,8 @@ function Columns({ rows }: { rows: { label: string; value: number }[] }) {
       <div aria-hidden className="text-muted-foreground mt-1 flex gap-1 text-xs">
         {rows.map((r, i) => (
           <span key={r.label} className={cn("flex min-w-0 flex-1 whitespace-nowrap", !few && i === 0 ? "justify-start" : !few && i === rows.length - 1 ? "justify-end" : "justify-center")}>
-            {named(i) ? r.label : ""}
+            {/* "Jun 26" is "Jun" when all months carry their name: there is no room for the year, and it shows on hover. */}
+            {named(i) ? (few ? r.label.replace(/^(\p{L}{3,4}) \d\d$/u, "$1") : r.label) : ""}
           </span>
         ))}
       </div>

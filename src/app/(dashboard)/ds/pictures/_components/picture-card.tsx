@@ -1,26 +1,32 @@
 "use client";
 
-import { ImageOff, RotateCcw, RotateCw } from "lucide-react";
+import { ImageOff, RotateCcw, RotateCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { Tilt } from "@/components/lean";
+import { ReasonDialog } from "@/components/ds/domain/reason-dialog";
 import { NativeSelect } from "@/components/forms/field";
+import { COUNT_AGAIN } from "@/components/overview/screen-widgets";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/lib/ds/format";
-import { labelPictureAction, turnPictureAction } from "@/modules/ds/pictures/pictures.actions";
+import { labelPictureAction, removePictureAction, turnPictureAction } from "@/modules/ds/pictures/pictures.actions";
 import type { Picture } from "@/modules/ds/pictures/pictures.service";
 
 /** One picture: the whole photo, what it is, where it belongs, and the turn and label controls. */
-export function PictureCard({ picture: p, labels, canEdit }: { picture: Picture; labels: string[]; canEdit: boolean }) {
+export function PictureCard({ picture: p, labels, canEdit, canRemove = false }: { picture: Picture; labels: string[]; canEdit: boolean; canRemove?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const changed = () => {
+    router.refresh();
+    window.dispatchEvent(new Event(COUNT_AGAIN));
+  };
   const run = (what: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
       const res = await what();
-      if (res.ok) router.refresh();
+      if (res.ok) changed();
       else toast.error(res.error ?? "Something went wrong. Please try again.");
     });
   const url = `/api/v1/attachments/${p.id}?inline=1&v=${p.version}`;
@@ -109,6 +115,21 @@ export function PictureCard({ picture: p, labels, canEdit }: { picture: Picture;
             </>
           ) : (
             <span className="text-muted-foreground text-xs">{p.category ?? "No label"}</span>
+          )}
+          {canRemove && p.folder && (
+            <ReasonDialog
+              trigger={
+                <Button size="icon" variant="ghost" className="size-8" title="Delete picture" aria-label={`Delete this picture of ${p.visit.plate}`} disabled={pending}>
+                  <Trash2 />
+                </Button>
+              }
+              title="Delete picture"
+              label="Why is it deleted?"
+              note={`It leaves ${p.visit.plate} and every list.`}
+              confirm="Delete"
+              run={(reason) => removePictureAction(p.id, reason)}
+              onDone={changed}
+            />
           )}
         </div>
       </div>

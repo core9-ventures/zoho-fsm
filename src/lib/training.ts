@@ -54,11 +54,20 @@ export const SCENES: Record<string, Scene[]> = {
     look(rows, "One vehicle per line", "You see when it was last online, its last alert, and what you can do about it."),
     look('[aria-label="Vehicle health bot"]', "The bot helps", "It writes the message for each transporter, ready to copy, and prepares the next step. Anything big waits for your approval."),
   ],
+  "/tower/live": [
+    look('[aria-label="Vehicles to watch"]', "Pick a vehicle", "Vehicles that are online come first. You can try one that is offline, but its cameras may not answer."),
+    see("Watch live", "Watch live", "Tick the cameras you need, then press this. The video uses the vehicle's SIM data, so press Stop when you have seen enough."),
+  ],
   "/tower/safety": [
     look('[aria-label="Safety lists"]', "Alerts, vehicles, follow-ups", "Start with the alerts, then look at the vehicles with the most risk."),
     look('[aria-label="Severity"]', "Serious ones first", "Choose High to see only the dangerous alerts."),
     look(rows, "Review each alert", "Say if it is valid or false. For a valid one, open a follow-up so someone talks to the driver."),
     look('[aria-label="Safety bot"]', "The bot helps", "It points out vehicles with risky driving, cameras that report too much, and follow-ups without news."),
+  ],
+  "/tower/trends": [
+    look('nav[aria-label="Period"]', "Choose the period", "Six months is a good start. Every number is per vehicle in service, so a growing fleet stays comparable."),
+    see("Key findings", "What stands out", "Read these first. Each one opens the list behind it."),
+    look('nav[aria-label="Trend lists"]', "Go deeper", "Priority shows who needs action first. The other lists show vehicles, transporters, alert types and tampering."),
   ],
   "/work-orders": [
     see("New work order", "Create a job", "Choose the customer, write what is needed and set a due date."),
@@ -199,6 +208,9 @@ export const SCENES: Record<string, Scene[]> = {
   "/settings/connections": [
     look("main section", "One card for each system", "Working means its data comes in. Not connected means its data is missing in the app."),
     see("Set up", "Enter a login", "The login is tested first and then saved encrypted. Nobody can read the password again."),
+  ],
+  "/settings/emails": [
+    see("New scheduled email", "Send a report by itself", "Choose the client, the people, the days and the time. Each email holds one client only."),
   ],
   "/checklists": [see("New template", "Make a checklist", "Write the steps once. Technicians tick them off on every job of that kind.")],
   "/companies": [look(rows, "Companies", "Each company has its own people and data. They never see each other.")],

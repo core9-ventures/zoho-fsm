@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { day, Empty, Freshness, MAX_ROWS, More, one, Pills, STATE, Tabs, time, VehicleCell, type SP } from "../tower-bits";
 import { FleetPulse } from "../fleet-pulse";
-import { BackInUse, OutOfUse } from "../tower-controls";
+import { BackInUse, CameraReview, OutOfUse } from "../tower-controls";
 import { Badge } from "@/components/ui/badge";
 import { explain } from "@/lib/explain";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { HEALTH_TABS, inHealthTab, OFFLINE_AGES, offlineAge, TOWER_HOURS, towerIsLive, towerService, towerView, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
+import { cameraBotMissing, CAMERA_STATE_LABEL, HEALTH_TABS, inHealthTab, livePicturesReady, VIEW_LABEL, OFFLINE_AGES, offlineAge, TOWER_HOURS, towerIsLive, towerService, towerView, type CameraState, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
 import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
@@ -36,6 +36,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
   const query = (over: Record<string, string> = {}) =>
     new URLSearchParams(Object.entries({ tab, customer: clients.length ? (client?.id ?? "") : "", search, age, ...over }).filter(([, v]) => v)).toString();
   const link = (over: Record<string, string>) => `/tower/health?${query(over)}`;
+  const live = (vehicle: string) => `/tower/live?${new URLSearchParams({ vehicle, ...(clients.length && client && { customer: client.id }) })}`;
   const count = (t: HealthTab) => rows.filter((r) => inHealthTab(r, t)).length;
   const list = rows.filter((r) => inHealthTab(r, tab) && (!age || offlineAge(r.tower) === age));
   const newest = rows.reduce<Date | null>((a, r) => (r.tower?.checkedAt && (!a || r.tower.checkedAt > a) ? r.tower.checkedAt : a), null);
@@ -72,6 +73,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
           </Link>
         </p>
       )}
+      {tab === "view" && <CameraBot rows={rows} />}
       <Card className="overflow-hidden p-0">
         <Table>
           <TableHeader>
@@ -79,10 +81,10 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
               <TableHead>Vehicle</TableHead>
               <TableHead>State</TableHead>
               <TableHead>{tab === "out" ? "Reason" : "Last online"}</TableHead>
-              <TableHead className={tab === "fault" ? "" : "hidden md:table-cell"}>
-                {tab === "camera" ? "Camera blocked" : tab === "fault" ? "Fault, last 48 hours" : tab === "out" ? "Expected back" : "Last alert"}
+              <TableHead className={tab === "fault" || tab === "view" ? "" : "hidden md:table-cell"}>
+                {tab === "camera" ? "Camera blocked" : tab === "view" ? "What the bot saw" : tab === "fault" ? "Fault, last 48 hours" : tab === "out" ? "Expected back" : "Last alert"}
               </TableHead>
-              <TableHead className="text-right">{edit ? "Action" : ""}</TableHead>
+              <TableHead className="text-right">{edit || tab !== "out" ? "Action" : ""}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -103,9 +105,16 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
                     <p className="text-muted-foreground mt-1 max-w-60 text-xs whitespace-normal">{v.tower.checkError}</p>
                   )}
                 </TableCell>
-                {tab === "out" ? <OutCells t={v.tower} /> : <SeenCells v={v} camera={tab === "camera"} fault={tab === "fault"} />}
+                {tab === "out" ? <OutCells t={v.tower} /> : tab === "view" ? <CameraCells v={v} edit={edit} /> : <SeenCells v={v} camera={tab === "camera"} fault={tab === "fault"} />}
                 <TableCell className="text-right">
-                  {edit && (v.state === "OUT" ? <BackInUse vehicleId={v.id} plate={v.plate} /> : <OutOfUse vehicleId={v.id} plate={v.plate} />)}
+                  <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                    {v.state !== "OUT" && (
+                      <Link href={live(v.id)} prefetch={false} className="text-primary text-sm hover:underline">
+                        Watch live
+                      </Link>
+                    )}
+                    {edit && (v.state === "OUT" ? <BackInUse vehicleId={v.id} plate={v.plate} /> : <OutOfUse vehicleId={v.id} plate={v.plate} />)}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -114,6 +123,76 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
       </Card>
       <More total={list.length} />
     </div>
+  );
+}
+
+/** How far the bot is today, for the client on the screen. */
+function CameraBot({ rows }: { rows: TowerVehicleRow[] }) {
+  const missing = cameraBotMissing();
+  if (missing.length)
+    return (
+      <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+        The camera bot is not running yet. It still needs {missing.join(" and ")} (Settings, Connections).
+      </p>
+    );
+  const today = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
+  const inUse = rows.filter((r) => r.state !== "OUT");
+  const notes = new Map<string, number>();
+  for (const r of inUse)
+    if (r.tower?.cameraDay !== today) {
+      const why = r.tower?.cameraNote ?? "Not looked at yet today.";
+      notes.set(why, (notes.get(why) ?? 0) + 1);
+    }
+  return (
+    <div className="text-sm">
+      <p>
+        Once a day the bot takes a live picture from each camera and checks its angle and its lens. Checked today: <b>{inUse.filter((r) => r.tower?.cameraDay === today).length.toLocaleString()}</b> of{" "}
+        {inUse.length.toLocaleString()}.
+      </p>
+      {!livePicturesReady() && (
+        <p className="text-amber-700 dark:text-amber-400">Hetu is not connected yet, so the bot uses the pictures of the alerts for now.</p>
+      )}
+      <ul className="text-muted-foreground text-xs">
+        {[...notes].map(([why, n]) => (
+          <li key={why}>
+            {n.toLocaleString()} not checked: {why}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function CameraCells({ v, edit }: { v: TowerVehicleRow; edit: boolean }) {
+  return (
+    <>
+      <TableCell>{v.tower?.lastSeenAt ? time(v.tower.lastSeenAt) : "Not known"}</TableCell>
+      <TableCell className="space-y-3 whitespace-normal">
+        {v.cameras.map((c) => {
+          const src = `/api/v1/tower/camera/${c.id}`;
+          const name = VIEW_LABEL[c.view] ?? "Camera";
+          return (
+            <div key={c.id} className="flex flex-wrap items-start gap-3">
+              <a href={src} target="_blank" rel="noreferrer">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={src} alt={`${name} of ${v.plate}`} loading="lazy" className="h-20 w-32 rounded border object-cover" />
+              </a>
+              <div className="max-w-72 space-y-1">
+                <p className="font-medium">
+                  {name}: {CAMERA_STATE_LABEL[c.state as CameraState]}
+                </p>
+                <p>{c.reason}</p>
+                <p className="text-muted-foreground text-xs">
+                  {c.source === "LIVE" ? "Live picture" : "Alert picture"} of {time(c.takenAt)}. Found {time(c.since)}.
+                  {c.review === "RIGHT" ? ` Confirmed by ${c.reviewedByName}.` : ""}
+                </p>
+                {edit && <CameraReview id={c.id} review={c.review} />}
+              </div>
+            </div>
+          );
+        })}
+      </TableCell>
+    </>
   );
 }
 

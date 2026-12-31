@@ -1,6 +1,7 @@
 /**
  * The other systems this app reads from, and what each one needs. The keys of the fields are the names of the server
- * settings they replace. The first field is the address: a kept password is never sent to another address.
+ * settings they replace. The first field is the address (a second one ends in _URL_2): a kept password is never sent to
+ * another address.
  */
 export type ConnectionField = {
   key: string;
@@ -57,7 +58,12 @@ const hetu = (key: string, name: string, use: string, prefix: string, from: { na
   apis: [
     { method: "GET", path: "alarm/commonAlarm/list", use: "Alerts of the vehicles" },
     { method: "GET", path: "alarm/asAlarm/list", use: "Safety alerts of the vehicles" },
-    ...(key === "hetu" ? [{ method: "GET" as const, path: "alarm/file/list", use: "Photos and videos of an alert" }] : []),
+    ...(key === "hetu"
+      ? [
+          { method: "GET" as const, path: "alarm/file/list", use: "Photos and videos of an alert" },
+          { method: "GET" as const, path: "video/monitor/realtimeUrl", use: "Live video and live pictures" },
+        ]
+      : []),
     { method: "POST", path: "device/list", use: "Devices, only for the test here" },
   ],
 });
@@ -79,7 +85,7 @@ export const CONNECTIONS: ConnectionDef[] = [
     ],
   },
   {
-    ...hetu("hetu", "Hetu Nestlé Non Dedicated", "Fresh alerts with their photos, straight from the devices", "HETU", { name: "DriveSense Non Dedicated" }),
+    ...hetu("hetu", "Hetu Nestlé Non Dedicated", "Fresh alerts with their photos, live video, and live pictures for the camera bot", "HETU", { name: "DriveSense Non Dedicated" }),
     clears: ["HETU_LOGIN_PATH"],
   },
   ...client("ul", "Unilever", "Unilever, Allied, KKC and Haq", "HETU_SQL", "HETU_UL"),
@@ -91,10 +97,29 @@ export const CONNECTIONS: ConnectionDef[] = [
     use: "The assistant and reading of photos",
     fields: [
       { key: "LLM_BASE_URL", label: "API address", placeholder: "https://…/v1", hint: "Any service that works like the OpenAI API." },
+      { key: "LLM_BASE_URL_2", label: "Second address", optional: true, placeholder: "https://…/v1", hint: "Another way to the same service, used when the first does not answer. For example: internet first, office network second." },
       { key: "LLM_MODEL", label: "Model name" },
       { key: "LLM_API_KEY", label: "API key", secret: true, optional: true },
     ],
     clears: ["LLM_MODEL_QUICK", "LLM_AZURE"],
+  },
+  {
+    key: "files",
+    name: "Alert pictures",
+    use: "Backup for the camera bot when a camera gives no live picture",
+    note: "The server that holds the pictures of the alerts. The test opens one real picture.",
+    fields: [{ key: "HETU_FILES_URL", label: "Address", placeholder: "https://…/", hint: "The part of a picture's address that comes before ftp/." }],
+  },
+  {
+    key: "mail",
+    name: "Email (Zoho)",
+    use: "Reports sent by email",
+    note: "From Zoho ZeptoMail: open your Mail Agent, then its API settings. The test sends no email.",
+    fields: [
+      { key: "MAIL_API_URL", label: "API address", placeholder: "https://…/v1.1/email", hint: "As shown next to the key in ZeptoMail." },
+      { key: "MAIL_API_KEY", label: "API key", secret: true },
+      { key: "MAIL_FROM", label: "Send from", placeholder: "reports@yourcompany.com", hint: "Its domain must be verified in ZeptoMail." },
+    ],
   },
   {
     key: "jobtracker",
@@ -111,6 +136,12 @@ export const connectionDef = (key: string) => CONNECTIONS.find((c) => c.key === 
 
 export type Values = Record<string, string>;
 
+/** An address inside an office or on this computer: it never crosses the internet. */
+export function isInternal(url: string): boolean {
+  const host = URL.canParse(url) ? new URL(url).hostname : "";
+  return host === "localhost" || /^(127|10|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d.]+$/.test(host) || /\.(local|internal|lan)$/.test(host);
+}
+
 /**
  * What will be saved: the typed values, with a secret that was left empty taken from the saved ones, but only while the
  * address stays the same. `missing` names the fields that still need a value.
@@ -119,7 +150,10 @@ export function mergeValues(def: ConnectionDef, typed: Values, saved: Values | n
   const clean = (key: string) => (typed[key] ?? "").trim();
   const [address] = def.fields;
   const url = clean(address.key) || (address.secret ? (saved?.[address.key] ?? "") : "");
-  const same = !!saved && url === saved[address.key];
+  const second = def.fields.find((f) => f.key.endsWith("_URL_2"));
+  const url2 = second ? clean(second.key) : "";
+  const known = [saved?.[address.key], second && saved?.[second.key]].filter(Boolean);
+  const same = !!saved && (second ? known.includes(url) && (!url2 || known.includes(url2)) : url === saved[address.key]);
   const values: Values = { [address.key]: url };
   const missing: Record<string, string> = {};
   for (const f of def.fields) {
@@ -134,6 +168,11 @@ export function mergeValues(def: ConnectionDef, typed: Values, saved: Values | n
     if (!values[id] && values[secret]) missing[id] = "Fill this in too, or leave both empty.";
   }
   if (url && address.key.endsWith("_URL") && !/^https?:\/\/[^\s/]+/i.test(url)) missing[address.key] = "Start with https://";
+  if (second && url2 && !/^https?:\/\/[^\s/]+/i.test(url2)) missing[second.key] = "Start with https://";
+  // Without https the key and the pictures can be read on the way.
+  if (def.key === "ai")
+    for (const [key, u] of [[address.key, url], [second!.key, url2]])
+      if (/^http:/i.test(u) && !isInternal(u)) missing[key] = "An address on the internet must start with https://";
   return { values, missing };
 }
 

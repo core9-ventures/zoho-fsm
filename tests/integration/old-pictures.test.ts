@@ -19,6 +19,7 @@ const stamp = Date.now().toString(36).toUpperCase();
 let user: CurrentUser;
 let client: ClientRef;
 let db: ReturnType<typeof createDb>;
+const files = (...paths: string[]) => paths.map((path) => ({ path, size: 1 }));
 const png = () => new File([TINY_PNG], "x.png", { type: "image/png" });
 
 beforeAll(async () => {
@@ -56,7 +57,7 @@ describe("old picture folders", () => {
   });
 
   it("says what each file is before anything is stored", async () => {
-    const { rows } = await oldPicturesService.plan(db, user, [A(), "Old/ZZ-0000/After/a.png", `Old/A-${stamp}/note.pdf`]);
+    const { rows } = await oldPicturesService.plan(db, user, files(A(), "Old/ZZ-0000/After/a.png", `Old/A-${stamp}/note.pdf`));
     expect(rows).toMatchObject([{ ready: true, plate: `A-${stamp}`, category: "Before" }, { ready: false }, { ready: false, why: "Not a picture" }]);
     expect(await owner.attachment.count({ where: { customerId: client.id } })).toBe(0);
   });
@@ -65,11 +66,28 @@ describe("old picture folders", () => {
     expect(await oldPicturesService.add(db, user, A(), png())).toEqual({ stored: true });
     expect(await oldPicturesService.add(db, user, A(), png())).toEqual({ stored: false });
     expect(await oldPicturesService.add(db, user, `Old/B-${stamp}/After/1.png`, png())).toEqual({ stored: true });
-    expect((await oldPicturesService.plan(db, user, [A()])).rows[0]).toMatchObject({ ready: false, why: "Already uploaded" });
+    expect((await oldPicturesService.plan(db, user, files(A()))).rows[0]).toMatchObject({ ready: false, why: "Already uploaded" });
     await expect(oldPicturesService.add(db, user, "Old/ZZ-0000/After/a.png", png())).rejects.toThrow("No vehicle");
     const all = await picturesService.all(user, await loadFleet(user));
     expect(all.map((p) => [p.visit.plate, p.category, p.visit.date, p.folder]).sort()).toEqual([[`A-${stamp}`, "Before", "2024-05-12", true], [`B-${stamp}`, "After", null, true]]);
     expect(await owner.serviceRecord.count({ where: { customerId: client.id } })).toBe(0);
+  });
+
+  it("puts a picture whose name says nothing on the vehicle a person chose, and takes it off again", async () => {
+    const vid = `A${stamp}`;
+    expect((await oldPicturesService.plan(db, user, files("image.png"))).rows[0]).toMatchObject({ ready: false, vid: "" });
+    expect((await oldPicturesService.plan(db, user, files("image.png"), vid)).rows[0]).toMatchObject({ ready: true, vid });
+    await expect(oldPicturesService.add(db, user, "image.png", png(), { vid: "NOPE" })).rejects.toThrow("no longer in the fleet");
+    expect(await oldPicturesService.add(db, user, "image.png", png(), { vid, category: "During" })).toEqual({ stored: true });
+    expect(await oldPicturesService.add(db, user, "image.png", png(), { vid })).toEqual({ stored: false });
+    const mine = async () => picturesService.ofVehicle(user, await loadFleet(user), vid);
+    const added = (await mine()).find((p) => p.category === "During")!;
+    expect(added.visit.plate).toBe(`A-${stamp}`);
+    await picturesService.remove(db, user, added.id, "Wrong vehicle");
+    expect((await mine()).map((p) => p.id)).not.toContain(added.id);
+    // Deleted by mistake: it can be added again.
+    expect(await oldPicturesService.add(db, user, "image.png", png(), { vid })).toEqual({ stored: true });
+    await picturesService.remove(db, user, (await mine()).find((p) => !p.category)!.id, "Test over");
   });
 
   it("shows a person limited to one fleet only that fleet's pictures", async () => {

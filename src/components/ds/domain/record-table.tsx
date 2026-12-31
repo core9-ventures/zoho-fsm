@@ -182,7 +182,7 @@ export function MonthColumns({ data }: { data: [string, number][] }) {
       {data.map(([label, n]) => (
         <div key={label} className="flex flex-1 flex-col items-center gap-1" title={`${label}: ${n}`}>
           <span className="text-muted-foreground text-xs tabular-nums">{n || ""}</span>
-          <div className="bg-primary w-full rounded-t" style={{ height: `${(n / max) * 100}px` }} />
+          <div className="bg-primary reveal-up w-full rounded-t" style={{ height: `${(n / max) * 100}px` }} />
           <span className="text-muted-foreground text-xs">{label}</span>
         </div>
       ))}

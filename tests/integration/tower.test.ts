@@ -94,6 +94,15 @@ describe("control tower", () => {
     expect((await owner.towerVehicle.findUniqueOrThrow({ where: { vehicleId: other.id } })).alertsReadAt).toEqual(before.alertsReadAt);
     // Every database answered and none has the others.
     expect((await towerService.read(db, companyId, { ...adms, failed: [] })).notFound).toBe(5);
+    // Hetu is asked first: its alerts count while the database is unread, and one hidden in DriveSense stays out.
+    const fromHetu = (alarmNo: string) => ({ alarmNo, vehicleNo: "DB 7", alarmType: "smoke", at: pkTimeAgo(10), location: null, files: null });
+    const unread = { ...adms, alerts: new Map(), alertsUnread: new Set(["DB7"]), hidden: new Set(["h-2"]) };
+    expect((await towerService.read(db, companyId, unread, async () => [fromHetu("h-1"), fromHetu("h-2")])).alerts).toBe(1);
+    const read = async () => (await owner.towerVehicle.findUniqueOrThrow({ where: { vehicleId: other.id } })).alertsReadAt;
+    const last = await read();
+    // Hetu with nothing to say is no proof that there was no alert.
+    await towerService.read(db, companyId, unread, async () => []);
+    expect(await read()).toEqual(last);
     await owner.vehicle.delete({ where: { id: other.id } });
     answers(good, []);
     await towerService.read(db, companyId);

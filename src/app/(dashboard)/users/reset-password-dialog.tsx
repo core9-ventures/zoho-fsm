@@ -1,9 +1,10 @@
 "use client";
 
-import { Copy, Loader2, Wand2 } from "lucide-react";
+import { Loader2, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/forms/field";
+import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -82,15 +83,7 @@ export function ResetPasswordDialog({
             >
               <Wand2 />
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Copy"
-              onClick={() => navigator.clipboard.writeText(password).then(() => toast.success("Copied."))}
-            >
-              <Copy />
-            </Button>
+            <CopyButton text={password} variant="outline" size="icon" aria-label="Copy" />
           </div>
         </Field>
         <DialogFooter>

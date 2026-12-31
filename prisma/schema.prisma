@@ -156,6 +156,7 @@ model Company {
   deletedAt                  DateTime? @db.Timestamptz(3)
 
   users                   User[]
+  reportEmails            ReportEmail[]
   customRoles             CustomRole[]
   technicianProfiles      TechnicianProfile[]
   customers               Customer[]
@@ -191,6 +192,8 @@ model Company {
   ndInstalled             NdInstalled[]
   towerVehicles           TowerVehicle[]
   towerAlerts             TowerAlert[]
+  cameraChecks            CameraCheck[]
+  alertDays               AlertDay[]
   towerCases              TowerCase[]
   photoChanges            PhotoChange[]
   workPlaces              WorkPlace[]
@@ -391,6 +394,7 @@ model Customer {
   deliveryNotes    DeliveryNote[]
   boards           Board[]
   datasets         Dataset[]
+  reportEmails     ReportEmail[]
 
   @@unique([companyId, legacyId])
   @@index([companyId, name])
@@ -1662,11 +1666,13 @@ model Vehicle {
   updatedById    String?
   deletedAt      DateTime? @db.Timestamptz(3)
 
-  tower       TowerVehicle?
-  towerAlerts TowerAlert[]
-  towerCases  TowerCase[]
+  tower        TowerVehicle?
+  towerAlerts  TowerAlert[]
+  cameraChecks CameraCheck[]
+  alertDays    AlertDay[]
+  towerCases   TowerCase[]
   /// When it was moved in from the old service portal; null for everything made here.
-  importedAt  DateTime?     @db.Timestamptz(3)
+  importedAt   DateTime?     @db.Timestamptz(3)
 
   @@unique([customerId, code])
   @@index([companyId, plate])
@@ -1990,27 +1996,35 @@ model StaffName {
 // Control tower: what DriveSense and Hetu say about each vehicle of the register, read by the worker every hour.
 
 model TowerVehicle {
-  id           String    @id @default(cuid())
-  companyId    String
-  company      Company   @relation(fields: [companyId], references: [id])
-  vehicleId    String    @unique
-  vehicle      Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  vehicleId     String    @unique
+  vehicle       Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   /// False: DriveSense does not know this vehicle number.
-  found        Boolean   @default(true)
+  found         Boolean   @default(true)
   /// Newest position or alert.
-  lastSeenAt   DateTime? @db.Timestamptz(3)
-  lastAlertAt  DateTime? @db.Timestamptz(3)
-  deviceId     String?
+  lastSeenAt    DateTime? @db.Timestamptz(3)
+  lastAlertAt   DateTime? @db.Timestamptz(3)
+  deviceId      String?
   /// Newest reading with an answer; a failed one changes nothing but checkError.
-  checkedAt    DateTime? @db.Timestamptz(3)
-  alertsReadAt DateTime? @db.Timestamptz(3)
-  checkError   String?
+  checkedAt     DateTime? @db.Timestamptz(3)
+  alertsReadAt  DateTime? @db.Timestamptz(3)
+  checkError    String?
   /// Out of use (parked, workshop): not counted in the health numbers.
-  outAt        DateTime? @db.Timestamptz(3)
-  outReason    String?
-  outUntil     DateTime? @db.Date
-  outByName    String?
-  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+  outAt         DateTime? @db.Timestamptz(3)
+  outReason     String?
+  outUntil      DateTime? @db.Date
+  outByName     String?
+  /// The camera bot: the day ("YYYY-MM-DD", Pakistan) it last looked, and why not when it could not.
+  cameraDay     String?
+  cameraTriedAt DateTime? @db.Timestamptz(3)
+  cameraNote    String?
+  /// Trend analysis: the days (Pakistan) whose alerts were read. A day outside them is unknown.
+  trendFrom     DateTime? @db.Date
+  trendTo       DateTime? @db.Date
+  trendReadAt   DateTime? @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
   @@index([companyId])
 }
@@ -2067,4 +2081,79 @@ model Connection {
   testedAt  DateTime? @db.Timestamptz(3)
   testOk    Boolean?
   testNote  String?
+}
+
+/// What the camera bot last saw on one camera of a vehicle.
+model CameraCheck {
+  id             String    @id @default(cuid())
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id])
+  vehicleId      String
+  vehicle        Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  channel        Int
+  /// road | driver | other
+  view           String
+  /// OK | MISALIGNED | BLOCKED | BLURRED | UNCLEAR
+  state          String
+  reason         String
+  /// ALERT (picture of an alert) | LIVE (live video)
+  source         String
+  takenAt        DateTime  @db.Timestamptz(3)
+  checkedAt      DateTime  @db.Timestamptz(3)
+  /// Since when it is in this state.
+  since          DateTime  @db.Timestamptz(3)
+  picture        String?
+  /// RIGHT | WRONG, by a person
+  review         String?
+  reviewedAt     DateTime? @db.Timestamptz(3)
+  reviewedByName String?
+
+  @@unique([vehicleId, channel])
+  @@index([companyId, state])
+}
+
+/// Alerts of one type of a vehicle on one day (Pakistan), for the trend analysis. No driver and no place.
+model AlertDay {
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  vehicleId String
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  day       DateTime @db.Date
+  type      String
+  count     Int
+  /// 24 counts, one per hour.
+  hours     Int[]
+
+  @@id([vehicleId, day, type])
+  @@index([companyId, day])
+}
+
+/// A report sent by email on chosen days (Settings, Scheduled emails). About one client only.
+model ReportEmail {
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id])
+  customerId String
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// HEALTH
+  report     String    @default("HEALTH")
+  recipients String[]
+  /// 1 is Monday.
+  days       Int[]
+  /// "HH:mm" on the company's clock.
+  time       String
+  withFile   Boolean   @default(true)
+  isActive   Boolean   @default(true)
+  /// The day ("YYYY-MM-DD") it was last taken for sending: once a day.
+  sentOn     String?
+  triedOn    String?
+  tries      Int       @default(0)
+  lastAt     DateTime? @db.Timestamptz(3)
+  lastOk     Boolean?
+  lastNote   String?
+  byName     String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([companyId])
 }

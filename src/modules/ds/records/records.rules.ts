@@ -15,7 +15,16 @@ export function reqEvidence(d: { tampering: string[] }) {
   return r;
 }
 
+/**
+ * A record of the past only: it never changes where a device is today, and is not billed. Imported rows are not asked
+ * for the pictures and signatures of a visit either.
+ */
+export const isHistory = (extra: unknown) => (extra as { history?: unknown } | null)?.history === true;
+export const isFromList = (extra: unknown) => isHistory(extra) || !!(extra as { importBatch?: unknown } | null)?.importBatch;
+
 export type RecordDraft = {
+  /** Typed in or imported from an old list: there may be no pictures, owner or technician. */
+  fromList?: boolean;
   type: string;
   vid: string | null;
   device: string | null;
@@ -37,11 +46,12 @@ export function validate(d: RecordDraft, vehicleExists: boolean): string[] {
   if (!vehicleExists) errs.push("Select a vehicle from the fleet");
   if ((d.type === "New Installation" || d.type === "Reinstallation") && !d.device)
     errs.push("Choose the device to install");
-  if (d.deviceOwner === "" && ["New Installation", "Reinstallation", "Device Replacement"].includes(d.type))
+  if (!d.fromList && d.deviceOwner === "" && ["New Installation", "Reinstallation", "Device Replacement"].includes(d.type))
     errs.push("Choose who owns the device (the client's inventory or Core9)");
   if ((d.type === "Device Removal" || d.type === "Device Replacement") && !d.device)
     errs.push("Choose the device being removed");
   if (d.type === "Device Replacement" && !d.newDevice) errs.push("Choose the replacement device");
+  if (d.fromList) return errs;
   for (const c of reqEvidence(d))
     if (!d.evidenceCats.includes(c) && !(d.correction && d.hasLinks))
       errs.push(`Add at least one ${c.toLowerCase()} file`);

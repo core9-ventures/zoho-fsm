@@ -100,6 +100,7 @@ export const HEALTH_TABS = [
   { key: "offline", label: "Offline" },
   { key: "silent", label: "Not alerting" },
   { key: "camera", label: "Camera blocked" },
+  { key: "view", label: "Camera misaligned" },
   { key: "fault", label: "Device fault" },
   { key: "missing", label: "Not in DriveSense" },
   { key: "waiting", label: "Not read yet" },
@@ -110,7 +111,7 @@ export const HEALTH_TABS = [
 export type HealthTab = (typeof HEALTH_TABS)[number]["key"];
 
 /** Which list a vehicle is in. "nocover" (Safety) is every vehicle whose driving cannot be judged. */
-export function inHealthTab(v: { state: HealthState; blocked: number; faults?: Fault[] }, tab: HealthTab | "nocover"): boolean {
+export function inHealthTab(v: { state: HealthState; blocked: number; faults?: Fault[]; cameras?: unknown[] }, tab: HealthTab | "nocover"): boolean {
   switch (tab) {
     case "online":
       return v.state === "WORKING" || v.state === "SILENT";
@@ -122,6 +123,8 @@ export function inHealthTab(v: { state: HealthState; blocked: number; faults?: F
       return v.state === "SILENT";
     case "camera":
       return v.blocked > 0;
+    case "view":
+      return !!v.cameras?.length;
     case "fault":
       return !!v.faults?.length;
     case "missing":
