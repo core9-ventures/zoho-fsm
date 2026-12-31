@@ -222,10 +222,10 @@ function Screen({ path, label, again }: { path: string; label: string; again: ()
   const fullScreen = () => void (full ? document.exitFullscreen() : frame.current?.requestFullscreen())?.catch(() => undefined);
 
   return (
-    <div ref={frame} role="group" aria-label={label} className="relative aspect-video overflow-hidden rounded-lg border bg-black text-white">
+    <div ref={frame} role="group" aria-label={label} className="relative aspect-video min-h-44 w-full overflow-hidden rounded-lg border bg-black text-white">
       <div ref={host} className="absolute inset-0" />
       {state.is !== "playing" && (
-        <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 pt-8 pb-3 text-center text-sm">
+        <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto px-3 pt-9 pb-2 text-center text-xs sm:text-sm">
           {state.is === "connecting" ? (
             <>
               <Loader2 className="size-6 animate-spin" />

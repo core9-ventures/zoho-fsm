@@ -9,7 +9,7 @@ import { deleteStoredFile, readStoredFile, saveFile } from "@/lib/storage";
 import { hetuAccounts } from "@/modules/ds/integrations/hetu-sql";
 import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
 import type { Shot } from "./camera.rules";
-import { firstLiveFrame } from "./camera.service";
+import { firstLiveFrame, videoSources } from "./camera.service";
 import { admsShots, filesBase, loadShot } from "./camera.source";
 import { compareDrivers, facesReady } from "./face";
 import { countDrives, drivesOf, NOW_MIN, REST_MIN, shiftOf, spread, type FaceAnswer, type shiftReviewSchema } from "./shift.rules";
@@ -51,14 +51,14 @@ export type ShiftDeps = {
   speeds: typeof admsSpeeds;
   shots: (since: string) => Promise<Map<string, Shot[]>>;
   load: (s: Shot) => Promise<Buffer | null>;
-  live: (plate: string) => Promise<Buffer | null>;
+  live: (plate: string, client: Customer) => Promise<Buffer | null>;
   look: Look;
 };
 const REAL: ShiftDeps = {
   speeds: admsSpeeds,
   shots: (since) => admsShots(since, 200),
   load: loadShot,
-  live: (plate) => firstLiveFrame(plate, LIVE_CHANNEL),
+  live: (plate, client) => firstLiveFrame(plate, LIVE_CHANNEL, videoSources(client)),
   look: compareDrivers,
 };
 
@@ -74,7 +74,7 @@ type Customer = { id: string; legacyId: string | null };
 const isPrimary = (v: { fleet: string | null; customer: Customer }) => !!v.fleet && fleetTypeOf(v.customer.legacyId ?? v.customer.id, v.fleet) === "Primary";
 
 /** `shared`: the plate stands at more than one client. Pictures come by plate, so nobody knows whose driver they show. */
-type Vehicle = { id: string; plate: string; companyId: string; readTo: Date | null; shared: boolean };
+type Vehicle = { id: string; plate: string; companyId: string; customer: Customer; readTo: Date | null; shared: boolean };
 async function primaryVehicles(onlyCompany?: string): Promise<Vehicle[]> {
   const companies = await systemDb("driver shifts of Primary vehicles").company.findMany({ where: { id: onlyCompany, isActive: true, deletedAt: null }, select: { id: true } });
   const out: Vehicle[] = [];
@@ -89,7 +89,7 @@ async function primaryVehicles(onlyCompany?: string): Promise<Vehicle[]> {
       const key = vehicleKey(v.plate);
       if (!key) continue;
       clients.set(key, (clients.get(key) ?? new Set()).add(v.customer.id));
-      if (v.tower && !v.tower.outAt && isPrimary(v)) out.push({ id: v.id, plate: v.plate, companyId, readTo: v.tower.shiftReadTo, shared: false });
+      if (v.tower && !v.tower.outAt && isPrimary(v)) out.push({ id: v.id, plate: v.plate, companyId, customer: v.customer, readTo: v.tower.shiftReadTo, shared: false });
     }
   }
   for (const v of out) v.shared = clients.get(vehicleKey(v.plate))!.size > 1;
@@ -200,7 +200,7 @@ async function lookAt(v: Vehicle, shots: Shot[], now: Date, deps: ShiftDeps, goO
     // A live picture costs SIM data: only while it drives, when no alert gave a face, and at most once an hour.
     const driving = now.getTime() - d.endAt.getTime() <= NOW_MIN * MIN;
     const live = !v.shared && !best && !failed && driving && (!d.triedAt || now.getTime() - d.triedAt.getTime() >= HOUR);
-    if (live) await look(await deps.live(v.plate).catch(() => null), now, "LIVE");
+    if (live) await look(await deps.live(v.plate, v.customer).catch(() => null), now, "LIVE");
 
     // Set inside `look`, which TypeScript does not follow.
     const found = best as Clear | null;

@@ -38,7 +38,10 @@ export type HetuAlert = {
   files: number | null;
 };
 
-export class HetuError extends Error {}
+export class HetuError extends Error {
+  /** Hetu itself says that the vehicle is offline. */
+  offline = false;
+}
 
 const TIMEOUT_MS = 15_000;
 /** Sign in again this long before the token runs out (as DriveSense's sync does). */
@@ -136,7 +139,10 @@ export function createHetuClient(settings: HetuSettings, fetchImpl: typeof fetch
     if (body.code === 401 && !retried) return get<T>(path, query, true);
     if (body.code !== 200) {
       logger.warn({ code: body.code, path }, "hetu.get.failed");
-      throw new HetuError(`Hetu answered with an error (${body.code ?? "no code"}).`);
+      const err = new HetuError(`Hetu answered with an error (${body.code ?? "no code"}).`);
+      // Its words for "offline", also when English is asked for.
+      err.offline = /\u79bb\u7ebf|offline/i.test(body.message ?? "");
+      throw err;
     }
     return (body.data ?? []) as T;
   }
