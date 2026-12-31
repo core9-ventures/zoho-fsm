@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Paperclip, Send, Sparkles, X } from "lucide-react";
+import { Paperclip, Send, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
@@ -69,6 +69,25 @@ function JobCard({ j, onOpen }: { j: Job; onOpen: (code: string) => void }) {
         </Button>
       )}
     </div>
+  );
+}
+
+/** Shown while the answer is on its way. The model can take up to a minute, so a long wait says so. */
+function Thinking() {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLong(true), 12_000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <p role="status" className="text-muted-foreground px-3 py-2 text-sm">
+      <span className="thinking">{long ? "Still thinking, this can take a minute" : "Thinking"}</span>
+      <span aria-hidden className="thinking-dots">
+        <i>.</i>
+        <i>.</i>
+        <i>.</i>
+      </span>
+    </p>
   );
 }
 
@@ -228,7 +247,7 @@ export function AskPanel() {
               {m.jobs?.map((j, k) => <JobCard key={k} j={j} onOpen={openRecord} />)}
             </div>
           ))}
-          {busy && <Loader2 className="text-muted-foreground size-4 animate-spin" />}
+          {busy && <Thinking />}
           <div ref={end} />
         </div>
         {atts.length > 0 && (

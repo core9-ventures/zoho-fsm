@@ -99,6 +99,24 @@
     --shown: 0 100%;
   }
 
+  /* The Assistant is thinking: a light runs over the word, and the dots come one after the other. */
+  .thinking {
+    background: linear-gradient(90deg, var(--muted-foreground) 40%, var(--primary) 50%, var(--muted-foreground) 60%) 100% 0 / 300% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: thinking 2s linear infinite;
+  }
+  .thinking-dots > i {
+    font-style: normal;
+    animation: thinking-dot 1.4s ease-in-out infinite;
+  }
+  .thinking-dots > :nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .thinking-dots > :nth-child(3) {
+    animation-delay: 0.4s;
+  }
+
   /* The tick of a success message beats once. */
   [data-sonner-toast][data-type="success"] [data-icon] {
     border-radius: 999px;
@@ -129,6 +147,21 @@
   }
   to {
     mask-position: var(--shown, 0 0);
+  }
+}
+@keyframes thinking {
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes thinking-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.2;
+  }
+  40% {
+    opacity: 1;
   }
 }
 @keyframes tick-beat {
