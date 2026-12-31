@@ -64,6 +64,13 @@ export const EXPLAIN = {
     OUT: "Marked as not in use, so it is left out of the health counters.",
     BLOCKED: "The camera reported that its view was covered or blocked.",
   },
+  shift: {
+    OVER: "The same driver drove more than 4 hours without a change.",
+    CHECK: "The vehicle drove more than 4 hours, and no change of driver was seen. Look at the pictures.",
+    SOON: "The vehicle is driving and has nearly reached 4 hours. The driver should change soon.",
+    OK: "Nobody drove more than 4 hours without a change.",
+    NONE: "The vehicle did not drive in this period.",
+  },
   severity: {
     HIGH: "The most serious kind of alert, such as a drowsy driver or phone use.",
     MEDIUM: "Unsafe driving that needs attention, such as no seat belt.",

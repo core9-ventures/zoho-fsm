@@ -193,6 +193,7 @@ model Company {
   towerVehicles           TowerVehicle[]
   towerAlerts             TowerAlert[]
   cameraChecks            CameraCheck[]
+  driveStretches          DriveStretch[]
   alertDays               AlertDay[]
   towerCases              TowerCase[]
   photoChanges            PhotoChange[]
@@ -1666,13 +1667,14 @@ model Vehicle {
   updatedById    String?
   deletedAt      DateTime? @db.Timestamptz(3)
 
-  tower        TowerVehicle?
-  towerAlerts  TowerAlert[]
-  cameraChecks CameraCheck[]
-  alertDays    AlertDay[]
-  towerCases   TowerCase[]
+  tower          TowerVehicle?
+  towerAlerts    TowerAlert[]
+  cameraChecks   CameraCheck[]
+  driveStretches DriveStretch[]
+  alertDays      AlertDay[]
+  towerCases     TowerCase[]
   /// When it was moved in from the old service portal; null for everything made here.
-  importedAt   DateTime?     @db.Timestamptz(3)
+  importedAt     DateTime?      @db.Timestamptz(3)
 
   @@unique([customerId, code])
   @@index([companyId, plate])
@@ -2024,6 +2026,8 @@ model TowerVehicle {
   trendFrom     DateTime? @db.Date
   trendTo       DateTime? @db.Date
   trendReadAt   DateTime? @db.Timestamptz(3)
+  /// Driver shifts: up to when the positions were read.
+  shiftReadTo   DateTime? @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
   @@index([companyId])
@@ -2110,6 +2114,37 @@ model CameraCheck {
 
   @@unique([vehicleId, channel])
   @@index([companyId, state])
+}
+
+/// Driving without a stop on a Primary vehicle, so with one driver. No name and no place.
+model DriveStretch {
+  id             String    @id @default(cuid())
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id])
+  vehicleId      String
+  vehicle        Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  startAt        DateTime  @db.Timestamptz(3)
+  endAt          DateTime  @db.Timestamptz(3)
+  minutes        Int
+  /// A clear picture of the driver. Deleted after two weeks.
+  picture        String?
+  pictureAt      DateTime? @db.Timestamptz(3)
+  /// ALERT (picture of an alert) | LIVE (live video)
+  source         String?
+  people         Int?
+  /// SAME | CHANGED | UNSURE, against the last clear picture before it
+  change         String?
+  /// Why there is no picture
+  note           String?
+  triedAt        DateTime? @db.Timestamptz(3)
+  /// Set when the bot is done with it.
+  checkedAt      DateTime? @db.Timestamptz(3)
+  /// A person decided `change`: the bot leaves it alone.
+  reviewedAt     DateTime? @db.Timestamptz(3)
+  reviewedByName String?
+
+  @@unique([vehicleId, startAt])
+  @@index([companyId, startAt])
 }
 
 /// Alerts of one type of a vehicle on one day (Pakistan), for the trend analysis. No driver and no place.

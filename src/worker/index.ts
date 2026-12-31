@@ -28,11 +28,13 @@ import { sendDueReports } from "@/modules/report-emails";
 import { readTower } from "@/modules/tower/tower.service";
 // eslint-disable-next-line no-restricted-imports
 import { runCameraBot } from "@/modules/tower/camera.service";
+// eslint-disable-next-line no-restricted-imports
+import { runShiftBot } from "@/modules/tower/shift.service";
 import { readTrends } from "@/modules/tower/trends.collect";
 import { startConnections } from "@/modules/connections/connections.store";
 import { startIntegrationJobs } from "@/modules/ds/integrations/integrations.service";
 
-const QUEUES = ["tick", "company-daily", "location-cleanup", "nd-device-check", "tower-read", "photos-prepare", "report-emails", "camera-check", "trends-read"] as const;
+const QUEUES = ["tick", "company-daily", "location-cleanup", "nd-device-check", "tower-read", "photos-prepare", "report-emails", "camera-check", "trends-read", "shift-check"] as const;
 
 /** pg-boss needs rights to create its own schema, so it uses the owner connection unless told otherwise. */
 function connectionString() {
@@ -86,12 +88,17 @@ async function main() {
     await runCameraBot();
   });
 
+  await boss.work("shift-check", async () => {
+    await runShiftBot();
+  });
+
   await boss.work("trends-read", async () => {
     await readTrends();
   });
 
   await boss.schedule("tick", "0 * * * *");
   await boss.schedule("trends-read", "50 * * * *", {}, { expireInMinutes: 55, retryLimit: 0 });
+  await boss.schedule("shift-check", "5-59/10 * * * *", {}, { expireInMinutes: 30, retryLimit: 0 });
   await boss.schedule("camera-check", "*/10 * * * *", {}, { expireInMinutes: 30, retryLimit: 0 });
   await boss.schedule("report-emails", "*/5 * * * *", {}, { retryLimit: 0 });
   // The first run after the old data arrives can be long: it stops by itself after 45 minutes and goes on next hour.

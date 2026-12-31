@@ -369,6 +369,19 @@ export const SCREEN_WORDS: Record<string, { buttons?: Record<string, string>; fi
       stop: "Closes all cameras, so no more SIM data is used.",
     },
   },
+  "/tower/shifts": {
+    buttons: {
+      "driver changed": "You saw another person at the wheel after this stop. The time starts again from zero.",
+      "same driver": "You saw the same person at the wheel after this stop. The time goes on.",
+    },
+    tiles: {
+      "primary vehicles": "All Primary vehicles of this client that are in use.",
+      "driving now": "Vehicles that moved in the last 20 minutes.",
+      "over 4 hours": "The same driver drove more than 4 hours without a change.",
+      "change not confirmed": "The vehicle drove more than 4 hours, and the pictures do not show another driver. Look at them.",
+      "one driver seen": "All clear pictures show the same person. There may be no second driver.",
+    },
+  },
   "/nd/redo": {
     buttons: {
       start: "Tells the others that you are working on this device.",

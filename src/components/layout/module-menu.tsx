@@ -38,6 +38,7 @@ const SCREEN_ICONS: Record<string, LucideIcon> = {
   "/ds/dashboard": Gauge,
   "/tower/health": HeartPulse,
   "/tower/live": Video,
+  "/tower/shifts": Users,
   "/tower/safety": ShieldAlert,
   "/tower/trends": TrendingUp,
   "/nd/home": ListChecks,

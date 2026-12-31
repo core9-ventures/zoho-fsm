@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { backInUseAction, moveCaseAction, openCaseAction, reviewAlertAction, reviewCameraAction, takeOutOfUseAction } from "@/modules/tower/tower.actions";
+import { backInUseAction, moveCaseAction, openCaseAction, reviewAlertAction, reviewCameraAction, reviewShiftAction, takeOutOfUseAction } from "@/modules/tower/tower.actions";
 import { OUTCOME_LABEL, OUTCOMES } from "@/modules/tower/tower.rules";
 
 type Result = { ok: true } | { ok: false; error: string; fieldErrors?: Record<string, string[] | undefined> };
@@ -86,6 +86,22 @@ export function CameraReview({ id, review }: { id: string; review: string | null
       <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => reviewCameraAction({ id, review: "WRONG" }), "Taken off the list.")}>
         Not right
       </Button>
+    </div>
+  );
+}
+
+/** Did another driver take over at this stop? What a person says here stays, whatever the bot sees. */
+export function ShiftReview({ id, change }: { id: string; change: string | null }) {
+  const { pending, run } = useRun();
+  const choice = (value: "CHANGED" | "SAME", label: string, done: string) => (
+    <Button size="sm" variant={change === value ? "default" : "outline"} aria-pressed={change === value} disabled={pending} onClick={() => run(() => reviewShiftAction({ id, change: value }), done)}>
+      {label}
+    </Button>
+  );
+  return (
+    <div className="flex gap-1.5">
+      {choice("CHANGED", "Driver changed", "Saved: another driver.")}
+      {choice("SAME", "Same driver", "Saved: same driver.")}
     </div>
   );
 }
