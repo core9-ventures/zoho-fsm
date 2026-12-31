@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ClientCard } from "./client-card";
-import { AddClient, ClientList } from "./manage-clients";
+import { AddClient, ManageClients } from "./manage-clients";
 import { JobRow } from "../../home/office-home";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -31,9 +31,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           <p className="text-muted-foreground text-sm">Open one to work on it</p>
         </div>
         {adds && (
-          <Button asChild variant="outline">
-            <Link href={`${CLIENTS_PAGE}?add=1`}>Add a new client</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Suspense>
+              <Manage />
+            </Suspense>
+            <Button asChild variant="outline">
+              <Link href={`${CLIENTS_PAGE}?add=1`}>Add a new client</Link>
+            </Button>
+          </div>
         )}
       </div>
       <Suspense fallback={<Waiting count={ds.clients.length} />}>
@@ -47,14 +52,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       <Suspense>
         <Shared view={homeOf(menu.filter((m) => workPages(m).length > 0), context)} />
       </Suspense>
-      {adds && (
-        <>
-          <AddClient open={(await searchParams).add === "1"} />
-          <Suspense>
-            <Manage />
-          </Suspense>
-        </>
-      )}
+      {adds && <AddClient open={(await searchParams).add === "1"} />}
     </div>
   );
 }
@@ -98,7 +96,7 @@ async function NdCard({ client, i, view }: { client: NonNullable<ReturnType<type
   );
 }
 
-const Manage = async () => <ClientList clients={await clientsService.list(await requireDsUser())} />;
+const Manage = async () => <ManageClients clients={await clientsService.list(await requireDsUser())} />;
 
 async function Shared({ view }: { view: Promise<HomeView> }) {
   const { shared } = await view;

@@ -52,7 +52,8 @@ export const EXPLAIN = {
   },
   client: {
     Active: "This client is in use, and its data is shown.",
-    Closed: "This client is switched off. Its records are kept.",
+    Archived: "Nobody can open this client. Its records are kept.",
+    Deleted: "This client is taken out of the app. A Super Admin can restore it with all its records.",
   },
   monitoring: {
     WORKING: "The device was online and sent alerts in the last 48 hours.",

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { CLIENTS_PAGE, OPEN_CLIENT } from "@/lib/ds/client-tabs";
-import { createClientAction, setClientActiveAction } from "@/modules/ds/clients/clients.actions";
+import { createClientAction, deleteClientAction, setClientActiveAction, undeleteClientAction } from "@/modules/ds/clients/clients.actions";
 
 const EMPTY = { id: "", name: "", shortName: "" };
 
@@ -79,36 +79,130 @@ export function AddClient({ open }: { open: boolean }) {
   );
 }
 
-/** Super Admin: every client, also the closed ones, to close or reopen. */
-export function ClientList({ clients }: { clients: { id: string; key: string; name: string; isActive: boolean }[] }) {
+type Client = { id: string; key: string; name: string; isActive: boolean; deleted: boolean; vehicles: number; records: number };
+type Ask = { what: "archive" | "delete"; client: Client };
+
+const holds = (c: Client) =>
+  [c.vehicles && `${c.vehicles.toLocaleString("en-US")} vehicles`, c.records && `${c.records.toLocaleString("en-US")} visits`].filter(Boolean).join(" and ");
+
+/** Super Admin: every client, also the archived and deleted ones. Nothing here destroys records, so all of it can be undone. */
+export function ManageClients({ clients }: { clients: Client[] }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [typed, setTyped] = useState("");
   const [pending, start] = useTransition();
-  const change = (id: string, name: string, isActive: boolean) =>
+  const run = (action: () => Promise<{ ok: true } | { ok: false; error: string }>, done: string) =>
     start(async () => {
-      if (isActive && !confirm(`Close ${name}? Nobody can open it until it is reopened. Its data is kept.`)) return;
-      const res = await setClientActiveAction(id, !isActive);
-      if (!res.ok) toast.error(res.error);
-      else toast.success(`${name} ${isActive ? "closed" : "reopened"}`);
+      const res = await action();
+      if (!res.ok) return void toast.error(res.error);
+      toast.success(done);
+      setAsk(null);
       router.refresh();
     });
+  const question = (what: Ask["what"], client: Client) => {
+    setTyped("");
+    setAsk({ what, client });
+  };
+  const c = ask?.client;
+  const mustType = ask?.what === "delete" && !!c && !!holds(c);
+  const sure = !mustType || typed.trim().toLowerCase() === c?.name.trim().toLowerCase();
   return (
-    <details className="bg-card rounded-xl border">
-      <summary className="focus-visible:ring-ring cursor-pointer rounded-xl px-4 py-3 text-sm font-semibold outline-none focus-visible:ring-2">
-        Manage clients <span className="text-muted-foreground ml-1 font-normal">Close one that is finished, or reopen it</span>
-      </summary>
-      <ul className="divide-y border-t">
-        {clients.map((c) => (
-          <li key={c.id} className="flex items-center gap-3 px-4 py-2 text-sm">
-            <span className="min-w-0 flex-1 truncate">
-              {c.name} <span className="text-muted-foreground ml-1 font-mono text-xs">{c.key}</span>
-            </span>
-            <StatusBadge status={c.isActive ? "Active" : "Closed"} of="client" />
-            <Button size="sm" variant="ghost" className="w-20" disabled={pending} onClick={() => change(c.id, c.name, c.isActive)}>
-              {c.isActive ? "Close" : "Reopen"}
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </details>
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Manage clients
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(on) => {
+          if (pending) return;
+          setOpen(on);
+          setAsk(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-xl">
+          {ask && c ? (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!sure || pending) return;
+                if (ask.what === "delete") run(() => deleteClientAction(c.id), `${c.name} deleted`);
+                else run(() => setClientActiveAction(c.id, false), `${c.name} archived`);
+              }}
+            >
+              <DialogHeader>
+                <DialogTitle>
+                  {ask.what === "delete" ? "Delete" : "Archive"} {c.name}?
+                </DialogTitle>
+                <DialogDescription>
+                  {ask.what === "delete"
+                    ? `It disappears from every screen, report and import${holds(c) ? `, with its ${holds(c)}` : ""}. You can restore it here later.`
+                    : "Nobody can open it until you restore it. All its data is kept."}
+                </DialogDescription>
+              </DialogHeader>
+              {mustType && (
+                <Field label={`Type ${c.name} to delete it`}>
+                  <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus />
+                </Field>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" disabled={pending} onClick={() => setAsk(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant={ask.what === "delete" ? "destructive" : "default"} disabled={pending || !sure}>
+                  {ask.what === "delete" ? "Delete" : "Archive"}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>Manage clients</DialogTitle>
+                <DialogDescription>Archive a finished client, or delete one you do not need. Both can be restored.</DialogDescription>
+              </DialogHeader>
+              <ul className="-mx-1 max-h-[60vh] divide-y overflow-y-auto px-1">
+                {clients.map((c) => (
+                  <li key={c.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                    <div className="min-w-0 flex-1 basis-full sm:basis-0">
+                      <p className="truncate font-medium">{c.name}</p>
+                      <p className="text-muted-foreground text-xs">{holds(c) || "No vehicles or visits"}</p>
+                    </div>
+                    <StatusBadge status={c.deleted ? "Deleted" : c.isActive ? "Active" : "Archived"} of="client" />
+                    {c.isActive ? (
+                      <Button size="sm" variant="outline" disabled={pending} aria-label={`Archive ${c.name}`} onClick={() => question("archive", c)}>
+                        Archive
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pending}
+                        aria-label={`Restore ${c.name}`}
+                        onClick={() => run(() => (c.deleted ? undeleteClientAction(c.id) : setClientActiveAction(c.id, true)), `${c.name} restored`)}
+                      >
+                        Restore
+                      </Button>
+                    )}
+                    {!c.deleted && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive"
+                        disabled={pending}
+                        aria-label={`Delete ${c.name}`}
+                        onClick={() => question("delete", c)}
+                      >
+                        Delete
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

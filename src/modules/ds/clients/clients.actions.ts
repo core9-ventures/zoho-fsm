@@ -25,3 +25,21 @@ export async function setClientActiveAction(id: string, isActive: boolean) {
   revalidatePath("/ds", "layout");
   return r;
 }
+
+const one = z.object({ id: z.string().min(1).max(40) });
+
+export async function deleteClientAction(id: string) {
+  const r = await runAction({ access: superAdmin, input: one }, { id }, async ({ user, input }) => {
+    await clientsService.remove(user, input.id);
+  });
+  revalidatePath("/", "layout");
+  return r;
+}
+
+export async function undeleteClientAction(id: string) {
+  const r = await runAction({ access: superAdmin, input: one }, { id }, async ({ user, input }) => {
+    await clientsService.undelete(user, input.id);
+  });
+  revalidatePath("/", "layout");
+  return r;
+}

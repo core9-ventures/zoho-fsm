@@ -342,7 +342,7 @@ export const TILES: Record<string, string> = {
   "regional settings": "Time zone, currency and tax.",
   "job completion": "What a technician must add before a job can be finished.",
   "change password": "Choose a new password for your own login.",
-  "manage clients": "Close a client that is finished, or open it again.",
+  "manage clients": "Archive a client that is finished, delete one that is not needed, or restore it.",
 
   // The bots
   "vehicle health bot": "It looks at every vehicle, writes the messages and prepares the next step. You approve big things.",
