@@ -1,9 +1,12 @@
-/** The driver shift bot with made-up positions, pictures and AI, in its own temporary company. */
+/** The driver shift bot with made-up positions, pictures and face model, in its own temporary company. */
 import { PrismaClient } from "@prisma/client";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CurrentUser } from "@/lib/auth";
 import { createDb, tenantContext, type AppDb } from "@/lib/db";
+import { env } from "@/lib/env";
 import { deleteStoredFile } from "@/lib/storage";
 import { runShiftBot, shiftService, type FaceAnswer, type ShiftDeps } from "@/modules/tower";
 
@@ -14,7 +17,7 @@ let db: AppDb;
 let user: CurrentUser;
 let deps: ShiftDeps;
 let points: { at: Date; speed: number }[] = [];
-let answer: FaceAnswer | null = { face: true, people: 1, change: "SAME" };
+let answer: FaceAnswer = { face: true, people: 1, change: "SAME" };
 const compared: boolean[] = [];
 let asked: Map<string, Date>;
 let lived = 0;
@@ -66,7 +69,7 @@ afterAll(async () => {
 });
 
 describe("driver shift bot", () => {
-  it("keeps the driving time of Primary vehicles only, also while the AI is away", async () => {
+  it("keeps the driving time of Primary vehicles only, also while the faces cannot be compared", async () => {
     // 200 minutes of driving, a stop of 100 minutes, and 200 minutes more.
     points = [...run(600, 400), ...run(399, 301, 0), ...run(300, 100)];
     down = true;
@@ -86,6 +89,11 @@ describe("driver shift bot", () => {
     expect(compared).toEqual([false, true]);
     expect(await rows()).toMatchObject([{ change: null, source: "ALERT" }, { change: "SAME", people: 1 }]);
     expect((await view()).shift).toMatchObject({ state: "OVER", sure: 400, seen: "ONE" });
+    // Encrypted on the disk, a picture again for a person with the right to see it.
+    const [{ id, picture }] = await rows();
+    const isJpeg = (b: Buffer) => b[0] === 0xff && b[1] === 0xd8;
+    expect(isJpeg(await readFile(path.join(env.UPLOAD_DIR, picture!)))).toBe(false);
+    expect(isJpeg(await shiftService.picture(db, id))).toBe(true);
     expect(await runShiftBot(now, deps, companyId)).toBe(0);
     expect(compared).toHaveLength(2);
     expect(await rows()).toHaveLength(2);
@@ -121,12 +129,43 @@ describe("driver shift bot", () => {
     expect(await rows()).toEqual(before);
   });
 
+  it("drops a picture that is from after a stop that shows up late", async () => {
+    const [first] = await rows();
+    const cut = ago(560);
+    await owner.driveStretch.update({ where: { id: first.id }, data: { picture: null, change: null } });
+    await owner.driveStretch.update({ where: { id: first.id }, data: { picture: "gone.jpg", pictureAt: ago(550), checkedAt: now } });
+    await owner.towerVehicle.updateMany({ where: { companyId }, data: { shiftReadTo: ago(500) } });
+    const all = points;
+    points = points.filter((p) => p.at <= cut || p.at >= ago(540));
+    down = true;
+    await runShiftBot(now, deps, companyId);
+    down = false;
+    expect((await rows())[0]).toMatchObject({ endAt: cut, picture: null, pictureAt: null, change: "UNSURE" });
+    points = all;
+    if (first.picture) await deleteStoredFile(first.picture);
+  });
+
+  it("takes no picture for a plate that two clients have", async () => {
+    const other = await owner.customer.create({ data: { companyId, name: "B" } });
+    await owner.vehicle.create({ data: { companyId, customerId: other.id, code: "SHF-1B", plate: "SHF 1", inRegister: true } });
+    await owner.driveStretch.deleteMany({ where: { companyId } });
+    await owner.towerVehicle.updateMany({ where: { companyId }, data: { shiftReadTo: null } });
+    points = [...run(600, 400), ...run(60, 0)];
+    const before = [compared.length, lived];
+    await runShiftBot(now, deps, companyId);
+    expect([compared.length, lived]).toEqual(before);
+    const list = await rows();
+    expect(list.map((d) => d.picture)).toEqual([null, null]);
+    expect(list[0].note).toContain("more than one client");
+    await owner.vehicle.deleteMany({ where: { companyId, customerId: other.id } });
+  });
+
   it("deletes old pictures, and later the rows", async () => {
     const later = (days: number) => new Date(now.getTime() + days * 86_400_000);
     points = [];
     const none = { ...deps, speeds: async () => ({ points: new Map() }) };
     await runShiftBot(later(15), none, companyId);
-    expect((await rows()).map((d) => d.picture)).toEqual([null, null, null]);
+    expect((await rows()).every((d) => !d.picture)).toBe(true);
     await runShiftBot(later(91), none, companyId);
     expect(await rows()).toEqual([]);
   });

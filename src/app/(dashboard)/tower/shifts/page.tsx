@@ -147,8 +147,8 @@ export default async function DriverShiftsPage({ searchParams }: { searchParams:
       </Card>
       <More total={list.length} />
       <p className="text-muted-foreground text-xs">
-        The bot only says if it is the same person or not. It keeps no names, and the pictures are deleted after {PICTURE_DAYS} days. It can be wrong, so look at the
-        pictures before you act.
+        The bot only says if it is the same person or not. The comparison runs on this server, and no names or face data are kept. Pictures are encrypted and deleted after{" "}
+        {PICTURE_DAYS} days. The bot can be wrong, so look at the pictures before you act.
       </p>
     </div>
   );

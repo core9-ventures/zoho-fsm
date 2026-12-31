@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countDrives, drivesOf, hours, readFaces, shiftOf, spread, type Stretch } from "@/modules/tower/shift.rules";
+import { countDrives, drivesOf, hours, shiftOf, spread, type Stretch } from "@/modules/tower/shift.rules";
 import { speedsSql } from "@/modules/tower/shift.source";
 import { assertReadOnly } from "@/modules/ds/integrations/hetu-sql";
 
@@ -82,16 +82,6 @@ describe("one vehicle", () => {
   it("sees two drivers in a change or in one picture", () => {
     expect(state([drive(0, 60, { picture: "a", people: 2 })], 1000).seen).toBe("TWO");
     expect(state([drive(0, 60, { picture: "a" }), drive(70, 60, { picture: "b", change: "CHANGED" })], 1000).seen).toBe("TWO");
-  });
-});
-
-describe("the answer of the AI", () => {
-  it("counts only when it is sure and the face is clear", () => {
-    expect(readFaces('{"face":true,"people":2,"same":"no","sure":95}')).toEqual({ face: true, people: 2, change: "CHANGED" });
-    expect(readFaces('thinking {"x":1} so {"face":true,"people":1,"same":"yes","sure":90}')).toMatchObject({ change: "SAME" });
-    expect(readFaces('{"face":true,"people":1,"same":"yes","sure":60}')).toMatchObject({ change: "UNSURE" });
-    expect(readFaces('{"face":false,"people":0,"same":"no","sure":99}')).toMatchObject({ face: false, change: "UNSURE" });
-    expect(readFaces("I cannot help with that.")).toBeNull();
   });
 });
 

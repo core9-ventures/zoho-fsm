@@ -2,25 +2,25 @@ import "server-only";
 import type { z } from "zod";
 import type { CurrentUser } from "@/lib/auth";
 import { createDb, systemDb, tenantContext, type AppDb } from "@/lib/db";
-import { chat, mainModelReady, type ContentPart } from "@/lib/ds/ai";
 import { fleetTypeOf } from "@/lib/ds/fleet-types";
 import { NotFoundError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { deleteStoredFile, readStoredFile, saveFile } from "@/lib/storage";
-import { turns } from "@/lib/turns";
 import { hetuAccounts } from "@/modules/ds/integrations/hetu-sql";
 import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
 import type { Shot } from "./camera.rules";
 import { firstLiveFrame } from "./camera.service";
 import { admsShots, filesBase, loadShot } from "./camera.source";
-import { countDrives, drivesOf, NOW_MIN, readFaces, REST_MIN, SHIFT_PROMPT, shiftOf, spread, type FaceAnswer, type shiftReviewSchema } from "./shift.rules";
+import { compareDrivers } from "./face";
+import { countDrives, drivesOf, NOW_MIN, REST_MIN, shiftOf, spread, type FaceAnswer, type shiftReviewSchema } from "./shift.rules";
 import { admsSpeeds } from "./shift.source";
 import { following, vehiclesOf, type TowerFilter } from "./tower.service";
 
 /**
  * The driver shift bot, for the Primary vehicles of every client. It reads how long each vehicle drove from its positions,
  * and compares the pictures of the driver camera before and after each stop, to see if another driver took over. It keeps
- * no names, only "the same person or not", and never blames anybody by itself: a person can correct every answer.
+ * no names and no face data, only "the same person or not", and a person can correct every answer. The comparison runs
+ * inside this server (face.ts), and the pictures are encrypted on the disk.
  */
 
 const MIN = 60_000;
@@ -36,7 +36,7 @@ const WAIT_MS = 30 * MIN;
 /** The pictures are there but the file server does not give them: probably away, so the bot waits longer for it. */
 const SERVER_MS = 12 * HOUR;
 const ROUND_MS = 8 * MIN;
-const MAX_AI_FAILS = 3;
+const MAX_FAILS = 3;
 const AT_ONCE = 6;
 /** Pictures are of faces, so they go as soon as nobody needs them for a check. */
 export const PICTURE_DAYS = 14;
@@ -44,11 +44,9 @@ export const ROW_DAYS = 90;
 /** The driver camera: 65 on the pictures of the alerts, 2 on the live video. */
 const DRIVER_CHANNELS = [2, 65];
 const LIVE_CHANNEL = 2;
-/** Few, so that a person who asks the Assistant does not wait behind the bot. */
-const aiTurn = turns(3);
 const pkDate = (s: string) => new Date(`${s.replace(" ", "T")}+05:00`);
 
-type Look = (now: Buffer, before: Buffer | null) => Promise<FaceAnswer | null>;
+type Look = (now: Buffer, before: Buffer | null) => Promise<FaceAnswer>;
 export type ShiftDeps = {
   speeds: typeof admsSpeeds;
   shots: (since: string) => Promise<Map<string, Shot[]>>;
@@ -56,47 +54,45 @@ export type ShiftDeps = {
   live: (plate: string) => Promise<Buffer | null>;
   look: Look;
 };
-/** Pictures of drivers go to our own model only, never to a backup elsewhere. */
-const askAi: Look = async (now, before) => {
-  const pictures = before ? [before, now] : [now];
-  const content: ContentPart[] = [
-    { type: "text", text: `Pictures: ${pictures.length}` },
-    ...pictures.map((p) => ({ type: "image_url" as const, image_url: { url: `data:image/jpeg;base64,${p.toString("base64")}` } })),
-  ];
-  const r = await aiTurn(() => chat([{ role: "system", content: SHIFT_PROMPT }, { role: "user", content }], undefined, "main", { mainOnly: true }));
-  return readFaces(typeof r.content === "string" ? r.content : "");
-};
 const REAL: ShiftDeps = {
   speeds: admsSpeeds,
   shots: (since) => admsShots(since, 200),
   load: loadShot,
   live: (plate) => firstLiveFrame(plate, LIVE_CHANNEL),
-  look: askAi,
+  look: compareDrivers,
 };
 
 /** What the bot needs and does not have yet, in words for the page. */
 export function shiftMissing(): { times: boolean; faces: string[] } {
   return {
     times: !hetuAccounts().length,
-    faces: [...(mainModelReady() ? [] : ["the AI model"]), ...(filesBase() ? [] : ["the address of the alert pictures or the Hetu API"])],
+    faces: filesBase() ? [] : ["the address of the alert pictures or the Hetu API"],
   };
 }
 
 type Customer = { id: string; legacyId: string | null };
 const isPrimary = (v: { fleet: string | null; customer: Customer }) => !!v.fleet && fleetTypeOf(v.customer.legacyId ?? v.customer.id, v.fleet) === "Primary";
 
-type Vehicle = { id: string; plate: string; companyId: string; readTo: Date | null };
+/** `shared`: the plate stands at more than one client. Pictures come by plate, so nobody knows whose driver they show. */
+type Vehicle = { id: string; plate: string; companyId: string; readTo: Date | null; shared: boolean };
 async function primaryVehicles(onlyCompany?: string): Promise<Vehicle[]> {
   const companies = await systemDb("driver shifts of Primary vehicles").company.findMany({ where: { id: onlyCompany, isActive: true, deletedAt: null }, select: { id: true } });
   const out: Vehicle[] = [];
+  const clients = new Map<string, Set<string>>();
   for (const { id: companyId } of companies) {
     const rows = await createDb(tenantContext(companyId, null)).vehicle.findMany({
-      where: { ...following(companyId), fleet: { not: null }, tower: { is: { outAt: null } } },
-      select: { id: true, plate: true, fleet: true, customer: { select: { id: true, legacyId: true } }, tower: { select: { shiftReadTo: true } } },
+      where: following(companyId),
+      select: { id: true, plate: true, fleet: true, customer: { select: { id: true, legacyId: true } }, tower: { select: { shiftReadTo: true, outAt: true } } },
       orderBy: { id: "asc" },
     });
-    for (const v of rows) if (vehicleKey(v.plate) && isPrimary(v)) out.push({ id: v.id, plate: v.plate, companyId, readTo: v.tower!.shiftReadTo });
+    for (const v of rows) {
+      const key = vehicleKey(v.plate);
+      if (!key) continue;
+      clients.set(key, (clients.get(key) ?? new Set()).add(v.customer.id));
+      if (v.tower && !v.tower.outAt && isPrimary(v)) out.push({ id: v.id, plate: v.plate, companyId, readTo: v.tower.shiftReadTo, shared: false });
+    }
   }
+  for (const v of out) v.shared = clients.get(vehicleKey(v.plate))!.size > 1;
   return out;
 }
 
@@ -133,22 +129,36 @@ async function saveDriving(v: Vehicle, since: Date, drives: ReturnType<typeof dr
   const db = createDb(tenantContext(v.companyId, null));
   const gone = await db.$withTx(async () => {
     const had = new Map((await db.driveStretch.findMany({ where: { vehicleId: v.id, startAt: { gte: since } } })).map((d) => [d.startAt.getTime(), d]));
+    const stale: string[] = [];
     for (const d of drives) {
       const old = had.get(d.startAt.getTime());
       had.delete(d.startAt.getTime());
       if (!old) await db.driveStretch.create({ data: { companyId: v.companyId, vehicleId: v.id, ...d } });
-      else if (old.endAt.getTime() !== d.endAt.getTime())
-        // It went on: one without a picture gets a new chance.
-        await db.driveStretch.update({ where: { id: old.id }, data: { endAt: d.endAt, minutes: d.minutes, ...(!old.picture && !old.reviewedAt && { checkedAt: null, note: null }) } });
+      else if (old.endAt.getTime() !== d.endAt.getTime()) {
+        // Positions that came late showed a stop, and the picture is from after it: it belongs to another drive now.
+        const wrong = !!old.picture && d.endAt < old.endAt && !!old.pictureAt && old.pictureAt > d.endAt;
+        if (wrong) stale.push(old.picture!);
+        await db.driveStretch.update({
+          where: { id: old.id },
+          data: {
+            endAt: d.endAt,
+            minutes: d.minutes,
+            ...(wrong && { picture: null, pictureAt: null, source: null, people: null }),
+            // One without a picture gets a new chance.
+            ...((wrong || !old.picture) && !old.reviewedAt && { change: null, checkedAt: null, note: null }),
+          },
+        });
+      }
     }
     const rest = [...had.values()];
     if (rest.length) await db.driveStretch.deleteMany({ where: { id: { in: rest.map((d) => d.id) } } });
     await db.towerVehicle.updateMany({ where: { vehicleId: v.id }, data: { shiftReadTo: now } });
-    return rest;
+    return [...stale, ...rest.flatMap((d) => d.picture ?? [])];
   });
-  for (const d of gone) if (d.picture) await deleteStoredFile(d.picture);
+  for (const file of gone) await deleteStoredFile(file);
 }
 
+const WEIGHT = { UNSURE: 0, CHANGED: 1, SAME: 2 };
 type Clear = { picture: Buffer; at: Date; source: "ALERT" | "LIVE"; answer: FaceAnswer };
 
 /** Looks at the stretches of one vehicle in the order they were driven, because each is compared with the one before it. */
@@ -176,26 +186,26 @@ async function lookAt(v: Vehicle, shots: Shot[], now: Date, deps: ShiftDeps, goO
       try {
         const answer = await deps.look(picture, earlier);
         answered(true);
-        // A clear picture that decides is better than one that does not.
-        if (answer?.face && (!best || best.answer.change === "UNSURE")) best = { picture, at, source, answer };
+        // Two pictures that match prove more than two that do not: light and angle can hide the same face.
+        if (answer.face && (!best || WEIGHT[answer.change] > WEIGHT[best.answer.change])) best = { picture, at, source, answer };
       } catch (err) {
         failed = true;
         answered(false);
         logger.warn({ err: String(err) }, "shift.look_failed");
       }
     };
-    const enough = () => failed || !!(best && (!earlier || best.answer.change !== "UNSURE"));
+    const enough = () => failed || !!(best && (!earlier || best.answer.change === "SAME"));
     const inside = shots.filter((s) => pkDate(s.at) >= d.startAt && pkDate(s.at) <= d.endAt);
     for (const s of spread(inside)) if (!enough()) await look(await deps.load(s), pkDate(s.at), "ALERT");
     // A live picture costs SIM data: only while it drives, when no alert gave a face, and at most once an hour.
     const driving = now.getTime() - d.endAt.getTime() <= NOW_MIN * MIN;
-    const live = !best && !failed && driving && (!d.triedAt || now.getTime() - d.triedAt.getTime() >= HOUR);
+    const live = !v.shared && !best && !failed && driving && (!d.triedAt || now.getTime() - d.triedAt.getTime() >= HOUR);
     if (live) await look(await deps.live(v.plate).catch(() => null), now, "LIVE");
 
     // Set inside `look`, which TypeScript does not follow.
     const found = best as Clear | null;
     if (found) {
-      const file = await saveFile(v.companyId, new File([new Uint8Array(found.picture)], "driver.jpg", { type: "image/jpeg" }), { compress: false });
+      const file = await saveFile(v.companyId, new File([new Uint8Array(found.picture)], "driver.jpg", { type: "image/jpeg" }), { compress: false, encrypt: true });
       // Not over the answer of a person who was faster.
       const saved = await db.driveStretch.updateMany({
         where: { id: d.id, checkedAt: null },
@@ -211,7 +221,7 @@ async function lookAt(v: Vehicle, shots: Shot[], now: Date, deps: ShiftDeps, goO
       if (live) await db.driveStretch.updateMany({ where: { id: d.id }, data: { triedAt: now } });
       break;
     } else {
-      const note = opened ? "No clear face in the pictures." : inside.length ? "The pictures could not be opened." : "The driver camera sent no picture.";
+      const note = v.shared ? "This plate is at more than one client, so no picture is taken." : opened ? "No clear face in the pictures." : inside.length ? "The pictures could not be opened." : "The driver camera sent no picture.";
       await db.driveStretch.updateMany({ where: { id: d.id, checkedAt: null }, data: { change: "UNSURE", note, checkedAt: now } });
     }
   }
@@ -255,12 +265,12 @@ export async function runShiftBot(now = new Date(), deps: ShiftDeps = REAL, only
   let fails = 0;
   let done = 0;
   let next = 0;
-  const goOn = () => Date.now() <= end && fails < MAX_AI_FAILS;
+  const goOn = () => Date.now() <= end && fails < MAX_FAILS;
   await Promise.all(
     Array.from({ length: AT_ONCE }, async () => {
       while (next < todo.length && goOn()) {
         const v = todo[next++];
-        const mine = (shots.get(vehicleKey(v.plate)) ?? []).filter((s) => !s.video && DRIVER_CHANNELS.includes(s.channel)).sort((a, b) => a.at.localeCompare(b.at));
+        const mine = (v.shared ? [] : (shots.get(vehicleKey(v.plate)) ?? [])).filter((s) => !s.video && DRIVER_CHANNELS.includes(s.channel)).sort((a, b) => a.at.localeCompare(b.at));
         done += await lookAt(v, mine, now, deps, goOn, (ok) => (fails = ok ? 0 : fails + 1)).catch((err) => {
           logger.error({ err, vehicleId: v.id }, "shift.vehicle_failed");
           return 0;
