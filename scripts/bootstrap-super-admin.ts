@@ -36,7 +36,7 @@ async function main() {
       role: "SUPER_ADMIN",
     },
   });
-  console.log(`bootstrap: Super Admin ${email} created.`);
+  console.log(`bootstrap: Super Admin ${email} created...`);
 }
 
 main()
