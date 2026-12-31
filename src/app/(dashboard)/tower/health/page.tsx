@@ -36,6 +36,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
   const query = (over: Record<string, string> = {}) =>
     new URLSearchParams(Object.entries({ tab, customer: clients.length ? (client?.id ?? "") : "", search, age, ...over }).filter(([, v]) => v)).toString();
   const link = (over: Record<string, string>) => `/tower/health?${query(over)}`;
+  const live = (vehicle: string) => `/tower/live?${new URLSearchParams({ vehicle, ...(clients.length && client && { customer: client.id }) })}`;
   const count = (t: HealthTab) => rows.filter((r) => inHealthTab(r, t)).length;
   const list = rows.filter((r) => inHealthTab(r, tab) && (!age || offlineAge(r.tower) === age));
   const newest = rows.reduce<Date | null>((a, r) => (r.tower?.checkedAt && (!a || r.tower.checkedAt > a) ? r.tower.checkedAt : a), null);
@@ -83,7 +84,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
               <TableHead className={tab === "fault" || tab === "view" ? "" : "hidden md:table-cell"}>
                 {tab === "camera" ? "Camera blocked" : tab === "view" ? "What the bot saw" : tab === "fault" ? "Fault, last 48 hours" : tab === "out" ? "Expected back" : "Last alert"}
               </TableHead>
-              <TableHead className="text-right">{edit ? "Action" : ""}</TableHead>
+              <TableHead className="text-right">{edit || tab !== "out" ? "Action" : ""}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -106,7 +107,14 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
                 </TableCell>
                 {tab === "out" ? <OutCells t={v.tower} /> : tab === "view" ? <CameraCells v={v} edit={edit} /> : <SeenCells v={v} camera={tab === "camera"} fault={tab === "fault"} />}
                 <TableCell className="text-right">
-                  {edit && (v.state === "OUT" ? <BackInUse vehicleId={v.id} plate={v.plate} /> : <OutOfUse vehicleId={v.id} plate={v.plate} />)}
+                  <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                    {v.state !== "OUT" && (
+                      <Link href={live(v.id)} prefetch={false} className="text-primary text-sm hover:underline">
+                        Watch live
+                      </Link>
+                    )}
+                    {edit && (v.state === "OUT" ? <BackInUse vehicleId={v.id} plate={v.plate} /> : <OutOfUse vehicleId={v.id} plate={v.plate} />)}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}

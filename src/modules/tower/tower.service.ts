@@ -226,9 +226,9 @@ async function health(db: AppDb, user: CurrentUser, f: TowerFilter = {}) {
 }
 export type TowerVehicleRow = Awaited<ReturnType<typeof health>>[number];
 
-async function followed(db: AppDb, user: CurrentUser, vehicleId: string) {
+export async function followed(db: AppDb, user: CurrentUser, vehicleId: string) {
   const v = await db.vehicle.findFirst({ where: { ...following(companyOf(user)), id: vehicleId }, include: { tower: true } });
-  if (!v) throw new NotFoundError("This vehicle is not in the register.");
+  if (!v) throw new NotFoundError("This vehicle");
   return v;
 }
 

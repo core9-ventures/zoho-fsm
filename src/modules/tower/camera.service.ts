@@ -91,7 +91,7 @@ async function livePictures(plate: string): Promise<Picture[]> {
   return all.flat();
 }
 
-/** Until the video call of DriveSense is known, live pictures come from Hetu. Without it the bot has only the pictures of the alerts. */
+/** Live pictures come from Hetu: DriveSense has no video call of its own. Without it the bot has only the pictures of the alerts. */
 export const livePicturesReady = () => !!hetuNow();
 
 /** What the bot needs and does not have yet, in words for the page. */

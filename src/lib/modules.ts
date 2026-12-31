@@ -45,6 +45,7 @@ export const MODULES: MenuModule[] = [
     icon: "tower",
     pages: [
       { key: "tower/health", label: "Vehicle health", hint: "Connectivity, alerting and camera status", tabs: [fsm("Vehicle health", "/tower/health")] },
+      { label: "Live video", hint: "Watch a vehicle's cameras live", tabs: [fsm("Live video", "/tower/live")] },
       { key: "tower/safety", label: "Safety alerts", hint: "Driving alerts, risk levels and follow-up", tabs: [fsm("Safety alerts", "/tower/safety")] },
       { key: "tower/trends", label: "Trend analysis", hint: "Is driving getting safer, month by month?", tabs: [fsm("Trend analysis", "/tower/trends")] },
     ],

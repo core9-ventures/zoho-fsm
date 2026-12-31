@@ -32,6 +32,6 @@ export const config = {
   matcher: [
     "/api/v1/:path*",
     // Pages: API routes authenticate themselves (session cookie or bearer token).
-    "/((?!api|_next/static|_next/image|favicon.ico|sw.js|sw-reset.html|offline.html|.*\\.(?:png|jpg|jpeg|svg|webp|ico|txt|webmanifest)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|sw.js|sw-reset.html|offline.html|jessibuca/|.*\\.(?:png|jpg|jpeg|svg|webp|ico|txt|webmanifest)$).*)",
   ],
 };
