@@ -64,7 +64,7 @@ async function tryLogin(def: ConnectionDef, v: Values): Promise<string> {
       return "Signed in to DriveSense.";
     case "hetu": {
       if (!ownHetu(v)) {
-        if (!driveSenseReady()) throw new Error("The token comes from DriveSense, so connect DriveSense first.");
+        if (!driveSenseReady()) throw new Error("The token comes from DriveSense, so connect DriveSense Non Dedicated first.");
         let end = "";
         const load = async () => {
           const borrowed = await hetuToken();
@@ -97,7 +97,7 @@ async function tryLogin(def: ConnectionDef, v: Values): Promise<string> {
       const settings = hetuSettings(v, def.fields[0].key.replace(/_SERVER$/, ""));
       if (!settings) throw new Error("Fill in every field.");
       const [row] = await hetuRead<{ n: number }>(settings, "SELECT COUNT(*) AS n FROM dbo.VehicleList");
-      return `Signed in to ADMS. ${Number(row?.n ?? 0).toLocaleString("en-US")} vehicles can be read.`;
+      return `Signed in to the database. ${Number(row?.n ?? 0).toLocaleString("en-US")} vehicles can be read.`;
     }
   }
 }
@@ -105,7 +105,7 @@ async function tryLogin(def: ConnectionDef, v: Values): Promise<string> {
 /** What went wrong, in plain words. Unknown errors go to the log: they can name a server or a user. */
 function plainError(err: unknown): string {
   const { code, name } = (err ?? {}) as { code?: string; name?: string };
-  if (code === "ELOGIN") return "ADMS refused the login. Check the database, the user name and the password.";
+  if (code === "ELOGIN") return "The database refused the login. Check the database, the user name and the password.";
   if (code === "ETIMEOUT" || name === "TimeoutError") return "No answer in time. Check the address, and that this server may reach it.";
   if (code === "ESOCKET" || code === "ENOTFOUND" || err instanceof TypeError) return "The address could not be reached. Check it, and that this server may reach it.";
   if (err instanceof AppError || err instanceof HetuError) return err.message;
@@ -154,7 +154,7 @@ export const connectionsService = {
         shown: Object.fromEntries(def.fields.flatMap((f) => (!f.secret && values?.[f.key] ? [[f.key, values[f.key]]] : []))),
         changedBy: row?.changedBy ?? null,
         changedAt: row?.changedAt.toISOString() ?? null,
-        test: row?.testedAt ? { ok: !!row.testOk, note: row.testNote ?? "", at: row.testedAt.toISOString() } : null,
+        test: row?.testedAt ? { ok: !!row.testOk, note: (row.testNote ?? "").replace("ADMS", "the database"), at: row.testedAt.toISOString() } : null,
         ...(def.key === "hetu" && values ? { tokenFrom: ownHetu(values) ? ("own" as const) : ("drivesense" as const) } : {}),
       };
     });
@@ -167,9 +167,9 @@ export const connectionsService = {
       where: { entityType: "Connection" },
       orderBy: { createdAt: "desc" },
       take: 10,
-      select: { id: true, label: true, reason: true, byName: true, createdAt: true },
+      select: { id: true, entityId: true, label: true, reason: true, byName: true, createdAt: true },
     });
-    return rows.map((r) => ({ id: r.id, name: r.label ?? "", what: r.reason ?? "", by: r.byName ?? "", at: r.createdAt.toISOString() }));
+    return rows.map((r) => ({ id: r.id, name: connectionDef(r.entityId)?.name ?? r.label ?? "", what: r.reason ?? "", by: r.byName ?? "", at: r.createdAt.toISOString() }));
   },
 
   /** Tests the typed login first. A login that does not work is saved only with `anyway`. */

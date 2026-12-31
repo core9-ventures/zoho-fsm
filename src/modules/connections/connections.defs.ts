@@ -30,7 +30,7 @@ const adms = (key: string, name: string, clients: string, prefix: string): Conne
   key,
   name,
   use: `Vehicles, devices, new installations and online status of ${clients}`,
-  note: "Use a login that can only read: the app never writes to ADMS. Once saved, new installations come in by themselves.",
+  note: "Use a login that can only read: the app never writes to this database. Once saved, new installations come in by themselves.",
   fields: [
     { key: `${prefix}_SERVER`, label: "Server", placeholder: "server address, port" },
     { key: `${prefix}_DATABASE`, label: "Database" },
@@ -42,7 +42,7 @@ const adms = (key: string, name: string, clients: string, prefix: string): Conne
 export const CONNECTIONS: ConnectionDef[] = [
   {
     key: "drivesense",
-    name: "DriveSense",
+    name: "DriveSense Non Dedicated",
     use: "Nestlé ND plants, trips, alerts and device recovery",
     fields: [
       { key: "DRIVESENSE_API_URL", label: "API address", placeholder: "https://…/api/", hint: "The address of the DriveSense API, not of its web page." },
@@ -69,9 +69,9 @@ export const CONNECTIONS: ConnectionDef[] = [
       { method: "POST", path: "device/list", use: "Devices, only for the test here" },
     ],
   },
-  adms("adms-ul", "ADMS Unilever", "Unilever, Allied, KKC and Haq", "HETU_SQL"),
-  adms("adms-mg", "ADMS Magnum", "Magnum", "HETU_SQL_MAGNUM"),
-  adms("adms-ne", "ADMS Nestlé Dedicated", "Nestlé Dedicated", "HETU_SQL_NESTLE"),
+  adms("adms-ul", "DriveSense Unilever", "Unilever, Allied, KKC and Haq", "HETU_SQL"),
+  adms("adms-mg", "DriveSense Magnum", "Magnum", "HETU_SQL_MAGNUM"),
+  adms("adms-ne", "DriveSense Nestlé Dedicated", "Nestlé Dedicated", "HETU_SQL_NESTLE"),
   {
     key: "ai",
     name: "AI model",
