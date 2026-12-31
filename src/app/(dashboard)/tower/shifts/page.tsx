@@ -63,7 +63,7 @@ export default async function DriverShiftsPage({ searchParams }: { searchParams:
       </div>
       {missing.times && <Notice text="Driving time is not read here, because no DriveSense database is connected (Settings, Connections)." />}
       {missing.faces.length > 0 && <Notice text={`Drivers are not compared yet. The bot still needs ${missing.faces.join(" and ")} (Settings, Connections).`} />}
-      {!missing.times &&
+      {!missing.times && all.length > 0 &&
         (readTo ? (
           <p className="text-muted-foreground text-xs">Driving read up to {time(readTo)}, every 10 minutes</p>
         ) : (
