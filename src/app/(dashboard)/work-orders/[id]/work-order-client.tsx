@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils";
 import type { ServiceItemDto } from "@/modules/catalog/catalog.schema";
 import type { ChecklistTemplateOption } from "@/modules/checklists/checklists.schema";
 import type { CustomerOption } from "@/modules/customers/customers.schema";
-import { isClosed, mainMove, nextStatuses, REASON_REQUIRED, transitionLabel } from "@/modules/work-orders/work-order-status";
+import { isClosed, mainMove, nextStatuses, REASON_REQUIRED, STATUS_TEXT, transitionLabel } from "@/modules/work-orders/work-order-status";
 import {
   addChecklistItemAction,
   addNoteAction,
@@ -83,7 +83,7 @@ export function StatusActions({
     const res = await changeWorkOrderStatusAction(wo.id, { status: to, reason: why });
     setBusy(false);
     if (fail(res)) return false;
-    toast.success(`${wo.number}: ${transitionLabel(wo.status, to).toLowerCase()} done.`);
+    toast.success(`${wo.number} is now ${STATUS_TEXT[to]}.`);
     setTarget(null);
     return true;
   };
@@ -98,11 +98,12 @@ export function StatusActions({
     } else void move(to);
   };
 
+  // What cannot be taken back easily comes last, away from Edit.
   const others: Action[] = [
+    ...(isClosed(wo.status) ? [] : [{ key: "edit", label: "Edit", icon: <Pencil />, run: () => setDialog("edit") }]),
     ...moves
       .filter((to) => to !== next)
       .map((to) => ({ key: to, label: transitionLabel(wo.status, to), danger: to === "CANCELLED", run: () => click(to) })),
-    ...(isClosed(wo.status) ? [] : [{ key: "edit", label: "Edit", icon: <Pencil />, run: () => setDialog("edit") }]),
     ...(role === "ADMIN" && (wo.status === "NEW" || wo.status === "CANCELLED")
       ? [{ key: "delete", label: "Delete", icon: <Trash2 />, danger: true, run: () => setDialog("delete") }]
       : []),
