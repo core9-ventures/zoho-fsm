@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import type { z } from "zod";
 import { Prisma } from "@prisma/client";
 import type { CurrentUser } from "@/lib/ds/auth";
 import { newVehicleFleet } from "@/lib/ds/clients";
@@ -12,10 +13,10 @@ import { devicesService, type DeviceState } from "@/modules/ds/devices";
 import type { Fleet } from "@/modules/ds/fleet";
 import { plateId, vehiclesService } from "@/modules/ds/vehicles";
 import { fsmKindOf } from "./records.kind";
-import { effectsPlan, moduleOf, validate } from "./records.rules";
-import type { RecordInput, StartInput } from "./records.schema";
+import { effectsPlan, isFromList, isHistory, moduleOf, validate } from "./records.rules";
+import type { oldInstallationSchema, RecordInput, StartInput } from "./records.schema";
 import { holdsMany } from "./visit-photos";
-import { isFieldTech, momentOf, pointOf, withTrack } from "./records.track";
+import { canAddOldInstallations, isFieldTech, momentOf, pointOf, withTrack } from "./records.track";
 
 const blank = (s?: string | null) => (s ? s : null);
 const json = (v: unknown) => (v == null ? Prisma.JsonNull : (v as Prisma.InputJsonValue));
@@ -139,6 +140,48 @@ export const recordsService = {
     );
   },
 
+  /**
+   * An installation done before this app. Submitted and locked at once, and marked as history: no device moves, the
+   * vehicle stays as it is, and it is not billed.
+   */
+  async addOld(db: AppDb, user: CurrentUser, fleet: Fleet, input: z.output<typeof oldInstallationSchema>) {
+    const v = fleet.vOk(input.vid) ? fleet.vmap[input.vid] : undefined;
+    if (!v) throw new BadRequestError("Choose a vehicle of this client.", { vid: ["Choose a vehicle of this client"] });
+    const date = new Date(`${input.date}T00:00:00Z`);
+    if (Number.isNaN(date.getTime()) || iso(date) !== input.date) throw new BadRequestError("Enter a real date.", { date: ["Enter a real date"] });
+    if (input.date > fleet.today) throw new BadRequestError("This date is still to come.", { date: ["This date is still to come"] });
+    if (input.type === "Device Replacement" && !input.newDevice)
+      throw new BadRequestError("Enter the device that was put in.", { newDevice: ["Enter the device that was put in"] });
+    if (fleet.live.some((r) => r.vid === v.id && r.type === input.type && r.date === input.date))
+      throw new ConflictError("This vehicle already has this work on this date.", { date: ["Already recorded"] });
+    return withAuditNote({ action: "Added an old installation", label: `${v.plate} · ${input.type}`, byName: user.fullName }, () =>
+      db.serviceRecord.create({
+        data: {
+          companyId: user.client.companyId,
+          customerId: user.client.id,
+          code: `oi-${randomUUID().replace(/-/g, "").slice(0, 12)}`,
+          type: input.type,
+          module: moduleOf(input.type),
+          vid: v.id,
+          plate: v.plate,
+          date,
+          status: "Submitted",
+          locked: true,
+          techName: blank(input.techName),
+          device: input.device,
+          newDevice: input.type === "Device Replacement" ? blank(input.newDevice) : null,
+          notes: blank(input.notes),
+          src: "Old installation",
+          source: "PORTAL",
+          createdBy: user.fullName,
+          submittedAt: new Date(),
+          submittedBy: user.fullName,
+          extra: { history: true },
+        },
+      }),
+    );
+  },
+
   /** Validation errors for submitting (empty = ready). */
   async check(db: AppDb, fleet: Fleet, code: string) {
     const r = await getOrThrow(db, code);
@@ -153,6 +196,7 @@ export const recordsService = {
       : [];
     return validate(
       {
+        fromList: isFromList(r.extra),
         type: r.type,
         vid: r.vid,
         device: r.device,
@@ -179,7 +223,7 @@ export const recordsService = {
     const r = await getOrThrow(db, code);
     if (r.status === "Submitted" && r.locked && !r.correction)
       throw new ConflictError("This record is already submitted.");
-    const firstSubmit = !r.submittedAt;
+    const firstSubmit = !r.submittedAt && !isHistory(r.extra);
     const tech = firstSubmit && isFieldTech(user);
     if (tech && !fix) throw new BadRequestError("Turn on your location and allow it, so we can record where you are.");
     const wasCorrection = r.correction as { reason?: string } | null;
@@ -519,7 +563,8 @@ export const recordsService = {
     slot: string | null = null,
   ) {
     const r = await getOrThrow(db, code);
-    assertEditable(r);
+    // Core9 may add a picture to an old installation at any time: it is only proof of the past.
+    if (!isHistory(r.extra) || r.archived || !canAddOldInstallations(user)) assertEditable(r);
     // The phone's position from the photo itself when the browser did not send one (read before compression).
     if (!gps && /jpe?g/i.test(file.type)) gps = exifGps(new Uint8Array(await file.arrayBuffer()));
     // FSM keeps uploads under the company folder.

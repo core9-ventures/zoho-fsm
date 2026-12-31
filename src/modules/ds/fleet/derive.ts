@@ -216,6 +216,8 @@ export type RecordIn = {
   billing?: { invoice?: string | null } | null;
   /** Epoch ms; used only to order records on the same date. */
   updatedAt?: number | null;
+  /** Added later about the past: it says nothing about where a device is today. */
+  history?: boolean;
   [k: string]: unknown;
 };
 
@@ -460,7 +462,7 @@ export function derive(input: DeriveInput) {
     const moved: Record<string, number> = {};
     for (const m of input.moves) moved[m.serial] = Math.max(moved[m.serial] ?? 0, m.at ?? 0);
     for (const r of live) {
-      if (r.status !== "Submitted" || !r.date) continue;
+      if (r.status !== "Submitted" || !r.date || r.history) continue;
       const nd =
         r.newDevice || (r.type === "New Installation" || r.type === "Reinstallation" ? r.newSerial || r.device : "");
       if (nd && (!inst[nd] || inst[nd].date < r.date)) inst[nd] = { date: r.date, vid: r.vid!, rec: r.id };

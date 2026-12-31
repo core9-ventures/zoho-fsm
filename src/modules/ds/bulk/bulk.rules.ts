@@ -73,6 +73,38 @@ export function toISO(s: string) {
   return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
 }
 
+type Fitted = { serial: string; type?: string | null };
+export type Today = {
+  vehicle: { installDate?: string | null; archived?: boolean | null; devices: Fitted[] };
+  /** Where a device is now. Undefined: not in the register. */
+  device: (serial: string) => { stage?: string | null; vid?: string | null } | undefined;
+  /** The last day something is known about this vehicle or device ("" = nothing). */
+  last: (id: string) => string;
+};
+
+/**
+ * Does this row only tell the past? Then it goes into the history and moves no device. It does when something newer is
+ * known about the vehicle or its devices, or when the row does not fit what is on the vehicle today and nothing says
+ * which of the two came first.
+ */
+export function isPast(row: { type: string; vid: string; date: string; device: string; newDevice: string }, t: Today) {
+  const v = t.vehicle;
+  const put = row.type === "Device Replacement" ? row.newDevice : row.type === "Device Removal" ? "" : row.device;
+  const out = row.type === "Device Replacement" || row.type === "Device Removal" ? row.device : "";
+  if (v.archived || (v.installDate ?? "") > row.date) return true;
+  if ([row.vid, put, out].some((id) => id && t.last(id) > row.date)) return true;
+  if (out && !v.devices.some((d) => d.serial === out)) {
+    // It takes out a device that is not on the vehicle: only an empty vehicle and a device in no other one can still match.
+    if (row.type === "Device Removal" || v.devices.length || t.device(out)?.vid) return true;
+  }
+  if (!put) return false;
+  const others = v.devices.filter((d) => d.serial !== put && d.serial !== out && (d.type ?? "DriveSense Device") === "DriveSense Device");
+  if (others.some((d) => !t.last(d.serial))) return true;
+  const now = t.device(put);
+  const free = !now || ["", "Available", "Allocated", "Repaired"].includes(now.stage ?? "") || (now.stage === "Installed" && now.vid === row.vid);
+  return !free && !t.last(put);
+}
+
 const keyOf = (area: Area, r: ImportRow) =>
   area === "Fleet"
     ? norm(r["Vehicle Number"])

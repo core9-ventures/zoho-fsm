@@ -9,15 +9,21 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatDay } from "@/lib/ds/format";
 import { dbFor, requireUser } from "@/lib/ds/auth";
-import { canWrite, canWriteRecords, fieldHidden, isPortalAdmin } from "@/lib/ds/permissions";
+import { can, canWrite, canWriteRecords, fieldHidden, isPortalAdmin } from "@/lib/ds/permissions";
 import { canMove } from "@/modules/ds/moves";
 import { canPlanVisits } from "@/modules/visits";
 import { RemoveVehicleButton, RestoreButton } from "@/components/ds/domain/restore-button";
 import { Button } from "@/components/ui/button";
 import { CoilingSelect, HardwareTicks } from "@/components/ds/domain/vehicle-controls";
-import { CAMS, hwLabel } from "@/modules/ds/fleet/derive";
+import { CAMS, EV_CATS, hwLabel } from "@/modules/ds/fleet/derive";
 import { evidenceFor, vehicleLife } from "@/modules/ds/fleet";
 import { loadFleet, otherClientWith, type DerivedRecord } from "@/modules/ds/fleet";
+import { DropPictures } from "@/components/ds/domain/drop-pictures";
+import { OldInstallationButton } from "@/components/ds/domain/old-installation-button";
+import { PictureCard } from "@/app/(dashboard)/ds/pictures/_components/picture-card";
+import { canUploadOldPictures } from "@/modules/ds/pictures/old-pictures.service";
+import { picturesService } from "@/modules/ds/pictures/pictures.service";
+import { canAddOldInstallations } from "@/modules/ds/records/records.track";
 import { FleetFilterNotice, OtherClientNotice } from "@/components/ds/domain/other-client-notice";
 
 const COMMON_HW = ["GPS", "SIM", "SD Card", "Harness"];
@@ -96,6 +102,9 @@ export default async function VehiclePage({
                 {v.devices.length ? "Installation activity" : "Install device"}
               </Link>
             </Button>
+            {canAddOldInstallations(user) && (
+              <OldInstallationButton vehicles={[]} vehicle={{ id: v.id, plate: v.plate }} photos={!hidePics && can(user, "pics")} />
+            )}
             <Button size="sm" variant="outline" asChild>
               <Link href={`/ds/fleet/${encodeURIComponent(v.id)}/edit`}>Edit</Link>
             </Button>
@@ -239,7 +248,7 @@ export default async function VehiclePage({
         (hidePics ? (
           <p className="text-muted-foreground text-sm">Pictures are not shown for your account.</p>
         ) : (
-          <Pictures rs={rs} recordIds={recordIds} fleet={fleet} user={user} />
+          <Pictures rs={rs} recordIds={recordIds} fleet={fleet} user={user} car={{ id: v.id, plate: v.plate }} />
         ))}
     </div>
   );
@@ -345,13 +354,17 @@ async function Pictures({
   recordIds,
   fleet,
   user,
+  car,
 }: {
+  car: { id: string; plate: string };
   rs: Awaited<ReturnType<typeof loadFleet>>["live"];
   recordIds: string[];
   fleet: Awaited<ReturnType<typeof loadFleet>>;
   user: Awaited<ReturnType<typeof requireUser>>;
 }) {
-  const files = await evidenceFor(user, recordIds);
+  const [files, added] = await Promise.all([evidenceFor(user, recordIds), picturesService.ofVehicle(user, fleet, car.id)]);
+  const mayAdd = canUploadOldPictures(user);
+  const canEdit = can(user, "pics") && canWriteRecords(user);
   const withPics = rs
     .map((r) => ({
       r,
@@ -359,10 +372,21 @@ async function Pictures({
       links: Object.entries(r.links ?? {}),
     }))
     .filter((x) => x.files.length || x.links.length);
-  if (!withPics.length)
-    return <p className="text-muted-foreground text-sm">No pictures recorded for this vehicle yet.</p>;
   return (
     <div className="space-y-3">
+      {mayAdd && (
+        <DropPictures labels={EV_CATS} vehicle={car} vehicles={Object.values(fleet.vmap).filter((x) => fleet.vOk(x.id)).map((x) => ({ id: x.id, plate: x.plate }))} />
+      )}
+      {!withPics.length && !added.length && <p className="text-muted-foreground text-sm">No pictures recorded for this vehicle yet.</p>}
+      {!!added.length && (
+        <Panel title="Added to this vehicle" extra={added.length}>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {added.map((p) => (
+              <PictureCard key={p.id} picture={p} labels={EV_CATS} canEdit={canEdit} canRemove={mayAdd} />
+            ))}
+          </ul>
+        </Panel>
+      )}
       {withPics.map(({ r, files: fs, links }) => (
         <Panel
           key={r.id}

@@ -115,7 +115,7 @@ export function dnQuarters(act: DnAct, records: DerivedRecord[], vmap: Record<st
   const types = act === "all" ? Object.values(DN_TYPES).flat() : DN_TYPES[act];
   const g: Record<string, DerivedRecord[]> = {};
   for (const r of records)
-    if (r.status === "Submitted" && r.date && types.includes(r.type)) (g[quarterOf(r.date)] ??= []).push(r);
+    if (r.status === "Submitted" && r.date && !r.history && types.includes(r.type)) (g[quarterOf(r.date)] ??= []).push(r);
   return Object.entries(g)
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([q, rs]) => ({

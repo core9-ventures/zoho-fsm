@@ -17,7 +17,7 @@ export type Picture = {
   state: "ok" | "missing" | "unreadable";
   /** Moved in from the old service portal. */
   old: boolean;
-  /** Uploaded with a folder of old pictures: it hangs on the vehicle, and `visit.code` is empty. */
+  /** Added by hand, alone or with a folder: it hangs on the vehicle, and `visit.code` is empty. */
   folder: boolean;
   /** Changes when the picture is turned, so the browser fetches it again. */
   version: number;
@@ -25,7 +25,7 @@ export type Picture = {
 };
 
 /** Every photo of the visits and vehicles this person may see, newest first. */
-async function all(user: CurrentUser, fleet: Fleet): Promise<Picture[]> {
+async function all(user: CurrentUser, fleet: Fleet, only?: { vehicle: string }): Promise<Picture[]> {
   const visits = new Map(
     fleet.fRecords.flatMap((r) => {
       const row = fleet.recordExtra.get(r.id);
@@ -35,7 +35,11 @@ async function all(user: CurrentUser, fleet: Fleet): Promise<Picture[]> {
   const db = dbFor(user);
   const cars = new Map((await db.vehicle.findMany({ select: { id: true, code: true } })).map((v) => [v.id, v.code]));
   const rows = await db.attachment.findMany({
-    where: { entityType: { in: ["RECORD", OLD_PICTURE] }, kind: "PHOTO" },
+    where: {
+      entityType: only ? OLD_PICTURE : { in: ["RECORD", OLD_PICTURE] },
+      ...(only && { entityId: { in: [...cars].flatMap(([id, code]) => (code === only.vehicle ? [id] : [])) } }),
+      kind: "PHOTO",
+    },
     select: {
       id: true,
       entityType: true,
@@ -71,7 +75,7 @@ async function all(user: CurrentUser, fleet: Fleet): Promise<Picture[]> {
           folder,
           version: a.updatedAt.getTime(),
           visit: !r
-            ? { code: "", vid: car!.id, plate: car!.plate, type: "Old picture", date: oldPictureDay(a.fileName), transporter: car!.transporter ?? "", locked: false }
+            ? { code: "", vid: car!.id, plate: car!.plate, type: "Vehicle picture", date: oldPictureDay(a.fileName), transporter: car!.transporter ?? "", locked: false }
             : {
             code: r.code,
             vid: r.vid ?? "",
@@ -93,7 +97,7 @@ async function mine(db: AppDb, user: CurrentUser, id: string) {
   if (a?.entityType === OLD_PICTURE) {
     const v = await db.vehicle.findFirst({ where: { id: a.entityId }, select: { code: true, plate: true } });
     if (!v || !(await loadFleet(user)).vOk(v.code)) throw new NotFoundError("Picture", id);
-    return { a, r: { locked: false }, label: `${v.plate} · Old picture` };
+    return { a, r: { locked: false }, label: `${v.plate} · Vehicle picture` };
   }
   const r = a && (await db.serviceRecord.findFirst({ where: { id: a.entityId } }));
   if (!a || !r || !(await loadFleet(user)).vOk(r.vid)) throw new NotFoundError("Picture", id);
@@ -102,6 +106,16 @@ async function mine(db: AppDb, user: CurrentUser, id: string) {
 
 export const picturesService = {
   all,
+
+  /** The pictures added to one vehicle by hand. Those of its visits stay with the visits. */
+  ofVehicle: (user: CurrentUser, fleet: Fleet, vehicle: string) => all(user, fleet, { vehicle }),
+
+  /** Off the vehicle and out of every list. The file stays on the server, as with visit pictures. */
+  async remove(db: AppDb, user: CurrentUser, id: string, reason: string) {
+    const { a, label } = await mine(db, user, id);
+    if (a.entityType !== OLD_PICTURE) throw new BadRequestError("This picture belongs to a visit. Remove it on the visit.");
+    await withAuditNote({ action: "Removed a picture", label, reason, byName: user.fullName }, () => db.attachment.delete({ where: { id: a.id } }));
+  },
 
   /** Turns the picture clockwise and keeps it that way. */
   async turn(db: AppDb, user: CurrentUser, id: string, turn: Exclude<Turn, 0>) {

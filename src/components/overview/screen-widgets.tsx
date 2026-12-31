@@ -19,6 +19,9 @@ type Answer = { dash: Dash; scope: string };
 const kept = new Map<string, Answer>();
 
 /** Said only when the numbers are of more than the client picked at the top. */
+/** The window event a screen sends when its counters should be read again. */
+export const COUNT_AGAIN = "core9:count-again";
+
 const covers = (whole: true | string) => (typeof whole === "string" ? `Counted for: ${whole}` : "Counted for all clients, not only the open one");
 
 const hasData = (c: Chart) => (c.kind === "share" ? c.parts : c.rows).some((r) => r.value > 0);
@@ -41,6 +44,14 @@ export function ScreenWidgets({ counters = true, line = false }: { counters?: bo
 function Widgets({ id, cacheKey, counters, charts, line, excel }: { excel?: string; id: string; cacheKey: string; counters: boolean; charts: boolean; line: boolean }) {
   const [answer, setAnswer] = useState<Answer | null>(() => kept.get(cacheKey) ?? null);
   const [failed, setFailed] = useState(false);
+  const [turn, setTurn] = useState(0);
+
+  // Something on this screen changed what is counted (pictures added or deleted): count again.
+  useEffect(() => {
+    const again = () => setTurn((n) => n + 1);
+    window.addEventListener(COUNT_AGAIN, again);
+    return () => window.removeEventListener(COUNT_AGAIN, again);
+  }, []);
 
   useEffect(() => {
     const stop = new AbortController();
@@ -56,7 +67,7 @@ function Widgets({ id, cacheKey, counters, charts, line, excel }: { excel?: stri
         if (!stop.signal.aborted) setFailed(true);
       });
     return () => stop.abort();
-  }, [id, cacheKey]);
+  }, [id, cacheKey, turn]);
 
   if (failed && !answer)
     return (

@@ -171,6 +171,7 @@ export function recordIn(r: RecordRowIn, evidenceCount = 0): RecordIn {
     hwCheck: (r.hwCheck ?? null) as Record<string, unknown> | null,
     checks: (r.checks ?? null) as Record<string, unknown> | null,
     updatedAt,
+    history: r.extra?.history === true,
   };
 }
 

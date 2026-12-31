@@ -26,6 +26,15 @@ describe("folders of old pictures", () => {
     expect(read("JW-1234/Before/1.jpg").name).not.toBe(read("JW-1234/After/1.jpg").name);
   });
 
+  it("takes the vehicle a person chose, and keeps single pictures with one name apart", () => {
+    const one = (size: number) => readOldPicture("image.jpg", known, { vid: "JW1234", size });
+    expect(one(10)).toMatchObject({ vid: "JW1234", name: "image (10).jpg" });
+    expect(one(10).name).not.toBe(one(11).name);
+    // The person counts before the name; a folder that already says the vehicle keeps the name it always had.
+    expect(readOldPicture("JW-1234/Before/1.jpg", known, { vid: "TLA123", size: 10 })).toMatchObject({ vid: "TLA123", category: "Before", name: "JW-1234 - Before - 1 (10).jpg" });
+    expect(readOldPicture("Old/JW-1234/Before/1.jpg", known, { vid: "JW1234", size: 10 }).name).toBe(read("Old/JW-1234/Before/1.jpg").name);
+  });
+
   it("knows pictures by their ending and gives the day back", () => {
     expect([pictureType("a.JPG"), pictureType("a.heic"), pictureType("a.pdf")]).toEqual(["image/jpeg", "image/heic", null]);
     expect(oldPictureDay("2024-05-12 Before - a.jpg")).toBe("2024-05-12");
