@@ -64,10 +64,12 @@ describe("ADMS health", () => {
     const r = (await read())!;
     expect(r.alerts.get("UL1")!.map((a) => a.alarmNo)).toEqual(["A1"]);
     const hetu = (alarmNo: string) => ({ alarmNo, vehicleNo: "UL-1", alarmType: "smoke", at: "2026-12-30 11:00:00", location: "Hetu" });
-    const all = hetuFirst([hetu("A3"), hetu("A2"), hetu("A1")], r.alerts.get("UL1")!, r.hidden);
+    const all = hetuFirst([hetu("A3"), hetu("A2"), hetu("A1")], r.alerts.get("UL1")!, r.hidden.get("UL1")!);
     // A1 is in both and counts once, as Hetu gives it.
     expect(all.map((a) => [a.alarmNo, a.location])).toEqual([["A3", "Hetu"], ["A1", "Hetu"]]);
-    expect(hetuFirst([], r.alerts.get("UL1")!, r.hidden).map((a) => a.alarmNo)).toEqual(["A1"]);
+    expect(hetuFirst([], r.alerts.get("UL1")!, r.hidden.get("UL1")!).map((a) => a.alarmNo)).toEqual(["A1"]);
+    // Another client's database can use the same number: only this vehicle's alert is hidden.
+    expect([...r.hidden.keys()]).toEqual(["UL1"]);
   });
 
   it("is off without an account", async () => {

@@ -135,7 +135,7 @@ async function read(db: AppDb, companyId: string, adms: AdmsHealth | null = null
         continue;
       }
       readings.set(key, own);
-      const mine = hetuFirst(freshByKey.get(key) ?? [], adms?.alerts.get(key) ?? [], adms?.hidden ?? new Set());
+      const mine = hetuFirst(freshByKey.get(key) ?? [], adms?.alerts.get(key) ?? [], adms?.hidden.get(key) ?? new Set());
       byKey.set(key, mine.filter((a) => !FAULTS.has(a.alarmType)));
       faultsByKey.set(key, mine.filter((a) => FAULTS.has(a.alarmType)));
       // Hetu finding nothing is no proof while the database is unread: its account may not know this vehicle.
