@@ -14,9 +14,9 @@ import { CAMERA_PROMPT, pickShots, readAnswer, type CameraAnswer, type cameraRev
 import { admsShots, filesBase, frameOf, loadShot } from "./camera.source";
 
 /**
- * The camera bot. From 07:00 every vehicle is looked at once a day, all clients side by side: first the pictures of its
- * alerts of the last 24 hours, and when it sent none but is online, one frame of its live video. The AI says if each
- * camera points the right way. The bot changes nothing on a device; a person says if it was right.
+ * The camera bot. From 07:00 every vehicle is looked at once a day, all clients side by side: one live picture of each
+ * camera when it is online, and for a camera that gives none the pictures of its alerts of the last 24 hours. The AI says
+ * if each camera points the right way. The bot changes nothing on a device; a person says if it was right.
  */
 
 const HOUR = 3_600_000;
@@ -28,6 +28,8 @@ const AGAIN_MS = 3 * HOUR;
 /** The AI does not answer: stop the round instead of failing every vehicle. */
 const MAX_AI_FAILS = 3;
 const LIVE_CHANNELS = [1, 2];
+/** Opening a camera is mostly waiting, so a client has a few vehicles open at the same time. */
+const AT_ONCE = 3;
 
 export type Look = (pictures: Buffer[]) => Promise<CameraAnswer | null>;
 /** Pictures of drivers go to the main model only, never to a backup elsewhere. */
@@ -52,22 +54,26 @@ async function alertPictures(shots: Shot[]): Promise<Picture[]> {
   return out;
 }
 
-/** One frame of each live camera. This only opens the video, as a person does in Hetu. */
+/** One picture of each live camera. This opens the video for a moment, as a person does in Hetu, and keeps one frame. */
 async function livePictures(plate: string): Promise<Picture[]> {
   const hetu = hetuNow();
   if (!hetu) return [];
-  const out: Picture[] = [];
-  for (const channel of LIVE_CHANNELS) {
-    const url = await hetu.liveUrl(plate, channel).catch(() => null);
-    const frame = url ? await frameOf(url, 2) : null;
-    if (frame) out.push({ channel, at: new Date(), source: "LIVE", pictures: [frame] });
-  }
-  return out;
+  const all = await Promise.all(
+    LIVE_CHANNELS.map(async (channel): Promise<Picture[]> => {
+      const url = await hetu.liveUrl(plate, channel).catch(() => null);
+      const frame = url ? await frameOf(url, 2) : null;
+      return frame ? [{ channel, at: new Date(), source: "LIVE", pictures: [frame] }] : [];
+    }),
+  );
+  return all.flat();
 }
+
+/** Live pictures come from Hetu. Without it the bot has only the pictures of the alerts. */
+export const livePicturesReady = () => !!hetuNow();
 
 /** What the bot needs and does not have yet, in words for the page. */
 export function cameraBotMissing(): string[] {
-  return [...(mainModelReady() ? [] : ["the AI model"]), ...(filesBase() ? [] : ["the address of the alert pictures"])];
+  return [...(mainModelReady() ? [] : ["the AI model"]), ...(filesBase() ? [] : ["the Hetu API, for the live pictures"])];
 }
 
 async function store(db: AppDb, companyId: string, vehicleId: string, p: Picture, a: CameraAnswer) {
@@ -142,8 +148,10 @@ export async function runCameraBot(now = new Date(), deps: CameraDeps = REAL, on
     if (!mine.count) return;
     const listedShots = shots.get(vehicleKey(v.plate)) ?? [];
     const online = !!v.tower!.lastSeenAt && now.getTime() - v.tower!.lastSeenAt.getTime() < 2 * HOUR;
-    let pictures = await deps.alert(listedShots);
-    if (!pictures.length && online) pictures = await deps.live(v.plate);
+    const live = online ? await deps.live(v.plate) : [];
+    // Channel 0 is an alert that does not say which camera: only of use when no camera was seen live.
+    const rest = listedShots.filter((s) => !live.length || (s.channel && !live.some((p) => p.channel === s.channel)));
+    const pictures = [...live, ...(rest.length ? await deps.alert(rest) : [])];
     let looked = 0;
     let failed = false;
     for (const p of pictures) {
@@ -169,21 +177,24 @@ export async function runCameraBot(now = new Date(), deps: CameraDeps = REAL, on
               ? "The AI did not answer."
               : pictures.length
                 ? "The AI gave no clear answer."
-                : listedShots.length
-                  ? "The alert pictures could not be opened."
-                  : online
-                    ? "Online, but no picture and no live video."
+                : online
+                  ? "Online, but the cameras gave no picture."
+                  : listedShots.length
+                    ? "Offline, and the alert pictures could not be opened."
                     : "Offline: no picture in the last 24 hours.",
           },
     });
   };
   // Every client has its own line, so a large client never makes a small one wait.
   await Promise.all(
-    [...clients.values()].map(async (list) => {
-      for (const v of list) {
-        if (Date.now() > end || fails >= MAX_AI_FAILS) return;
-        await one(v).catch((err) => logger.error({ err, vehicleId: v.id }, "camera.vehicle_failed"));
-      }
+    [...clients.values()].flatMap((list) => {
+      let next = 0;
+      return Array.from({ length: AT_ONCE }, async () => {
+        while (next < list.length && Date.now() <= end && fails < MAX_AI_FAILS) {
+          const v = list[next++];
+          await one(v).catch((err) => logger.error({ err, vehicleId: v.id }, "camera.vehicle_failed"));
+        }
+      });
     }),
   );
   logger.info({ done, waiting: waiting.length, clients: clients.size }, "camera.round");

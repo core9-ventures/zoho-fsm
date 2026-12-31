@@ -5,4 +5,4 @@ export * from "./tower.rules";
 export * from "./camera.rules";
 export * from "./trends.rules";
 export { PERIODS, periodOf, trendsService, type GroupBy, type PeriodKey, type TrendView } from "./trends.service";
-export { cameraBotMissing, cameraService, runCameraBot, type CameraDeps } from "./camera.service";
+export { cameraBotMissing, cameraService, livePicturesReady, runCameraBot, type CameraDeps } from "./camera.service";

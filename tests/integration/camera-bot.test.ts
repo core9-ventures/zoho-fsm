@@ -14,6 +14,7 @@ let user: CurrentUser;
 let deps: CameraDeps;
 const looked: string[] = [];
 let down = false;
+let noLive = false;
 const day1 = new Date("2027-01-04T05:00:00Z"); // 10:00 in Karachi
 const day2 = new Date("2027-01-05T05:00:00Z");
 const row = (plate: string) => owner.towerVehicle.findFirstOrThrow({ where: { companyId, vehicle: { plate } }, include: { vehicle: { include: { cameraChecks: true } } } });
@@ -35,7 +36,7 @@ beforeAll(async () => {
     alert: async (s) => s.map((x) => ({ channel: x.channel, at: day1, source: "ALERT" as const, pictures: [picture] })),
     live: async (plate) => {
       looked.push(plate);
-      return [{ channel: 2, at: day1, source: "LIVE" as const, pictures: [picture] }];
+      return noLive ? [] : [{ channel: 1, at: day1, source: "LIVE" as const, pictures: [picture] }];
     },
     look: async () => {
       if (down) throw new Error("away");
@@ -62,11 +63,12 @@ describe("camera bot", () => {
     expect(await row("CAM-1")).toMatchObject({ cameraDay: null });
   });
 
-  it("looks at every vehicle of every client once a day: alert pictures first, then live video", async () => {
+  it("looks at every vehicle of every client once a day, with a live picture when it is online", async () => {
     looked.length = 0;
     await owner.towerVehicle.updateMany({ where: { companyId }, data: { cameraTriedAt: null } });
     expect(await runCameraBot(day1, deps, companyId)).toBe(2);
-    expect(looked).toEqual(["CAM-3"]);
+    expect(looked.sort()).toEqual(["CAM-1", "CAM-3"]);
+    expect((await row("CAM-1")).vehicle.cameraChecks).toMatchObject([{ channel: 1, source: "LIVE" }]);
     expect(await runCameraBot(new Date(day1.getTime() + 60_000), deps, companyId)).toBe(0);
     expect((await row("CAM-1")).cameraDay).toBe("2027-01-04");
     expect(await row("CAM-2")).toMatchObject({ cameraDay: null, cameraNote: expect.stringContaining("Offline") });
@@ -84,5 +86,14 @@ describe("camera bot", () => {
     expect(after).toMatchObject({ review: "WRONG", since: c.since });
     expect(after.checkedAt.getTime()).toBeGreaterThanOrEqual(c.checkedAt.getTime());
     expect(await inTab()).toEqual(["CAM-2", "CAM-3"]);
+  });
+
+  it("uses the alert pictures when a camera gives no live picture", async () => {
+    noLive = true;
+    const day3 = new Date("2027-01-06T05:00:00Z");
+    await owner.towerVehicle.updateMany({ where: { companyId }, data: { lastSeenAt: day3 } });
+    expect(await runCameraBot(day3, deps, companyId)).toBe(1);
+    expect((await row("CAM-1")).vehicle.cameraChecks).toMatchObject([{ channel: 1, source: "ALERT" }]);
+    expect(await row("CAM-3")).toMatchObject({ cameraNote: "Online, but the cameras gave no picture." });
   });
 });

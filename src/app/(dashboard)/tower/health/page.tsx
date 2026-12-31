@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { cameraBotMissing, CAMERA_STATE_LABEL, HEALTH_TABS, inHealthTab, VIEW_LABEL, OFFLINE_AGES, offlineAge, TOWER_HOURS, towerIsLive, towerService, towerView, type CameraState, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
+import { cameraBotMissing, CAMERA_STATE_LABEL, HEALTH_TABS, inHealthTab, livePicturesReady, VIEW_LABEL, OFFLINE_AGES, offlineAge, TOWER_HOURS, towerIsLive, towerService, towerView, type CameraState, type HealthTab, type TowerVehicleRow } from "@/modules/tower";
 import { BotPanel } from "@/components/bots/bot-panel";
 import { ScreenWidgets } from "@/components/overview/screen-widgets";
 
@@ -138,9 +138,12 @@ function CameraBot({ rows }: { rows: TowerVehicleRow[] }) {
   return (
     <div className="text-sm">
       <p>
-        The bot looks at every vehicle once a day. Checked today: <b>{inUse.filter((r) => r.tower?.cameraDay === today).length.toLocaleString()}</b> of{" "}
+        Once a day the bot takes a live picture from each camera and checks its angle and its lens. Checked today: <b>{inUse.filter((r) => r.tower?.cameraDay === today).length.toLocaleString()}</b> of{" "}
         {inUse.length.toLocaleString()}.
       </p>
+      {!livePicturesReady() && (
+        <p className="text-amber-700 dark:text-amber-400">Hetu is not connected yet, so the bot uses the pictures of the alerts for now.</p>
+      )}
       <ul className="text-muted-foreground text-xs">
         {[...notes].map(([why, n]) => (
           <li key={why}>
@@ -172,7 +175,7 @@ function CameraCells({ v, edit }: { v: TowerVehicleRow; edit: boolean }) {
                 </p>
                 <p>{c.reason}</p>
                 <p className="text-muted-foreground text-xs">
-                  {c.source === "LIVE" ? "Live video" : "Alert"} of {time(c.takenAt)}. Found {time(c.since)}.
+                  {c.source === "LIVE" ? "Live picture" : "Alert picture"} of {time(c.takenAt)}. Found {time(c.since)}.
                   {c.review === "RIGHT" ? ` Confirmed by ${c.reviewedByName}.` : ""}
                 </p>
                 {edit && <CameraReview id={c.id} review={c.review} />}
