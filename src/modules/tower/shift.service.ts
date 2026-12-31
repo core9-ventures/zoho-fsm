@@ -11,7 +11,7 @@ import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
 import type { Shot } from "./camera.rules";
 import { firstLiveFrame } from "./camera.service";
 import { admsShots, filesBase, loadShot } from "./camera.source";
-import { compareDrivers } from "./face";
+import { compareDrivers, facesReady } from "./face";
 import { countDrives, drivesOf, NOW_MIN, REST_MIN, shiftOf, spread, type FaceAnswer, type shiftReviewSchema } from "./shift.rules";
 import { admsSpeeds } from "./shift.source";
 import { following, vehiclesOf, type TowerFilter } from "./tower.service";
@@ -66,7 +66,7 @@ const REAL: ShiftDeps = {
 export function shiftMissing(): { times: boolean; faces: string[] } {
   return {
     times: !hetuAccounts().length,
-    faces: filesBase() ? [] : ["the address of the alert pictures or the Hetu API"],
+    faces: [...(facesReady() ? [] : ["the face model files on this server"]), ...(filesBase() ? [] : ["the address of the alert pictures or the Hetu API"])],
   };
 }
 

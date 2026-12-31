@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { InferenceSession, Tensor } from "onnxruntime-web";
@@ -19,6 +20,9 @@ const FILES = {
   find: { name: "face_detection_yunet_2023mar.onnx", sha256: "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4" },
   tell: { name: "face_recognition_sface_2021dec.onnx", sha256: "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79" },
 } as const;
+
+/** For the page: false when this server was set up without the model files. */
+export const facesReady = () => Object.values(FILES).every((f) => existsSync(path.join(DIR, f.name)));
 
 export async function modelFile(f: { name: string; sha256: string }, dir = DIR): Promise<Uint8Array> {
   const data = await readFile(path.join(dir, f.name));
