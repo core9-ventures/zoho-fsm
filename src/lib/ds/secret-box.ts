@@ -23,6 +23,20 @@ export function seal(plain: unknown): string {
   return [PREFIX, iv.toString("base64"), c.getAuthTag().toString("base64"), body.toString("base64")].join(":");
 }
 
+/** The same for a whole file: 12 bytes iv, 16 bytes tag, then the content. */
+export function sealBytes(plain: Buffer): Buffer {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key(), iv);
+  const body = Buffer.concat([c.update(plain), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), body]);
+}
+/** Throws when the file was changed, or sealed with another secret. */
+export function openBytes(sealed: Buffer): Buffer {
+  const d = createDecipheriv("aes-256-gcm", key(), sealed.subarray(0, 12), { authTagLength: 16 });
+  d.setAuthTag(sealed.subarray(12, 28));
+  return Buffer.concat([d.update(sealed.subarray(28)), d.final()]);
+}
+
 /** The sealed value, or null when it is missing, tampered with, or sealed with another AUTH_SECRET. */
 export function open<T>(sealed: unknown): T | null {
   if (typeof sealed !== "string") return null;

@@ -48,6 +48,7 @@ export const FAQS: Faq[] = [
   { who: OFFICE, needs: ["/ds/users"], at: "/ds/users", q: "How do I give a client a login?", a: "Add the person under Client access and pick their company. They see only their own vehicles." },
   { who: OFFICE, needs: ["/users"], at: "/users", q: "Someone forgot their password. What do I do?", a: "Find them in Users and press Reset password. They can change it later in their account." },
   { who: OFFICE, needs: ["/companies"], at: "/ds/clients", q: "How do I add a new client?", a: "Open Clients at the top left and press Add a new client. It gets its own vehicles, users and numbers." },
+  { who: OFFICE, needs: ["/companies"], at: "/ds/clients", q: "How do I archive or delete a client?", a: "Open Clients and press Manage clients. Archive closes a client and keeps its data. Delete takes it out of the app. Both can be restored." },
 
   // The client's own people
   { who: CLIENT, needs: ["/ds/ask"], at: "/ds/ask", task: "ask-visit", q: "How do I ask for a visit?", a: "Open Ask for a visit, say what you need and for which vehicle, and send it. The Core9 team gets it at once." },

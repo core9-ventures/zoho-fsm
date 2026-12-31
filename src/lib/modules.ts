@@ -47,6 +47,7 @@ export const MODULES: MenuModule[] = [
       { key: "tower/health", label: "Vehicle health", hint: "Connectivity, alerting and camera status", tabs: [fsm("Vehicle health", "/tower/health")] },
       { label: "Live video", hint: "Watch a vehicle's cameras live", tabs: [fsm("Live video", "/tower/live")] },
       { key: "tower/safety", label: "Safety alerts", hint: "Driving alerts, risk levels and follow-up", tabs: [fsm("Safety alerts", "/tower/safety")] },
+      { label: "Driver shifts", hint: "Two drivers and a change every 4 hours", tabs: [fsm("Driver shifts", "/tower/shifts")] },
       { key: "tower/trends", label: "Trend analysis", hint: "Is driving getting safer, month by month?", tabs: [fsm("Trend analysis", "/tower/trends")] },
     ],
   },

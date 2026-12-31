@@ -17,7 +17,7 @@ const PATHS = ["FilePath", "FileUrl", "FileURL", "Path"];
 const CHANNELS = ["ChannelNum", "ChannelNo", "Channel"];
 
 /** The columns can differ per database, so they are looked up. Only names from the lists above get into the query. */
-export function admsShotsSql(columns: string[]): string | null {
+export function admsShotsSql(columns: string[], most = 3): string | null {
   const find = (names: string[]) => names.find((n) => columns.some((c) => c.toLowerCase() === n.toLowerCase()));
   const path = find(PATHS);
   if (!path || !find(["AlarmNo"])) return null;
@@ -30,21 +30,21 @@ ROW_NUMBER() OVER (PARTITION BY a.LicenseNum, ${ch}, ${video} ORDER BY a.StartDa
 FROM dbo.VehicleAlarm a JOIN dbo.VehicleAlarmFileData f ON f.AlarmNo = a.AlarmNo
 WHERE a.StartDateTime >= CONVERT(datetime, @since, 120) AND ISNULL(a.IsDeleted, 0) = 0
 AND (f.${path} LIKE '%.jpg' OR f.${path} LIKE '%.jpeg' OR f.${path} LIKE '%.png' OR f.${path} LIKE '%.mp4'))
-SELECT LicenseNum, At, Path, Channel FROM s WHERE N <= 3`;
+SELECT LicenseNum, At, Path, Channel FROM s WHERE N <= ${most}`;
 }
 
 type Row = { LicenseNum: string | null; At: string | null; Path: string | null; Channel: number | null };
-async function accountShots(settings: HetuSettings, since: string): Promise<Row[]> {
-  const sql = admsShotsSql((await hetuRead<{ name: string }>(settings, COLUMNS_SQL)).map((c) => c.name));
+async function accountShots(settings: HetuSettings, since: string, most: number): Promise<Row[]> {
+  const sql = admsShotsSql((await hetuRead<{ name: string }>(settings, COLUMNS_SQL)).map((c) => c.name), most);
   if (!sql) throw new Error("The table of alert files has no known columns.");
   return hetuRead<Row>(settings, sql, { since });
 }
 
-/** The newest alert pictures of every vehicle, all databases at the same time. A database that does not answer is left out. */
-export async function admsShots(since: string): Promise<Map<string, Shot[]>> {
+/** The newest alert pictures of every vehicle (`most` per camera), all databases at the same time. A database that does not answer is left out. */
+export async function admsShots(since: string, most = 3): Promise<Map<string, Shot[]>> {
   const out = new Map<string, Shot[]>();
   const accounts = hetuAccounts();
-  const answers = await Promise.allSettled(accounts.map((a) => accountShots(a.settings, since)));
+  const answers = await Promise.allSettled(accounts.map((a) => accountShots(a.settings, since, most)));
   answers.forEach((a, i) => {
     if (a.status === "rejected") return logger.error({ err: String(a.reason), account: accounts[i].name }, "camera.files_not_read");
     for (const r of a.value) {

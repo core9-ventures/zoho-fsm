@@ -75,15 +75,17 @@ export type FleetReport = {
  * their `customerId` fields. Here, where rows are written, the key is turned into the FSM Customer of the company
  * (Customer.legacyId), and every query also filters the company, because `tx` bypasses the tenant extension.
  */
-type Clients = { idOf: Map<string, string>; keyOf: Map<string, string> };
+type Clients = { idOf: Map<string, string>; keyOf: Map<string, string>; deleted: Set<string> };
 async function companyClients(tx: Tx, companyId: string): Promise<Clients> {
   const rows = await tx.customer.findMany({
-    where: { companyId, legacyId: { not: null }, deletedAt: null },
-    select: { id: true, legacyId: true },
+    where: { companyId, legacyId: { not: null } },
+    select: { id: true, legacyId: true, deletedAt: true },
   });
+  const live = rows.filter((c) => !c.deletedAt);
   return {
-    idOf: new Map(rows.map((c) => [c.legacyId as string, c.id])),
-    keyOf: new Map(rows.map((c) => [c.id, c.legacyId as string])),
+    idOf: new Map(live.map((c) => [c.legacyId as string, c.id])),
+    keyOf: new Map(live.map((c) => [c.id, c.legacyId as string])),
+    deleted: new Set(rows.filter((c) => c.deletedAt).map((c) => c.legacyId as string)),
   };
 }
 
@@ -105,9 +107,10 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
   const byGroup = new Set<string>();
   for (const r of rows) {
     const t = groupTarget(r.group, r.account);
-    if (!t) skipped[r.group] = (skipped[r.group] ?? 0) + 1;
+    const moved = t && nowAt(t.customerId, r.plate);
+    // A client that was deleted in the portal is not made again. Its vehicles that were moved to another client go on.
+    if (!t || (!moved && clients.deleted.has(t.customerId))) skipped[r.group] = (skipped[r.group] ?? 0) + 1;
     else {
-      const moved = nowAt(t.customerId, r.plate);
       if (!moved) byGroup.add(t.customerId);
       const key = moved ?? t.customerId;
       byClient.set(key, [...(byClient.get(key) ?? []), r]);

@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { openBytes, sealBytes } from "./ds/secret-box";
 import { env } from "./env";
 import { BadRequestError, NotFoundError } from "./errors";
 import { holdsWhatItSays } from "./file-check";
@@ -54,6 +55,9 @@ export const isAudioType = (type: string) => type.startsWith("audio/");
 /** "audio/webm;codecs=opus" → "audio/webm": browsers add the codec to recordings. */
 export const baseType = (type: string) => type.split(";")[0].trim().toLowerCase();
 
+/** A file with this ending is encrypted on the disk, and in its backups. */
+const SEALED = ".enc";
+
 const root = () => path.resolve(env.UPLOAD_DIR);
 
 /** Resolve a storage key and refuse anything that escapes the upload directory. */
@@ -88,8 +92,9 @@ export function nameForType(name: string, contentType: string) {
 /**
  * Validates and stores a file. Photos are compressed on the way in (see photo.ts) and get a small
  * thumbnail; `compress: false` keeps a photo exactly as sent (used for the customer's signature).
+ * `encrypt` is for pictures of people: the disk only holds the sealed file (with `compress: false`, as it has no thumbnail).
  */
-export async function saveFile(companyId: string, file: File, opts: { compress?: boolean } = {}): Promise<StoredFile> {
+export async function saveFile(companyId: string, file: File, opts: { compress?: boolean; encrypt?: boolean } = {}): Promise<StoredFile> {
   const type = baseType(file.type);
   let ext = ALLOWED_TYPES[type];
   if (!ext)
@@ -135,10 +140,10 @@ export async function saveFile(companyId: string, file: File, opts: { compress?:
   const base = [companyId, now.getUTCFullYear(), String(now.getUTCMonth() + 1).padStart(2, "0"), randomUUID()].join(
     "/",
   );
-  const key = `${base}${ext}`;
+  const key = `${base}${ext}${opts.encrypt ? SEALED : ""}`;
   const full = resolveKey(key);
   await mkdir(path.dirname(full), { recursive: true });
-  await writeFile(full, bytes, { flag: "wx" });
+  await writeFile(full, opts.encrypt ? sealBytes(bytes) : bytes, { flag: "wx" });
   let thumbKey: string | undefined;
   if (thumb) {
     thumbKey = `${base}.thumb.jpg`;
@@ -150,7 +155,8 @@ export async function saveFile(companyId: string, file: File, opts: { compress?:
 /** A file that is not on the disk is "not found", not a crash. */
 export async function readStoredFile(key: string): Promise<Buffer> {
   try {
-    return await readFile(resolveKey(key));
+    const data = await readFile(resolveKey(key));
+    return key.endsWith(SEALED) ? openBytes(data) : data;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new NotFoundError("File", key.split("/").pop() ?? "");
     throw err;

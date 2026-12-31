@@ -14,7 +14,7 @@ import { deviceListReminders } from "@/modules/automation";
 import { canUseInventoryBot, inventoryBot } from "@/modules/ds/bots";
 
 const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_DATABASE_URL });
-const stamp = Date.now().toString(36).toUpperCase();
+const stamp = `${Date.now().toString(36).toUpperCase()}1`;
 const S = (name: string) => `${name}-${stamp}`;
 
 let user: CurrentUser;
