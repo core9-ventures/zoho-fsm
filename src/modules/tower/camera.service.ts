@@ -6,6 +6,7 @@ import { chat, mainModelReady, type ContentPart } from "@/lib/ds/ai";
 import { NotFoundError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { deleteStoredFile, readStoredFile, saveFile } from "@/lib/storage";
+import { turns } from "@/lib/turns";
 import { formatIn } from "@/lib/tz";
 import { NOT_REMOVED } from "@/modules/ds/vehicles/vehicles.rules";
 import { hetuNow } from "@/modules/nd/nd.drivesense";
@@ -30,6 +31,12 @@ const MAX_AI_FAILS = 3;
 const LIVE_CHANNELS = [1, 2];
 /** Opening a camera is mostly waiting, so a client has a few vehicles open at the same time. */
 const AT_ONCE = 3;
+/** For all clients together, so that many clients never flood Hetu and the AI. */
+const AT_ONCE_ALL = 12;
+/** Shared by all rounds: a slow one can still be busy when the next one starts. */
+const turn = turns(AT_ONCE_ALL);
+/** Pictures the AI gets at the same time. Few, so that a person who asks the Assistant does not wait behind the bot. */
+const aiTurn = turns(4);
 
 export type Look = (pictures: Buffer[]) => Promise<CameraAnswer | null>;
 /** Pictures of drivers go to the main model only, never to a backup elsewhere. */
@@ -38,7 +45,7 @@ export const askAi: Look = async (pictures) => {
     { type: "text", text: `Pictures: ${pictures.length}` },
     ...pictures.map((p) => ({ type: "image_url" as const, image_url: { url: `data:image/jpeg;base64,${p.toString("base64")}` } })),
   ];
-  const r = await chat([{ role: "system", content: CAMERA_PROMPT }, { role: "user", content }], undefined, "main", { mainOnly: true });
+  const r = await aiTurn(() => chat([{ role: "system", content: CAMERA_PROMPT }, { role: "user", content }], undefined, "main", { mainOnly: true }));
   return readAnswer(typeof r.content === "string" ? r.content : "");
 };
 
@@ -185,14 +192,18 @@ export async function runCameraBot(now = new Date(), deps: CameraDeps = REAL, on
           },
     });
   };
+  const goOn = () => Date.now() <= end && fails < MAX_AI_FAILS;
   // Every client has its own line, so a large client never makes a small one wait.
   await Promise.all(
     [...clients.values()].flatMap((list) => {
       let next = 0;
       return Array.from({ length: AT_ONCE }, async () => {
-        while (next < list.length && Date.now() <= end && fails < MAX_AI_FAILS) {
+        while (next < list.length && goOn()) {
           const v = list[next++];
-          await one(v).catch((err) => logger.error({ err, vehicleId: v.id }, "camera.vehicle_failed"));
+          // The time can be up, or the AI gone, while this one waited for its turn.
+          await turn(async () => {
+            if (goOn()) await one(v);
+          }).catch((err) => logger.error({ err, vehicleId: v.id }, "camera.vehicle_failed"));
         }
       });
     }),
