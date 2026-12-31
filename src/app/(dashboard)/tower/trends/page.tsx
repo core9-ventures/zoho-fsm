@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { More, one, Pills, Tabs, time, TONE, type SP } from "../tower-bits";
+import { More, one, PausedNote, Pills, Tabs, time, TONE, type SP } from "../tower-bits";
 import { Groups, Overview, Priority, Tampering, Types, Vehicles, type Section } from "./sections";
 import { UrlSelect } from "@/components/data-table/url-select";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
@@ -80,6 +80,7 @@ export default async function TowerTrendsPage({ searchParams }: { searchParams: 
           Is driving getting safer{client ? ` at ${client.name}` : ""}? Counted per vehicle in service. No driver names are shown or stored.
         </p>
       </div>
+      <PausedNote fn="trends-read" />
       {!towerIsLive() && (
         <p role="status" className={`rounded-lg border px-3 py-2 text-sm ${TONE.amber}`}>
           DriveSense is not connected here, so no alert history is read.

@@ -5,6 +5,7 @@ import { createDb, systemDb, tenantContext, type AppDb } from "@/lib/db";
 import { fleetTypeOf } from "@/lib/ds/fleet-types";
 import { NotFoundError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { isPaused } from "@/lib/paused";
 import { deleteStoredFile, readStoredFile, saveFile } from "@/lib/storage";
 import { hetuAccounts } from "@/modules/ds/integrations/hetu-sql";
 import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
@@ -58,7 +59,7 @@ const REAL: ShiftDeps = {
   speeds: admsSpeeds,
   shots: (since) => admsShots(since, 200),
   load: loadShot,
-  live: (plate, client) => firstLiveFrame(plate, LIVE_CHANNEL, videoSources(client)),
+  live: async (plate, client) => (await isPaused("bot-live")) ? null : firstLiveFrame(plate, LIVE_CHANNEL, videoSources(client)),
   look: compareDrivers,
 };
 

@@ -213,6 +213,9 @@ export const SCENES: Record<string, Scene[]> = {
     look("main section", "One card for each system", "Working means its data comes in. Not connected means its data is missing in the app."),
     see("Set up", "Enter a login", "The login is tested first and then saved encrypted. Nobody can read the password again."),
   ],
+  "/settings/live": [
+    look("main section", "What runs", "Press Pause to stop a function and Play to start it again. It counts for all clients."),
+  ],
   "/settings/emails": [
     see("New scheduled email", "Send a report by itself", "Choose the client, the people, the days and the time. Each email holds one client only."),
   ],

@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { connectionsService } from "./connections.service";
+import { liveFunctionsService } from "./live-functions.service";
+import { LIVE_FUNCTIONS, type LiveFunctionKey } from "@/lib/live-functions";
 import { runAction } from "@/lib/action";
 
 const PATH = "/settings/connections";
@@ -28,6 +30,15 @@ export async function testConnectionAction(name: string) {
 
 export async function removeConnectionAction(name: string) {
   const res = await runAction({ roles, builtinOnly: true, input: key }, name, ({ user, input }) => connectionsService.remove(user, input));
+  if (res.ok) revalidatePath("/", "layout");
+  return res;
+}
+
+const functionKey = z.enum(LIVE_FUNCTIONS.map((f) => f.key) as [LiveFunctionKey, ...LiveFunctionKey[]]);
+export async function pauseFunctionAction(input: { key: LiveFunctionKey; pause: boolean }) {
+  const res = await runAction({ roles, builtinOnly: true, input: z.object({ key: functionKey, pause: z.boolean() }) }, input, ({ user, input }) =>
+    liveFunctionsService.set(user, input.key, input.pause),
+  );
   if (res.ok) revalidatePath("/", "layout");
   return res;
 }

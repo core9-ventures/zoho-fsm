@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { SearchInput } from "@/components/data-table/search-input";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { liveFunction, type LiveFunctionKey } from "@/lib/live-functions";
+import { isPaused } from "@/lib/paused";
 import type { HealthState } from "@/modules/tower";
 
 export type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -86,6 +88,11 @@ export function Pills({ label, items }: { label: string; items: { label: string;
       ))}
     </nav>
   );
+}
+
+/** Shown only while this function is paused in Settings. */
+export async function PausedNote({ fn }: { fn: LiveFunctionKey }) {
+  return (await isPaused(fn)) ? <Warning text={`${liveFunction(fn)!.name}: paused. An admin can start it again in Settings, Live functions.`} /> : null;
 }
 
 /** When the data was read, with a warning when the readings stopped. */

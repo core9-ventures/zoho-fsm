@@ -15,5 +15,7 @@ describe("the Hetu of a client", () => {
     expect(of(null, "ne")).toBe("ne");
     expect(of("mg")).toBeNull();
     expect(of("nd")).toBe("nd");
+    expect(of("poc")).toBeNull();
+    expect(of(null, "new-client")).toBeNull();
   });
 });

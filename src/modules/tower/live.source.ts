@@ -14,7 +14,8 @@ const ACCOUNT: Record<string, Account> = { ul: "ul", al: "ul", haq: "ul", kkc: "
  */
 export function hetuOf(client: Client) {
   const account = ACCOUNT[client.legacyId ?? client.id];
-  return account ? clientHetu(account) : hetuNow();
+  if (account) return clientHetu(account);
+  return (client.legacyId ?? client.id) === "nd" ? hetuNow() : null;
 }
 
 /** Is any Hetu connected that gives live video? */

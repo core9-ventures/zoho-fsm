@@ -14,11 +14,13 @@
  *   trends-read       every hour at :50      → alerts per day for the Trend analysis: the last days, then further back
  *   DriveSense service (ds-job): Job Tracker pull, ADMS and Zoho Desk sync, each when it is connected, on their own
  *   timers (JOBTRACKER_SYNC_MINUTES, HETU_SYNC_MINUTES, ZOHO_SYNC_MINUTES)
+ * All but tick, location-cleanup and photos-prepare can be paused on Settings, Live functions.
  * Every job is safe to run again: maintenance claims each due date once, reminders and alerts are not repeated.
  */
 import "dotenv/config";
 import PgBoss from "pg-boss";
 import { logger } from "@/lib/logger";
+import { unlessPaused } from "@/lib/paused";
 import { companiesDueNow, locationCleanup, runCompanyDaily } from "@/modules/automation";
 import { checkFixedDevices, checkInstalledVehicles } from "@/modules/nd";
 import { photosService } from "@/modules/photos";
@@ -53,7 +55,7 @@ async function main() {
   for (const name of QUEUES) await boss.createQueue(name);
 
   await boss.work("company-daily", async ([job]) => {
-    await runCompanyDaily((job.data as { companyId: string }).companyId);
+    await unlessPaused("company-daily", () => runCompanyDaily((job.data as { companyId: string }).companyId));
   });
 
   await boss.work("tick", async () => {
@@ -68,12 +70,14 @@ async function main() {
   });
 
   await boss.work("nd-device-check", async () => {
-    await checkFixedDevices();
-    await checkInstalledVehicles();
+    await unlessPaused("nd-device-check", async () => {
+      await checkFixedDevices();
+      await checkInstalledVehicles();
+    });
   });
 
   await boss.work("tower-read", async () => {
-    await readTower();
+    await unlessPaused("tower-read", () => readTower());
   });
 
   await boss.work("photos-prepare", async () => {
@@ -81,19 +85,19 @@ async function main() {
   });
 
   await boss.work("report-emails", async () => {
-    await sendDueReports();
+    await unlessPaused("report-emails", () => sendDueReports());
   });
 
   await boss.work("camera-check", async () => {
-    await runCameraBot();
+    await unlessPaused("camera-check", () => runCameraBot());
   });
 
   await boss.work("shift-check", async () => {
-    await runShiftBot();
+    await unlessPaused("shift-check", () => runShiftBot());
   });
 
   await boss.work("trends-read", async () => {
-    await readTrends();
+    await unlessPaused("trends-read", () => readTrends());
   });
 
   await boss.schedule("tick", "0 * * * *");

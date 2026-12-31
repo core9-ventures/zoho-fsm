@@ -3,6 +3,7 @@ import type { CurrentUser } from "@/lib/auth";
 import type { AppDb } from "@/lib/db";
 import { AppError, TooManyRequestsError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { isPaused } from "@/lib/paused";
 import { HetuError } from "@/modules/nd/nd.hetu";
 import type { VideoSource } from "./camera.service";
 import { LIVE_CAMERAS, LIVE_FOR_ALL, LIVE_MINUTES, LIVE_PER_USER } from "./live.rules";
@@ -17,6 +18,8 @@ import { followed } from "./tower.service";
 export type LiveDeps = {
   /** Who gives the address of a video of this client's vehicles, or null when nobody is connected. */
   source: (client: Client) => VideoSource | null;
+  /** Is live video paused in Settings? */
+  paused?: () => Promise<boolean>;
   open: (url: string, signal: AbortSignal) => Promise<Response>;
   /** How long to wait for the first bytes, and how long a video may run. */
   firstMs: number;
@@ -24,6 +27,7 @@ export type LiveDeps = {
 };
 const REAL: LiveDeps = {
   source: (client) => hetuOf(client)?.liveUrl ?? null,
+  paused: () => isPaused("live-video"),
   // "internal" keeps Next.js out of it: in development its own fetch keeps a copy of every answer, and this one has no end.
   open: (url, signal) => fetch(url, { signal, cache: "no-store", next: { internal: true } } as RequestInit),
   firstMs: 15_000,
@@ -61,6 +65,7 @@ export async function openLiveVideo(
   deps: LiveDeps = REAL,
 ): Promise<ReadableStream<Uint8Array>> {
   const v = await followed(db, user, vehicleId);
+  if (await deps.paused?.()) throw new AppError("Live video is paused in Settings, Live functions.", 503, "LIVE_PAUSED");
   const client = await db.customer.findFirst({ where: { id: v.customerId }, select: { id: true, legacyId: true } });
   const source = client && deps.source(client);
   if (!source) throw new AppError("Live video needs the Hetu connection of this client, and it is not set up yet.", 503, "LIVE_NOT_CONNECTED");

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Counters, Empty, Freshness, MAX_ROWS, More, one, Pills, STATE, Tabs, time, TONE, VehicleCell, type SP } from "../tower-bits";
+import { Counters, Empty, Freshness, MAX_ROWS, More, one, PausedNote, Pills, STATE, Tabs, time, TONE, VehicleCell, type SP } from "../tower-bits";
 import { CaseButtons, OpenCase, ReviewButtons } from "../tower-controls";
 import { Badge } from "@/components/ui/badge";
 import { explain } from "@/lib/explain";
@@ -89,6 +89,7 @@ export default async function TowerSafetyPage({ searchParams }: { searchParams: 
           Driving alerts of the last {SCORE_DAYS} days. Alerts belong to vehicles; no driver names are shown or stored.
         </p>
       </div>
+      <PausedNote fn="tower-read" />
       <Freshness live={towerIsLive()} at={newest} />
       <Pills
         label="Client"

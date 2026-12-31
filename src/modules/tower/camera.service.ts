@@ -5,6 +5,7 @@ import { createDb, systemDb, tenantContext, type AppDb } from "@/lib/db";
 import { chat, mainModelReady, type ContentPart } from "@/lib/ds/ai";
 import { NotFoundError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { isPaused } from "@/lib/paused";
 import { deleteStoredFile, readStoredFile, saveFile } from "@/lib/storage";
 import { turns } from "@/lib/turns";
 import { formatIn } from "@/lib/tz";
@@ -124,8 +125,8 @@ async function store(db: AppDb, companyId: string, vehicleId: string, p: Picture
   if (had?.picture) await deleteStoredFile(had.picture);
 }
 
-export type CameraDeps = { look: Look; shots: (since: string) => Promise<Map<string, Shot[]>>; alert: typeof alertPictures; live: typeof livePictures };
-const REAL: CameraDeps = { look: askAi, shots: admsShots, alert: alertPictures, live: livePictures };
+export type CameraDeps = { look: Look; shots: (since: string) => Promise<Map<string, Shot[]>>; alert: typeof alertPictures; live: typeof livePictures; livePaused?: () => Promise<boolean> };
+const REAL: CameraDeps = { look: askAi, shots: admsShots, alert: alertPictures, live: livePictures, livePaused: () => isPaused("bot-live") };
 
 let listed: { at: number; shots: Map<string, Shot[]> } | null = null;
 
@@ -172,7 +173,8 @@ export async function runCameraBot(now = new Date(), deps: CameraDeps = REAL, on
     if (!mine.count) return;
     const listedShots = shots.get(vehicleKey(v.plate)) ?? [];
     const online = !!v.tower!.lastSeenAt && now.getTime() - v.tower!.lastSeenAt.getTime() < 2 * HOUR;
-    const live = online ? await deps.live(v.plate, v.customer) : [];
+    const paused = online && !!(await deps.livePaused?.());
+    const live = online && !paused ? await deps.live(v.plate, v.customer) : [];
     // Channel 0 is an alert that does not say which camera: only of use when no camera was seen live.
     const rest = listedShots.filter((s) => !live.length || (s.channel && !live.some((p) => p.channel === s.channel)));
     const pictures = [...live, ...(rest.length ? await deps.alert(rest) : [])];
@@ -201,6 +203,8 @@ export async function runCameraBot(now = new Date(), deps: CameraDeps = REAL, on
               ? "The AI did not answer."
               : pictures.length
                 ? "The AI gave no clear answer."
+                : paused
+                  ? "Live pictures are paused in Settings, and no alert picture could be used."
                 : online
                   ? "Online, but the cameras gave no picture."
                   : listedShots.length

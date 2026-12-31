@@ -92,6 +92,7 @@ export const SCREENS: Record<string, string> = {
   "/ds/admin": "Data loads, connections to other systems and the layout for this client.",
   "/settings": "Your company's name, time zone, tax and currency.",
   "/settings/connections": "The other systems this app reads from. Enter a login here, test it, and see if it works.",
+  "/settings/live": "What the app does by itself. Pause a function to save data, and play it again when you need it.",
   "/settings/emails": "Send a client's vehicle health report by email, on the days and to the people you choose.",
   "/checklists": "Lists of steps technicians tick off on a job.",
   "/companies": "Companies that use this app.",

@@ -115,6 +115,7 @@ describe("opening a live video", () => {
 
   it("says so when Hetu is not connected or gives no usable address", async () => {
     await expect(open({ source: () => null })).rejects.toMatchObject({ status: 503, code: "LIVE_NOT_CONNECTED" });
+    await expect(open({ paused: async () => true })).rejects.toMatchObject({ code: "LIVE_PAUSED" });
     const away = Object.assign(new HetuError("500"), { offline: true });
     await expect(open({ source: () => async () => Promise.reject(away) })).rejects.toMatchObject({ code: "LIVE_OFFLINE" });
     for (const url of [null, "file:///etc/passwd"]) await expect(open({ source: () => async () => url })).rejects.toMatchObject({ status: 502, code: "LIVE_NO_ADDRESS" });
