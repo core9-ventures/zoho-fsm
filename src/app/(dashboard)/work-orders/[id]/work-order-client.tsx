@@ -13,6 +13,7 @@ import { serviceFormGaps } from "@/modules/work-orders/service-form";
 import { handleResult } from "@/components/forms/apply-server-errors";
 import { Field, NativeSelect } from "@/components/forms/field";
 import { VoiceNotes } from "@/components/domain/voice-notes";
+import { MoreActions, type Action } from "@/components/more-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -34,7 +35,7 @@ import { cn } from "@/lib/utils";
 import type { ServiceItemDto } from "@/modules/catalog/catalog.schema";
 import type { ChecklistTemplateOption } from "@/modules/checklists/checklists.schema";
 import type { CustomerOption } from "@/modules/customers/customers.schema";
-import { isClosed, nextStatuses, REASON_REQUIRED, transitionLabel } from "@/modules/work-orders/work-order-status";
+import { isClosed, mainMove, nextStatuses, REASON_REQUIRED, transitionLabel } from "@/modules/work-orders/work-order-status";
 import {
   addChecklistItemAction,
   addNoteAction,
@@ -75,7 +76,7 @@ export function StatusActions({
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"edit" | "delete" | "form" | null>(null);
   const moves = nextStatuses(wo.status, role, canQa);
-  const primary: WorkOrderStatus[] = ["SCHEDULED", "DISPATCHED", "IN_PROGRESS", "COMPLETED", "CLOSED"];
+  const next = mainMove(wo.status, moves);
 
   const move = async (to: WorkOrderStatus, why = "") => {
     setBusy(true);
@@ -97,34 +98,25 @@ export function StatusActions({
     } else void move(to);
   };
 
+  const others: Action[] = [
+    ...moves
+      .filter((to) => to !== next)
+      .map((to) => ({ key: to, label: transitionLabel(wo.status, to), danger: to === "CANCELLED", run: () => click(to) })),
+    ...(isClosed(wo.status) ? [] : [{ key: "edit", label: "Edit", icon: <Pencil />, run: () => setDialog("edit") }]),
+    ...(role === "ADMIN" && (wo.status === "NEW" || wo.status === "CANCELLED")
+      ? [{ key: "delete", label: "Delete", icon: <Trash2 />, danger: true, run: () => setDialog("delete") }]
+      : []),
+  ];
+
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {moves.map((to) => (
-        <Button
-          key={to}
-          size="sm"
-          variant={
-            primary.includes(to) && (!isClosed(wo.status) || (wo.status === "COMPLETED" && to === "CLOSED"))
-              ? "default"
-              : "outline"
-          }
-          onClick={() => click(to)}
-          disabled={busy}
-          className={to === "CANCELLED" ? "text-destructive" : undefined}
-        >
-          {transitionLabel(wo.status, to)}
-        </Button>
-      ))}
-      {!isClosed(wo.status) && (
-        <Button size="sm" variant="ghost" onClick={() => setDialog("edit")}>
-          <Pencil /> Edit
+      {next && (
+        // Opening a finished job again is not the usual next step, so it does not call for attention.
+        <Button size="sm" variant={wo.status === "CLOSED" || wo.status === "CANCELLED" ? "outline" : "default"} onClick={() => click(next)} disabled={busy}>
+          {transitionLabel(wo.status, next)}
         </Button>
       )}
-      {role === "ADMIN" && (wo.status === "NEW" || wo.status === "CANCELLED") && (
-        <Button size="sm" variant="ghost" onClick={() => setDialog("delete")} aria-label="Delete work order">
-          <Trash2 />
-        </Button>
-      )}
+      <MoreActions actions={others} disabled={busy} />
 
       <Dialog open={!!target} onOpenChange={(o) => !o && !busy && setTarget(null)}>
         <DialogContent>

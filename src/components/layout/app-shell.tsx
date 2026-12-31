@@ -11,6 +11,7 @@ import { ModuleBar, PageTabs, PhoneMenu, SettingsGear, SideMenu } from "./module
 import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
 import { Guide, HELP_SLOT } from "@/components/guide";
+import { useOften } from "./use-often";
 import { UserMenu, type MenuUser } from "./user-menu";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -69,6 +70,7 @@ export function AppShell({
   const modules = onClients ? [] : menu;
   // Client people and the office get tasks for the screens in their own menu.
   const hrefs = useMemo(() => menu.flatMap((m) => m.pages.flatMap((p) => p.tabs.map((t) => t.href))), [menu]);
+  const often = useOften(menu, pathname, ds?.userId ?? user.email);
   const may = useMemo(() => mayDo(user, ds), [user, ds]);
   const excel = exportFor(user, ds, menu, pathname);
   const frame = useMemo(
@@ -139,7 +141,7 @@ export function AppShell({
               )}
               {tools && (
                 <div className="min-w-24 flex-1 transition-[max-width] duration-300 ease-out motion-reduce:transition-none md:max-w-56 md:focus-within:max-w-96">
-                  <GlobalSearch />
+                  <GlobalSearch often={often} />
                 </div>
               )}
             </div>
@@ -158,7 +160,7 @@ export function AppShell({
         </header>
         {modules.length > 0 && <ModuleBar menu={modules} pathname={pathname} phone={user.role === "GATE_STAFF"} />}
         {ds?.canCreate && <WaitingVisits owner={ds.userId} customer={ds.customerId} field={ds.field} />}
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 overflow-hidden">
           <SideMenu menu={modules} pathname={pathname} />
           <main className={`min-w-0 flex-1 overflow-y-auto p-4 md:p-6 ${onDs && hasDsMenu ? "pb-24" : ""}`}>
             <PageTabs menu={modules} pathname={pathname} />

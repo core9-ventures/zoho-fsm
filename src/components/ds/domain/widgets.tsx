@@ -89,7 +89,7 @@ export function HBars({ rows, href }: { rows: [string, number][]; href?: (label:
               <span className="tabular-nums">{n.toLocaleString()}</span>
             </div>
             <div className="bg-muted h-2 overflow-hidden rounded">
-              <div className="bg-primary h-full rounded" style={{ width: `${(n / max) * 100}%` }} />
+              <div className="bg-primary reveal-x h-full rounded" style={{ width: `${(n / max) * 100}%` }} />
             </div>
           </>
         );

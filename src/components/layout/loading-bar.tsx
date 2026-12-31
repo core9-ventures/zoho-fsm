@@ -26,6 +26,7 @@ function Bar() {
       const to = new URL(link.href);
       if (to.origin !== location.origin || to.pathname.startsWith("/api/")) return;
       if (to.pathname === location.pathname && to.search === location.search) return;
+      link.dataset.going = "";
       setFrom(here);
     };
     document.addEventListener("click", onClick, true);
@@ -34,8 +35,16 @@ function Bar() {
 
   useEffect(() => {
     if (!loading) return;
+    const root = document.documentElement;
     const stop = setTimeout(() => setFrom(null), 60_000);
-    return () => clearTimeout(stop);
+    // A quick page never fades; a slow one shows within 0.4 seconds that it is on its way.
+    const slow = setTimeout(() => (root.dataset.waiting = ""), 300);
+    return () => {
+      clearTimeout(stop);
+      clearTimeout(slow);
+      delete root.dataset.waiting;
+      document.querySelectorAll<HTMLElement>("a[data-going]").forEach((a) => delete a.dataset.going);
+    };
   }, [loading]);
 
   if (!loading) return null;

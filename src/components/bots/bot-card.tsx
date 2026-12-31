@@ -1,11 +1,12 @@
 "use client";
 
-import { Bot, ChevronDown, Copy } from "lucide-react";
+import { Bot, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { BotSteps } from "./bot-steps";
+import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { runBotAction } from "@/modules/bots/bots.actions";
 import { explained } from "@/lib/explain";
@@ -35,11 +36,6 @@ export function BotCard({ bot, line, waiting, tasks }: { bot: BotKey; line: stri
       router.refresh();
     });
   };
-  const copy = (text: string) =>
-    navigator.clipboard.writeText(text).then(
-      () => toast.success("Message copied"),
-      () => toast.error("The message could not be copied."),
-    );
 
   return (
     <section aria-label={BOT_NAMES[bot]} className="bg-card rounded-lg border">
@@ -98,7 +94,7 @@ export function BotCard({ bot, line, waiting, tasks }: { bot: BotKey; line: stri
                 </div>
                 {open === t.key && steps && <BotSteps steps={steps} />}
                 {open === t.key && (
-                  <div className="max-h-72 overflow-auto rounded-md border">
+                  <div className="unfold max-h-72 overflow-auto rounded-md border">
                     <table className="w-full text-sm">
                       <tbody>
                         {t.rows.map((r) => (
@@ -118,9 +114,9 @@ export function BotCard({ bot, line, waiting, tasks }: { bot: BotKey; line: stri
                               <td className="px-3 py-1.5">
                                 <span className="flex justify-end gap-1">
                                   {r.copy && (
-                                    <Button size="sm" variant="ghost" onClick={() => copy(r.copy!)}>
-                                      <Copy className="size-4" aria-hidden /> Copy message
-                                    </Button>
+                                    <CopyButton text={r.copy} done="Message copied" size="sm" variant="ghost">
+                                      Copy message
+                                    </CopyButton>
                                   )}
                                   {each.map((a) => (
                                     <Button key={a.key} size="sm" variant="outline" disabled={busy} onClick={() => run(t.key, a.key, [r.id])}>

@@ -95,6 +95,10 @@ export function nextStatuses(from: WorkOrderStatus, role: string, qa = true): Wo
   return TRANSITIONS[from];
 }
 
+/** The one step that usually comes next: the first in the list, or going on with the work after a hold. */
+export const mainMove = (from: WorkOrderStatus, moves: WorkOrderStatus[]): WorkOrderStatus | undefined =>
+  from === "ON_HOLD" && moves.includes("IN_PROGRESS") ? "IN_PROGRESS" : moves[0];
+
 export type TransitionContext = {
   role: string;
   /** May verify (close or send back) a completed work order. */

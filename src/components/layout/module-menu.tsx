@@ -10,6 +10,7 @@ import {
   Users, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 import { HoverCard } from "radix-ui";
+import { SwapIcon } from "@/components/swap-icon";
 import { Button } from "@/components/ui/button";
 import { openEntry, placeOf, type MenuModule, type ModuleIcon } from "@/lib/modules";
 import { cn } from "@/lib/utils";
@@ -261,7 +262,6 @@ export function SideMenu({ menu, pathname }: { menu: MenuModule[]; pathname: str
   };
   const open = placeOf(menu, pathname)?.module;
   if (!open || open.pages.flatMap((p) => p.tabs).length < 2) return null;
-  const Toggle = closed ? PanelLeftOpen : PanelLeftClose;
   const button = (
     <button
       type="button"
@@ -271,7 +271,10 @@ export function SideMenu({ menu, pathname }: { menu: MenuModule[]; pathname: str
       onClick={toggle}
       className="hover:bg-sidebar-accent focus-visible:ring-ring shrink-0 rounded-md p-1.5 outline-none focus-visible:ring-2"
     >
-      <Toggle className="size-4" />
+      <SwapIcon on={closed}>
+        <PanelLeftClose className="size-4" />
+        <PanelLeftOpen className="size-4" />
+      </SwapIcon>
     </button>
   );
   return (
