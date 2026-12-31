@@ -532,6 +532,8 @@ export function derive(input: DeriveInput) {
       (r) =>
         r.module === "Installation" &&
         r.status === "Submitted" &&
+        // Old work typed in later is history only: it never moves the install date or a service.
+        !r.history &&
         (r.type === "New Installation" || r.type === "Reinstallation"),
     );
     v.installDate = v.installDate || (ins.length ? (ins[ins.length - 1].date ?? "") : "");

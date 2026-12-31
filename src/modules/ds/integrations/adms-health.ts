@@ -28,8 +28,8 @@ export type AdmsHealth = {
   alerts: Map<string, AdmsAlert[]>;
   /** Vehicles of a database whose alerts could not be read: nothing may be said about their alerts. */
   alertsUnread: Set<string>;
-  /** Numbers of the alerts that DriveSense's team hid or took out. Hetu does not know that and still gives them. */
-  hidden: Set<string>;
+  /** Keyed by vehicleKey: numbers of the alerts that DriveSense's team hid or took out. Hetu does not know that and still gives them. */
+  hidden: Map<string, Set<string>>;
   /** Accounts that did not answer. While there is one, a missing vehicle may still be in it. */
   failed: string[];
 };
@@ -73,7 +73,7 @@ async function addFresh(a: { key: Account; name: string }, vehicles: PositionRow
       const key = vehicleKey(vehicleNo);
       fresh.set(key, [...(fresh.get(key) ?? []), { alarmNo, vehicleNo, alarmType, at, location }]);
     }
-    for (const [key, mine] of fresh) out.alerts.set(key, hetuFirst(mine, out.alerts.get(key) ?? [], out.hidden));
+    for (const [key, mine] of fresh) out.alerts.set(key, hetuFirst(mine, out.alerts.get(key) ?? [], out.hidden.get(key) ?? new Set()));
   } catch (err) {
     logger.warn({ err: String(err), account: a.name }, "adms.hetu_not_read");
   }
@@ -84,7 +84,7 @@ export async function readAdmsHealth(alarmTypes: string[], since: string): Promi
   const accounts = hetuAccounts();
   if (!accounts.length) return null;
   const types = [...new Set(alarmTypes)];
-  const out: AdmsHealth = { readings: new Map(), alerts: new Map(), alertsUnread: new Set(), hidden: new Set(), failed: [] };
+  const out: AdmsHealth = { readings: new Map(), alerts: new Map(), alertsUnread: new Set(), hidden: new Map(), failed: [] };
   for (const a of accounts) {
     const [positions, alerts] = await Promise.allSettled([
       hetuRead<PositionRow>(a.settings, ADMS_POSITIONS_SQL),
@@ -111,7 +111,7 @@ export async function readAdmsHealth(alarmTypes: string[], since: string): Promi
       const key = vehicleKey(r.LicenseNum ?? "");
       if (!key || !r.AlarmNo || !r.AlarmType || !r.At) continue;
       if (r.Hidden) {
-        out.hidden.add(r.AlarmNo);
+        out.hidden.set(key, (out.hidden.get(key) ?? new Set<string>()).add(r.AlarmNo));
         continue;
       }
       const list = out.alerts.get(key) ?? [];

@@ -74,7 +74,7 @@ export async function firstLiveFrame(
 ): Promise<Buffer | null> {
   for (const source of sources) {
     const url = await source(plate, channel).catch(() => null);
-    const picture = url ? await frame(url) : null;
+    const picture = url ? await frame(url).catch(() => null) : null;
     if (picture) return picture;
   }
   return null;

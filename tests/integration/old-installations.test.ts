@@ -61,6 +61,7 @@ describe("old installations", () => {
     expect(fleet.rByV[car("A")].map((x) => x.id)).toEqual([r.code]);
     expect(await fitted("A")).toEqual([NOW]);
     expect(fleet.dmap[STOCK].stage).toBe("Available");
+    expect(fleet.vmap[car("A")].installDate).toBe("");
     expect(billingQuarters("installations", fleet.live, fleet.vmap)).toEqual([]);
     await expect(recordsService.addOld(db, user, fleet, input)).rejects.toThrow("already has this work");
     await expect(recordsService.addOld(db, user, fleet, { ...input, date: "2099-01-01" })).rejects.toThrow("still to come");

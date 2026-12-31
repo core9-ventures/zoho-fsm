@@ -105,7 +105,10 @@ describe("live video", () => {
     if (url instanceof Error) throw url;
     return url;
   };
-  const frame = async (url: string) => (url.includes("empty") ? null : Buffer.from(url));
+  const frame = async (url: string) => {
+    if (url.includes("broken")) throw new Error("bad video");
+    return url.includes("empty") ? null : Buffer.from(url);
+  };
   const run = async (ds: string | null | Error, hetu: string | null) => {
     asked.length = 0;
     return (await firstLiveFrame("P-1", 1, [source("DriveSense", ds), source("Hetu", hetu)], frame))?.toString() ?? null;
@@ -115,7 +118,7 @@ describe("live video", () => {
     expect(await run("https://ds/live", "https://hetu/live")).toBe("https://ds/live");
     expect(asked).toEqual(["DriveSense"]);
     // No answer, no video, and a video without a picture.
-    for (const ds of [new Error("no answer"), null, "https://ds/empty"]) {
+    for (const ds of [new Error("no answer"), null, "https://ds/empty", "https://ds/broken"]) {
       expect(await run(ds, "https://hetu/live")).toBe("https://hetu/live");
       expect(asked).toEqual(["DriveSense", "Hetu"]);
     }
