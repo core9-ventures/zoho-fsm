@@ -7,8 +7,8 @@ import { AppError, ForbiddenError, NotFoundError, ValidationError } from "@/lib/
 import { logger } from "@/lib/logger";
 import { isTopAdmin } from "@/lib/roles";
 import { refreshSavedSettings, withSaved } from "@/lib/saved-settings";
-import { hetuRead, hetuSettings, jobsClient } from "@/modules/ds/integrations";
-import { createHetuClient, HetuError, signInToDriveSense } from "@/modules/nd";
+import { clientHetuToken, hetuAccounts, hetuRead, hetuSettings, jobsClient } from "@/modules/ds/integrations";
+import { createHetuClient, HetuError, hetuToken, signInToDriveSense } from "@/modules/nd";
 import { CONNECTIONS, connectionDef, mergeValues, type ConnectionCard, type ConnectionDef, type Values } from "./connections.defs";
 import { pkTimeAgo } from "@/modules/nd/nd.source";
 import { tryFiles } from "@/modules/tower/camera.source";
@@ -46,22 +46,52 @@ function defOf(key: string): ConnectionDef {
 
 /** The API address of Hetu ends in /vehicle-openapi/; its documents show it without. */
 function tidy(def: ConnectionDef, values: Values): Values {
-  const url = values.HETU_API_URL;
-  if (def.key !== "hetu" || !url || /vehicle-openapi\/?$/i.test(url)) return values;
-  return { ...values, HETU_API_URL: `${url.replace(/\/+$/, "")}/vehicle-openapi/` };
+  const { key } = def.fields[0];
+  const url = values[key];
+  if (!def.tokenOf || !url || /vehicle-openapi\/?$/i.test(url)) return values;
+  return { ...values, [key]: `${url.replace(/\/+$/, "")}/vehicle-openapi/` };
+}
+
+/** Hetu with an account of this app's own. Otherwise its token is taken from DriveSense. */
+const ownHetu = (def: ConnectionDef, v: Values) => !!def.pair && def.pair.every((k) => v[k]);
+/** "hetu-ul" is the Hetu of the account "ul"; "hetu" alone is Nestlé Non Dedicated, which signs in to the DriveSense API. */
+const accountOf = (def: ConnectionDef) => hetuAccounts().find((a) => `hetu-${a.key}` === def.key);
+
+function tokenReady(def: ConnectionDef): boolean {
+  if (def.key !== "hetu") return !!accountOf(def);
+  const now = withSaved(process.env);
+  return !!(now.DRIVESENSE_API_URL && now.DRIVESENSE_USERNAME && now.DRIVESENSE_PASSWORD);
+}
+
+async function tryHetu(def: ConnectionDef, v: Values): Promise<string> {
+  const url = v[def.fields[0].key];
+  if (ownHetu(def, v)) {
+    const [appCid, appSecret] = def.pair!.map((k) => v[k]);
+    const devices = await createHetuClient({ url, token: { kind: "login", loginPath: "sys/login", appCid, appSecret } }).check();
+    return devices === null ? "Signed in to Hetu." : `Signed in to Hetu. ${devices.toLocaleString("en-US")} devices can be read.`;
+  }
+  if (!tokenReady(def)) throw new Error(`The token comes from ${def.tokenOf}, so connect that first.`);
+  const account = accountOf(def);
+  let end = "";
+  const load = async () => {
+    const borrowed = (await (account ? clientHetuToken(account.key) : hetuToken())).trim();
+    // Enough to compare it with the one in DriveSense, and of no use to anyone else.
+    end = borrowed.slice(-4);
+    return borrowed;
+  };
+  const devices = await createHetuClient({ url, token: { kind: "borrow", load } }).check();
+  // A token was found, but only an answer from Hetu shows that it is still good.
+  if (devices === null) throw new Error(`${def.tokenOf} gave a token, but Hetu did not accept it. Check the API address.`);
+  return `Connected with the token of ${def.tokenOf} (it ends in ${end}). ${devices.toLocaleString("en-US")} devices can be read.`;
 }
 
 /** Tries a login. Only reads, and the answer never holds a password. */
 async function tryLogin(def: ConnectionDef, v: Values): Promise<string> {
+  if (def.tokenOf) return tryHetu(def, v);
   switch (def.key) {
     case "drivesense":
       await signInToDriveSense({ url: v.DRIVESENSE_API_URL, username: v.DRIVESENSE_USERNAME, password: v.DRIVESENSE_PASSWORD });
       return "Signed in to DriveSense.";
-    case "hetu": {
-      const token = { kind: "login" as const, loginPath: "sys/login", appCid: v.HETU_APP_CID, appSecret: v.HETU_APP_SECRET };
-      const devices = await createHetuClient({ url: v.HETU_API_URL, token }).check();
-      return devices === null ? "Signed in to Hetu." : `Signed in to Hetu. ${devices.toLocaleString("en-US")} devices can be read.`;
-    }
     case "ai": {
       const ask = (base: string) => testModel({ base, model: v.LLM_MODEL, key: v.LLM_API_KEY ?? "", azure: v.LLM_AZURE === "1" });
       if (!v.LLM_BASE_URL_2) {
@@ -76,7 +106,7 @@ async function tryLogin(def: ConnectionDef, v: Values): Promise<string> {
     }
     case "files": {
       const works = await tryFiles(v.HETU_FILES_URL, pkTimeAgo(24 * 60));
-      if (works === null) throw new Error("No ADMS database lists an alert picture of the last 24 hours, so there is nothing to test with.");
+      if (works === null) throw new Error("No DriveSense database lists an alert picture of the last 24 hours, so there is nothing to test with.");
       if (!works) throw new Error("The alert pictures cannot be opened at this address.");
       return "An alert picture can be opened.";
     }
@@ -96,7 +126,7 @@ async function tryLogin(def: ConnectionDef, v: Values): Promise<string> {
       const settings = hetuSettings(v, def.fields[0].key.replace(/_SERVER$/, ""));
       if (!settings) throw new Error("Fill in every field.");
       const [row] = await hetuRead<{ n: number }>(settings, "SELECT COUNT(*) AS n FROM dbo.VehicleList");
-      return `Signed in to ADMS. ${Number(row?.n ?? 0).toLocaleString("en-US")} vehicles can be read.`;
+      return `Signed in to the database. ${Number(row?.n ?? 0).toLocaleString("en-US")} vehicles can be read.`;
     }
   }
 }
@@ -104,7 +134,7 @@ async function tryLogin(def: ConnectionDef, v: Values): Promise<string> {
 /** What went wrong, in plain words. Unknown errors go to the log: they can name a server or a user. */
 function plainError(err: unknown): string {
   const { code, name } = (err ?? {}) as { code?: string; name?: string };
-  if (code === "ELOGIN") return "ADMS refused the login. Check the database, the user name and the password.";
+  if (code === "ELOGIN") return "The database refused the login. Check the database, the user name and the password.";
   if (code === "ETIMEOUT" || name === "TimeoutError") return "No answer in time. Check the address, and that this server may reach it.";
   if (code === "ESOCKET" || code === "ENOTFOUND" || err instanceof TypeError) return "The address could not be reached. Check it, and that this server may reach it.";
   if (err instanceof AppError || err instanceof HetuError) return err.message;
@@ -130,6 +160,7 @@ function inUse(def: ConnectionDef): Values | null {
   if (def.key === "ai") values.LLM_AZURE = now.LLM_AZURE ?? "";
   // One ADMS server can serve all three accounts.
   if (def.key.startsWith("adms-")) values[def.fields[0].key] ||= now.HETU_SQL_SERVER ?? "";
+  if (def.tokenOf && !ownHetu(def, values) && !tokenReady(def)) return null;
   return def.fields.every((f) => f.optional || values[f.key]) ? values : null;
 }
 
@@ -152,7 +183,8 @@ export const connectionsService = {
         shown: Object.fromEntries(def.fields.flatMap((f) => (!f.secret && values?.[f.key] ? [[f.key, values[f.key]]] : []))),
         changedBy: row?.changedBy ?? null,
         changedAt: row?.changedAt.toISOString() ?? null,
-        test: row?.testedAt ? { ok: !!row.testOk, note: row.testNote ?? "", at: row.testedAt.toISOString() } : null,
+        test: row?.testedAt ? { ok: !!row.testOk, note: (row.testNote ?? "").replace("ADMS", "the database"), at: row.testedAt.toISOString() } : null,
+        ...(def.tokenOf && values ? { tokenFrom: ownHetu(def, values) ? ("own" as const) : ("drivesense" as const) } : {}),
       };
     });
   },
@@ -164,9 +196,9 @@ export const connectionsService = {
       where: { entityType: "Connection" },
       orderBy: { createdAt: "desc" },
       take: 10,
-      select: { id: true, label: true, reason: true, byName: true, createdAt: true },
+      select: { id: true, entityId: true, label: true, reason: true, byName: true, createdAt: true },
     });
-    return rows.map((r) => ({ id: r.id, name: r.label ?? "", what: r.reason ?? "", by: r.byName ?? "", at: r.createdAt.toISOString() }));
+    return rows.map((r) => ({ id: r.id, name: connectionDef(r.entityId)?.name ?? r.label ?? "", what: r.reason ?? "", by: r.byName ?? "", at: r.createdAt.toISOString() }));
   },
 
   /** Tests the typed login first. A login that does not work is saved only with `anyway`. */

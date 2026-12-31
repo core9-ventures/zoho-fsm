@@ -14,6 +14,8 @@ vi.mock("@/modules/ds/integrations/hetu-sql", async (real) => ({
     return a;
   },
 }));
+const hetuAlerts = vi.fn();
+vi.mock("@/modules/ds/integrations/hetu-clients", () => ({ clientHetu: (key: string) => (key === "ul" ? { alerts: hetuAlerts } : null) }));
 import { ADMS_POSITIONS_SQL, admsAlertsSql, hetuFirst, readAdmsHealth } from "@/modules/ds/integrations/adms-health";
 import { assertReadOnly } from "@/modules/ds/integrations/hetu-sql";
 
@@ -22,6 +24,7 @@ const alert = (LicenseNum: string) => ({ AlarmNo: "A1", LicenseNum, AlarmType: "
 const read = () => readAdmsHealth(["smoke", "smoke"], "2026-12-28 10:00:00");
 
 beforeEach(() => {
+  hetuAlerts.mockReset().mockResolvedValue([]);
   keys = ["ul", "mg"];
   db.ul = { positions: [pos("UL-1", "2026-12-30 13:00:00"), pos("UL-2", null), pos("BOTH-3", "2026-12-01 08:00:00")], alerts: [alert("UL 1")] };
   db.mg = { positions: [pos("BOTH 3", "2026-12-30 09:00:00")], alerts: [] };
@@ -57,6 +60,17 @@ describe("ADMS health", () => {
     const r = (await read())!;
     expect(r.readings.get("UL1")).toMatchObject({ state: "seen" });
     expect([...r.alertsUnread].sort()).toEqual(["BOTH3", "UL1", "UL2"]);
+  });
+
+  it("adds the fresh alerts of the client's own Hetu, once each and never a hidden one", async () => {
+    const h = (alarmNo: string) => ({ alarmNo, vehicleNo: "UL-1", alarmType: "smoke", at: "2026-12-30 12:00:00", location: null, files: 0 });
+    db.ul.alerts = [alert("UL 1"), { ...alert("UL 1"), AlarmNo: "HIDDEN", Hidden: 1 }];
+    hetuAlerts.mockResolvedValue([h("A1"), h("NEW"), h("HIDDEN")]);
+    const r = (await read())!;
+    expect(r.alerts.get("UL1")!.map((a) => a.alarmNo)).toEqual(["A1", "NEW"]);
+    expect(hetuAlerts).toHaveBeenCalledWith(["UL-1", "UL-2", "BOTH-3"], ["smoke"], "2026-12-28 10:00:00", expect.any(String));
+    hetuAlerts.mockRejectedValue(new Error("down"));
+    expect((await read())!.alerts.get("UL1")).toHaveLength(1);
   });
 
   it("keeps an alert hidden that DriveSense's team hid, also when Hetu gives it", async () => {

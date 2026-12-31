@@ -14,6 +14,7 @@ export {
 } from "./zoho";
 export { connectZoho, chooseZohoOrg, disconnectZoho, zohoConnection, zohoCreds } from "./zoho-connect";
 export { hetuAccounts, hetuRead, hetuSettings } from "./hetu-sql";
+export { clientHetuToken } from "./hetu-clients";
 export {
   integrationStatus,
   startIntegrationJobs,

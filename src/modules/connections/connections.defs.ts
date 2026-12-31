@@ -21,13 +21,19 @@ export type ConnectionDef = {
   fields: ConnectionField[];
   /** Server settings that belong to the server's own login and must not mix with a saved one. */
   clears?: string[];
+  /** Two optional fields that only work as a pair: both filled in, or both empty. The second one is the secret. */
+  pair?: [string, string];
+  /** Hetu: the name of the connection its token is taken from. */
+  tokenOf?: string;
+  /** What the app calls there, shown on the card. */
+  apis?: { method: "GET" | "POST"; path: string; use: string }[];
 };
 
 const adms = (key: string, name: string, clients: string, prefix: string): ConnectionDef => ({
   key,
   name,
   use: `Vehicles, devices, new installations and online status of ${clients}`,
-  note: "Use a login that can only read: the app never writes to ADMS. Once saved, new installations come in by themselves.",
+  note: "Use a login that can only read: the app never writes to this database. Once saved, new installations come in by themselves.",
   fields: [
     { key: `${prefix}_SERVER`, label: "Server", placeholder: "server address, port" },
     { key: `${prefix}_DATABASE`, label: "Database" },
@@ -36,10 +42,41 @@ const adms = (key: string, name: string, clients: string, prefix: string): Conne
   ],
 });
 
+/** The Hetu API of one client. `from` is the connection its token is taken from. */
+const hetu = (key: string, name: string, use: string, prefix: string, from: { name: string }): ConnectionDef => ({
+  key,
+  name,
+  use,
+  note: `Only the address is needed: the token is taken from ${from.name}. Fill in the App ID and the App secret only if this app has a Hetu account of its own.`,
+  fields: [
+    { key: `${prefix}_API_URL`, label: "API address", placeholder: "https://api.hetuv2x.com" },
+    { key: `${prefix}_APP_CID`, label: "App ID (appCid)", optional: true, hint: `Leave empty to use the token of ${from.name}.` },
+    { key: `${prefix}_APP_SECRET`, label: "App secret (appSecret)", secret: true, optional: true },
+  ],
+  pair: [`${prefix}_APP_CID`, `${prefix}_APP_SECRET`],
+  tokenOf: from.name,
+  apis: [
+    { method: "GET", path: "alarm/commonAlarm/list", use: "Alerts of the vehicles" },
+    { method: "GET", path: "alarm/asAlarm/list", use: "Safety alerts of the vehicles" },
+    ...(key === "hetu"
+      ? [
+          { method: "GET" as const, path: "alarm/file/list", use: "Photos and videos of an alert" },
+          { method: "GET" as const, path: "video/monitor/realtimeUrl", use: "Live video and live pictures" },
+        ]
+      : []),
+    { method: "POST", path: "device/list", use: "Devices, only for the test here" },
+  ],
+});
+/** One client: its DriveSense database, and beside it its Hetu. */
+const client = (key: string, name: string, clients: string, sql: string, api: string): ConnectionDef[] => {
+  const db = adms(`adms-${key}`, `DriveSense ${name}`, clients, sql);
+  return [db, hetu(`hetu-${key}`, `Hetu ${name}`, `Fresh alerts of ${clients} in Vehicle health`, api, db)];
+};
+
 export const CONNECTIONS: ConnectionDef[] = [
   {
     key: "drivesense",
-    name: "DriveSense",
+    name: "DriveSense Non Dedicated",
     use: "Nestlé ND plants, trips, alerts and device recovery",
     fields: [
       { key: "DRIVESENSE_API_URL", label: "API address", placeholder: "https://…/api/", hint: "The address of the DriveSense API, not of its web page." },
@@ -48,20 +85,12 @@ export const CONNECTIONS: ConnectionDef[] = [
     ],
   },
   {
-    key: "hetu",
-    name: "Hetu API",
-    use: "Alerts of all clients, asked first, and live pictures for the camera bot",
-    note: "Use an account of its own. A new sign-in may end the one DriveSense uses.",
-    fields: [
-      { key: "HETU_API_URL", label: "API address", placeholder: "https://api.hetuv2x.com" },
-      { key: "HETU_APP_CID", label: "App ID (appCid)" },
-      { key: "HETU_APP_SECRET", label: "App secret (appSecret)", secret: true },
-    ],
+    ...hetu("hetu", "Hetu Nestlé Non Dedicated", "Fresh alerts with their photos, live video, and live pictures for the camera bot", "HETU", { name: "DriveSense Non Dedicated" }),
     clears: ["HETU_LOGIN_PATH"],
   },
-  adms("adms-ul", "ADMS Unilever", "Unilever, Allied, KKC and Haq", "HETU_SQL"),
-  adms("adms-mg", "ADMS Magnum", "Magnum", "HETU_SQL_MAGNUM"),
-  adms("adms-ne", "ADMS Nestlé Dedicated", "Nestlé Dedicated", "HETU_SQL_NESTLE"),
+  ...client("ul", "Unilever", "Unilever, Allied, KKC and Haq", "HETU_SQL", "HETU_UL"),
+  ...client("mg", "Magnum", "Magnum", "HETU_SQL_MAGNUM", "HETU_MG"),
+  ...client("ne", "Nestlé Dedicated", "Nestlé Dedicated", "HETU_SQL_NESTLE", "HETU_NE"),
   {
     key: "ai",
     name: "AI model",
@@ -131,6 +160,13 @@ export function mergeValues(def: ConnectionDef, typed: Values, saved: Values | n
     if (f !== address) values[f.key] = clean(f.key) || (f.secret && same ? (saved?.[f.key] ?? "") : "");
     if (!values[f.key] && !f.optional) missing[f.key] = f.secret && saved && !same ? "The address is new, so enter this again." : "Fill this in.";
   }
+  if (def.pair) {
+    const [id, secret] = def.pair;
+    // Without the ID the kept secret is of no use, so it goes too.
+    if (!values[id] && !clean(secret)) values[secret] = "";
+    if (values[id] && !values[secret]) missing[secret] = "Fill this in too, or leave both empty.";
+    if (!values[id] && values[secret]) missing[id] = "Fill this in too, or leave both empty.";
+  }
   if (url && address.key.endsWith("_URL") && !/^https?:\/\/[^\s/]+/i.test(url)) missing[address.key] = "Start with https://";
   if (second && url2 && !/^https?:\/\/[^\s/]+/i.test(url2)) missing[second.key] = "Start with https://";
   // Without https the key and the pictures can be read on the way.
@@ -150,4 +186,6 @@ export type ConnectionCard = {
   changedBy: string | null;
   changedAt: string | null;
   test: { ok: boolean; note: string; at: string } | null;
+  /** Hetu only: where its token comes from. */
+  tokenFrom?: "drivesense" | "own";
 };

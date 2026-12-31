@@ -60,6 +60,25 @@ describe("connections", () => {
     expect(JSON.stringify([cards, log, await connectionsService.history(app)])).not.toContain(secret);
   });
 
+  it("connects Hetu with the token of DriveSense and never gives that token to the page", async () => {
+    let good = false;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+      if (url.endsWith("Users/authenticate")) return json({ token: "t" });
+      if (url.endsWith("ApiSchedule/GetApiToken")) return json({ result: { token: "borrowed-token-9x7z" } });
+      const auth = new Headers(init?.headers).get("authorization");
+      return json(good && url === "https://h.test/vehicle-openapi/device/list" && auth === "borrowed-token-9x7z" ? { code: 200, data: [{}, {}] } : { code: 401 });
+    });
+    const input = { key: "hetu", values: { HETU_API_URL: "https://h.test" } };
+    expect(await connectionsService.save(app, input)).toMatchObject({ ok: false, saved: false });
+    good = true;
+    expect(await connectionsService.save(app, input)).toMatchObject({ ok: true, saved: true, note: expect.stringContaining("ends in 9x7z). 2 devices") });
+    const cards = await connectionsService.list(app);
+    expect(cards.find((c) => c.key === "hetu")).toMatchObject({ state: "saved", tokenFrom: "drivesense" });
+    expect(JSON.stringify([cards, await connectionsService.history(app)])).not.toContain("borrowed-token");
+    await connectionsService.remove(app, "hetu");
+  });
+
   it("is hidden from a company's own queries and from everyone but a super admin", async () => {
     const tenant = createDb(tenantContext(companyId, null));
     expect(await tenant.$rawInContext((tx) => tx.connection.findMany())).toEqual([]);

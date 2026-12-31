@@ -158,7 +158,7 @@ async function get<T>(path: string, retried = false, timeoutMs = TIMEOUT_MS): Pr
 }
 
 /** The Hetu token DriveSense's sync keeps fresh (newest row of its ApiTokens table). */
-async function hetuToken(): Promise<string> {
+export async function hetuToken(): Promise<string> {
   const row = await get<{ token?: string | null; Token?: string | null } | null>("ApiSchedule/GetApiToken");
   return row?.token ?? row?.Token ?? "";
 }

@@ -1,12 +1,15 @@
 import "server-only";
 import { logger } from "@/lib/ds/logger";
+import type { Account } from "@/modules/ds/importer/fleet-export";
 import type { NdDeviceReading } from "@/modules/nd/nd.fixed";
-import { vehicleKey } from "@/modules/nd/nd.source";
+import { pkTimeAgo, vehicleKey } from "@/modules/nd/nd.source";
+import { clientHetu } from "./hetu-clients";
 import { hetuAccounts, hetuRead } from "./hetu-sql";
 
 /**
  * When each vehicle was last online and its alerts, from the ADMS databases (read-only logins). Every client's vehicles
- * are in its own account's database, while the one DriveSense login only knows the vehicles of its own site.
+ * are in its own account's database, while the one DriveSense login only knows the vehicles of its own site. When a
+ * client's own Hetu is connected, its alerts are asked there too: they are there before DriveSense has copied them.
  */
 
 export type AdmsAlert = {
@@ -59,6 +62,23 @@ export function hetuFirst(fresh: AdmsAlert[], own: AdmsAlert[], hidden: Set<stri
 const pkDate = (s: string) => new Date(`${s.replace(" ", "T")}+05:00`);
 const seenAt = (r: NdDeviceReading | undefined) => (r?.state === "seen" ? r.at.getTime() : r ? 0 : -1);
 
+/** Adds what this client's Hetu has. Without it, or when it does not answer, the alerts of the database stand. */
+async function addFresh(a: { key: Account; name: string }, vehicles: PositionRow[], types: string[], since: string, out: AdmsHealth) {
+  const hetu = clientHetu(a.key);
+  if (!hetu) return;
+  const plates = [...new Set(vehicles.map((r) => r.LicenseNum?.trim() ?? "").filter(Boolean))];
+  try {
+    const fresh = new Map<string, AdmsAlert[]>();
+    for (const { alarmNo, vehicleNo, alarmType, at, location } of await hetu.alerts(plates, types, since, pkTimeAgo(-5))) {
+      const key = vehicleKey(vehicleNo);
+      fresh.set(key, [...(fresh.get(key) ?? []), { alarmNo, vehicleNo, alarmType, at, location }]);
+    }
+    for (const [key, mine] of fresh) out.alerts.set(key, hetuFirst(mine, out.alerts.get(key) ?? [], out.hidden.get(key) ?? new Set()));
+  } catch (err) {
+    logger.warn({ err: String(err), account: a.name }, "adms.hetu_not_read");
+  }
+}
+
 /** Reads every account once. Null when no account is set up. `since` is Pakistan time, "YYYY-MM-DD HH:mm:ss". */
 export async function readAdmsHealth(alarmTypes: string[], since: string): Promise<AdmsHealth | null> {
   const accounts = hetuAccounts();
@@ -98,6 +118,7 @@ export async function readAdmsHealth(alarmTypes: string[], since: string): Promi
       list.push({ alarmNo: r.AlarmNo, vehicleNo: r.LicenseNum!.trim(), alarmType: r.AlarmType, at: r.At, location: r.Location?.trim() || null });
       out.alerts.set(key, list);
     }
+    await addFresh(a, positions.value, types, since, out);
   }
   return out;
 }
