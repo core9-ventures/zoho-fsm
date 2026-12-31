@@ -1,0 +1,29 @@
+name: Deploy FSM staging
+
+on:
+  push:
+    branches: [version2.0]
+
+permissions: {}
+
+concurrency:
+  group: fsm-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Deploy over SSH
+        env:
+          SSH_KEY: ${{ secrets.FSM_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.FSM_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -T -i ~/.ssh/id_deploy -o IdentitiesOnly=yes \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+            root@184.174.34.80
