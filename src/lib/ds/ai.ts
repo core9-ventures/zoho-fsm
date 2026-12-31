@@ -7,7 +7,7 @@ import { logger } from "./logger";
  * endpoint — Core9's own model on vLLM / Ollama / TGI / LiteLLM, or a hosted API — tried in order: main, then backups.
  * Keys and endpoints stay on the server. The main model can also be set on Settings, Connections.
  *
- *   LLM_BASE_URL  LLM_MODEL  LLM_MODEL_QUICK  LLM_API_KEY  LLM_AZURE=1
+ *   LLM_BASE_URL  LLM_BASE_URL_2 (another way to the same service)  LLM_MODEL  LLM_MODEL_QUICK  LLM_API_KEY  LLM_AZURE=1
  *   LLM_FALLBACKS=[{"base":"…","model":"…","key":"…"}]   LLM_TOOLS=0 (no tool calling)   LLM_TIMEOUT_MS
  *   LLM_SYSTEM_PREFIX (house rules)   LLM_EXTRA_BODY (JSON merged into every request)
  */
@@ -22,7 +22,11 @@ export type ChatMessage = {
 };
 export type ToolSpec = { type: "function"; function: { name: string; description: string; parameters: object } };
 
-function chain(): { main: Model | null; models: Model[]; tools: boolean; timeoutMs: number; prefix: string; extra: object } {
+/** Addresses that could not be reached, and until when they are tried last: a dead one would hold up every question. */
+const away = new Map<string, number>();
+const AWAY_MS = 5 * 60_000;
+
+function chain(): { main: Model[]; models: Model[]; tools: boolean; timeoutMs: number; prefix: string; extra: object } {
   const E = withSaved(process.env);
   const main: Model = {
     base: (E.LLM_BASE_URL ?? "").replace(/\/$/, ""),
@@ -31,6 +35,9 @@ function chain(): { main: Model | null; models: Model[]; tools: boolean; timeout
     key: E.LLM_API_KEY ?? "",
     azure: E.LLM_AZURE === "1",
   };
+  const second = (E.LLM_BASE_URL_2 ?? "").replace(/\/$/, "");
+  const isAway = (m: Model) => Number((away.get(m.base) ?? 0) > Date.now());
+  const mains = [main, ...(second ? [{ ...main, base: second }] : [])].filter((m) => m.base && m.model).sort((a, b) => isAway(a) - isAway(b));
   let backups: Model[] = [];
   try {
     backups = (JSON.parse(E.LLM_FALLBACKS || "[]") as Record<string, unknown>[])
@@ -52,8 +59,8 @@ function chain(): { main: Model | null; models: Model[]; tools: boolean; timeout
     logger.warn("LLM_EXTRA_BODY is not valid JSON; ignored.");
   }
   return {
-    main: main.base && main.model ? main : null,
-    models: [main, ...backups].filter((m) => m.base && m.model),
+    main: mains,
+    models: [...mains, ...backups.filter((m) => m.base)],
     tools: E.LLM_TOOLS !== "0",
     timeoutMs: Number(E.LLM_TIMEOUT_MS || 90_000),
     prefix: E.LLM_SYSTEM_PREFIX ?? "",
@@ -68,7 +75,7 @@ export const aiLimits = () => {
     tools: c.tools && c.models.length > 0,
     /** Photo reading (LLM_VISION=0 turns it off for a model that cannot see images). */
     images: c.models.length > 0 && process.env.LLM_VISION !== "0",
-    backups: Math.max(0, c.models.length - 1),
+    backups: c.models.length - c.main.length,
   };
 };
 
@@ -87,7 +94,7 @@ export async function testModel(m: { base: string; model: string; key: string; a
 }
 
 /** The main model is set and can see pictures. */
-export const mainModelReady = () => !!chain().main && process.env.LLM_VISION !== "0";
+export const mainModelReady = () => chain().main.length > 0 && process.env.LLM_VISION !== "0";
 
 export class AiNotConfigured extends Error {}
 
@@ -100,7 +107,7 @@ export async function chat(
   opts: { mainOnly?: boolean } = {},
 ): Promise<ChatMessage> {
   const c = chain();
-  const models = opts.mainOnly ? (c.main ? [c.main] : []) : c.models;
+  const models = opts.mainOnly ? c.main : c.models;
   if (!models.length)
     throw new AiNotConfigured("No AI model is connected yet (Settings, Connections).");
   const msgs = [...(c.prefix ? [{ role: "system" as const, content: c.prefix }] : []), ...messages.slice(-40)];
@@ -126,7 +133,11 @@ export async function chat(
         headers,
         body: JSON.stringify(body),
         signal: ctl.signal,
+      }).catch((err) => {
+        away.set(m.base, Date.now() + AWAY_MS);
+        throw err;
       });
+      away.delete(m.base);
       const j = (await r.json().catch(() => ({}))) as {
         choices?: { message?: ChatMessage }[];
         error?: { message?: string };

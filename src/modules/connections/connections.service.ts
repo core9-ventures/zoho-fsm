@@ -62,9 +62,18 @@ async function tryLogin(def: ConnectionDef, v: Values): Promise<string> {
       const devices = await createHetuClient({ url: v.HETU_API_URL, token }).check();
       return devices === null ? "Signed in to Hetu." : `Signed in to Hetu. ${devices.toLocaleString("en-US")} devices can be read.`;
     }
-    case "ai":
-      await testModel({ base: v.LLM_BASE_URL, model: v.LLM_MODEL, key: v.LLM_API_KEY ?? "", azure: v.LLM_AZURE === "1" });
-      return "The model answered.";
+    case "ai": {
+      const ask = (base: string) => testModel({ base, model: v.LLM_MODEL, key: v.LLM_API_KEY ?? "", azure: v.LLM_AZURE === "1" });
+      if (!v.LLM_BASE_URL_2) {
+        await ask(v.LLM_BASE_URL);
+        return "The model answered.";
+      }
+      const [first, second] = await Promise.allSettled([ask(v.LLM_BASE_URL), ask(v.LLM_BASE_URL_2)]);
+      if (first.status === "rejected" && second.status === "rejected") throw first.reason;
+      if (first.status === "rejected") return `The model answered at the second address. First address: ${plainError(first.reason)}`;
+      if (second.status === "rejected") return `The model answered at the first address. Second address: ${plainError(second.reason)}`;
+      return "The model answered at both addresses.";
+    }
     case "files": {
       const works = await tryFiles(v.HETU_FILES_URL, pkTimeAgo(24 * 60));
       if (works === null) throw new Error("No ADMS database lists an alert picture of the last 24 hours, so there is nothing to test with.");
