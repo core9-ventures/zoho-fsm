@@ -1,51 +1,43 @@
 import { z } from "zod";
 import { route } from "@/lib/api";
-import { buildWorkbook, todayStamp, xlsxResponse } from "@/lib/excel";
-import { HEALTH_TABS, inHealthTab, OFFLINE_AGES, offlineAge, towerService, towerView, type HealthTab } from "@/modules/tower";
+import { requirePagePermission } from "@/lib/auth";
+import { ForbiddenError } from "@/lib/errors";
+import { buildBook, todayStamp, xlsxResponse } from "@/lib/excel";
+import { healthSheets, shiftService, shiftSheets, towerService, towerView, type ClientRows, type TowerClient } from "@/modules/tower";
 
-const pk = (d: Date | null | undefined) => (d ? new Date(d.getTime() + 5 * 3_600_000).toISOString().slice(0, 16).replace("T", " ") : "");
+const PERIOD = { "1": "Last 24 hours", "3": "Last 3 days", "7": "Last 7 days" } as const;
 const query = z.object({
-  tab: z.enum(HEALTH_TABS.map((t) => t.key) as [HealthTab, ...HealthTab[]]).default("offline"),
-  age: z.enum(["", ...OFFLINE_AGES.map((a) => a.key)]).catch(""),
+  report: z.enum(["health", "shifts"]).default("health"),
+  /** "1": every client this person may open, each on its own sheets. */
+  all: z.enum(["", "1"]).catch(""),
   customer: z.string().max(40).optional(),
-  search: z.string().max(100).optional(),
+  days: z.enum(["1", "3", "7"]).catch("1"),
 });
 
-/** GET /api/v1/tower/export?tab&customer&search: one vehicle health list as an Excel file (times in Pakistan time). */
+/**
+ * GET /api/v1/tower/export?report=health|shifts&all&customer&days: the whole Vehicle health or Driver shifts report as
+ * an Excel file, for the client on the screen or for all clients.
+ */
 export const GET = route({ roles: ["ADMIN", "DISPATCHER"], query }, async ({ db, user, query: q }) => {
-  const { filter } = await towerView(db, user, q.customer);
-  const rows = (await towerService.health(db, user, { ...filter, search: q.search })).filter(
-    (v) => inHealthTab(v, q.tab) && (!q.age || q.tab !== "offline" || offlineAge(v.tower) === q.age),
-  );
-  const file = await buildWorkbook({
-    name: HEALTH_TABS.find((t) => t.key === q.tab)!.label,
-    headers: [
-      "Vehicle",
-      "Client",
-      "Fleet",
-      "Transporter",
-      "Device",
-      "Last online",
-      "Last alert",
-      "Camera blocked (48 hours)",
-      "Device faults (48 hours)",
-      "Out of use reason",
-      "Last reading",
-    ],
-    textColumns: [1, 5],
-    rows: rows.map((v) => [
-      v.plate,
-      v.customer.name,
-      v.fleet,
-      v.transporter,
-      v.tower?.deviceId ?? "",
-      pk(v.tower?.lastSeenAt),
-      pk(v.tower?.lastAlertAt),
-      v.blocked,
-      v.faults.map((f) => `${f.label} (${f.count})`).join(", "),
-      v.tower?.outReason ?? "",
-      pk(v.tower?.checkedAt),
-    ]),
-  });
-  return xlsxResponse(file, `vehicle-health-${q.tab}-${todayStamp()}.xlsx`);
+  requirePagePermission(user, `/tower/${q.report}`);
+  const view = await towerView(db, user, q.customer);
+  if (!view.canExport) throw new ForbiddenError("Your account cannot download this page.");
+  const here: TowerClient = { name: view.client?.name ?? "No client", fleets: view.fleets, filter: view.filter };
+
+  /** One client after the other, to go easy on the memory. A client without vehicles gets no sheet in the file of all clients. */
+  const read = async <T,>(rows: (c: TowerClient) => Promise<T[]>): Promise<ClientRows<T>[]> => {
+    const out: ClientRows<T>[] = [];
+    for (const c of q.all ? view.every : [here]) out.push({ name: c.name, fleets: c.fleets, rows: await rows(c) });
+    const filled = out.filter((c) => c.rows.length);
+    return filled.length ? filled : out.slice(0, 1);
+  };
+  const now = new Date();
+  const from = new Date(now.getTime() - Number(q.days) * 86_400_000);
+  const sheets =
+    q.report === "health"
+      ? healthSheets(await read((c) => towerService.health(db, user, c.filter)))
+      : shiftSheets(await read((c) => shiftService.list(db, user, c.filter, from, now)), PERIOD[q.days]);
+
+  const who = q.all ? "all-clients" : here.name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "client";
+  return xlsxResponse(await buildBook(sheets), `${q.report === "health" ? "vehicle-health" : "driver-shifts"}-${who}-${todayStamp()}.xlsx`);
 });

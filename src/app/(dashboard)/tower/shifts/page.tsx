@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Counters, Empty, MAX_ROWS, More, one, PausedNote, Pills, Tabs, time, TONE, VehicleCell, type SP } from "../tower-bits";
+import { Counters, Empty, ExportExcel, MAX_ROWS, More, one, PausedNote, Pills, Tabs, time, TONE, VehicleCell, type SP } from "../tower-bits";
 import { ShiftReview } from "../tower-controls";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -35,7 +35,7 @@ export default async function DriverShiftsPage({ searchParams }: { searchParams:
   requireRole(user, ["ADMIN", "DISPATCHER"]);
   requirePagePermission(user, PATH);
   const db = dbFor(user);
-  const { filter, client, clients } = await towerView(db, user, one(sp.customer));
+  const { filter, client, clients, canExport, every } = await towerView(db, user, one(sp.customer));
   const tab = TABS.find((t) => t.key === sp.tab) ?? TABS[0];
   const days = DAYS.find((d) => d.key === sp.days) ?? DAYS[0];
   const search = one(sp.search).trim();
@@ -54,12 +54,15 @@ export default async function DriverShiftsPage({ searchParams }: { searchParams:
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <div className="max-w-2xl">
-        <h1 className="text-2xl font-semibold tracking-tight">Driver shifts</h1>
-        <p className="text-muted-foreground text-sm">
-          Primary vehicles need two drivers on board and a change at the wheel every {LIMIT_MIN / 60} hours. The bot measures the driving time and compares the driver
-          before and after each stop.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-2xl">
+          <h1 className="text-2xl font-semibold tracking-tight">Driver shifts</h1>
+          <p className="text-muted-foreground text-sm">
+            Primary vehicles need two drivers on board and a change at the wheel every {LIMIT_MIN / 60} hours. The bot measures the driving time and compares the
+            driver before and after each stop.
+          </p>
+        </div>
+        {canExport && <ExportExcel report="shifts" params={{ days: days.key, customer: params.customer }} all={every.length > 1} />}
       </div>
       <PausedNote fn="shift-check" />
       <PausedNote fn="bot-live" />

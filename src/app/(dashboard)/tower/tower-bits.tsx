@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { FileDown } from "lucide-react";
 import { SearchInput } from "@/components/data-table/search-input";
+import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { liveFunction, type LiveFunctionKey } from "@/lib/live-functions";
 import { isPaused } from "@/lib/paused";
@@ -27,6 +29,27 @@ export const STATE: Record<HealthState, [string, string]> = {
   WAITING: ["Not read yet", TONE.grey],
   OUT: ["Out of use", TONE.grey],
 };
+
+/** The whole report as an Excel file: of the client on the screen, or of every client, each on its own sheets. */
+export function ExportExcel({ report, params = {}, all }: { report: "health" | "shifts"; params?: Record<string, string>; all: boolean }) {
+  const href = (more: Record<string, string>) => `/api/v1/tower/export?${new URLSearchParams(Object.entries({ report, ...params, ...more }).filter(([, v]) => v))}`;
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button asChild size="sm" variant="outline">
+        <a href={href({})} download title="Download the whole report of this client">
+          <FileDown /> Export Excel
+        </a>
+      </Button>
+      {all && (
+        <Button asChild size="sm" variant="outline">
+          <a href={href({ all: "1", customer: "" })} download title="Download the report of every client, each on its own sheets">
+            <FileDown /> All clients
+          </a>
+        </Button>
+      )}
+    </div>
+  );
+}
 
 type Counter = { label: string; value: number; hint: string; href: string; tone?: string };
 export function Counters({ items }: { items: Counter[] }) {
