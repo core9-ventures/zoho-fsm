@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Download } from "lucide-react";
-import { day, Empty, Freshness, MAX_ROWS, More, one, PausedNote, Pills, STATE, Tabs, time, VehicleCell, type SP } from "../tower-bits";
+import { day, Empty, ExportExcel, Freshness, MAX_ROWS, More, one, PausedNote, Pills, STATE, Tabs, time, VehicleCell, type SP } from "../tower-bits";
 import { FleetPulse } from "../fleet-pulse";
 import { BackInUse, CameraReview, OutOfUse } from "../tower-controls";
 import { Badge } from "@/components/ui/badge";
 import { explain } from "@/lib/explain";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbFor, requirePagePermission, requireRole, requireUser } from "@/lib/auth";
@@ -28,7 +26,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
   const edit = !user.customRoleId || hasPermission(user.permissions, "tower:edit");
   const db = dbFor(user);
   const search = one(sp.search).trim();
-  const { filter, client, clients } = await towerView(db, user, one(sp.customer));
+  const { filter, client, clients, canExport, every } = await towerView(db, user, one(sp.customer));
   const rows = await towerService.health(db, user, { ...filter, search });
 
   const tab: HealthTab = HEALTH_TABS.find((t) => t.key === sp.tab)?.key ?? "offline";
@@ -50,11 +48,7 @@ export default async function TowerHealthPage({ searchParams }: { searchParams: 
             Which vehicles are offline, send no alerts, have a blocked camera or a device fault. Offline and not alerting mean more than {TOWER_HOURS} hours.
           </p>
         </div>
-        <Button asChild size="sm" variant="outline">
-          <a href={`/api/v1/tower/export?${query()}`}>
-            <Download /> Export Excel
-          </a>
-        </Button>
+        {canExport && <ExportExcel report="health" params={{ customer: clients.length ? (client?.id ?? "") : "" }} all={every.length > 1} />}
       </div>
       <PausedNote fn="tower-read" />
       <Freshness live={towerIsLive()} at={newest} />
