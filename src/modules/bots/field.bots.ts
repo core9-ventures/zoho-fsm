@@ -299,7 +299,11 @@ async function fleetState(c: BotContext) {
   const ds = c.ds!;
   const [fleet, isPlanned, health] = await Promise.all([loadFleet(ds), plannedWork(c.db, c.user, [ds.client.id]), towerService.health(c.db, c.user, towerScope(ds))]);
   const reserved = new Map(fleet.devices.filter((d) => d.stage === "Allocated" && d.vid).map((d) => [d.vid!, d.serial]));
-  const install = fleet.fVehicles.filter((v) => v.fleetStatus === "Pending Installation" && !isPlanned(ds.client.id, v.plate)).sort((a, b) => a.plate.localeCompare(b.plate));
+  const waits = fleet.fVehicles.filter((v) => v.fleetStatus === "Pending Installation" && !isPlanned(ds.client.id, v.plate)).sort((a, b) => a.plate.localeCompare(b.plate));
+  // DriveSense already has a device on it: the register is behind, and a technician would go for nothing.
+  const seen = new Map(health.flatMap((h) => (h.tower?.found && h.tower.deviceId ? [[h.code, h.tower] as const] : [])));
+  const install = waits.filter((v) => !seen.has(v.id));
+  const fitted = waits.flatMap((v) => (seen.has(v.id) ? [{ v, tower: seen.get(v.id)! }] : []));
   const unknown = fleet.vehicles.filter((v) => v.fleetStatus === "Not in register" && v.recCount > 0);
   const wrong = health.filter((v) => v.state === "NOT_FOUND");
   const byPlate = new Map<string, DerivedVehicle[]>();
@@ -309,7 +313,7 @@ async function fleetState(c: BotContext) {
   }
   const double = [...byPlate.values()].filter((l) => l.length > 1);
   const gaps = fleet.fVehicles.filter((v) => !v.transporter?.trim() || !v.fleet?.trim());
-  return { ds, fleet, reserved, install, unknown, wrong, double, gaps };
+  return { ds, fleet, reserved, install, fitted, unknown, wrong, double, gaps };
 }
 
 /** Vehicles: installs what waits, adds what was visited but is not in the register, and shows what is wrong in it. */
@@ -326,6 +330,17 @@ export const fleetBot: BotDef = {
         hint: "In the register without a device, and no job is planned yet.",
         acts: may(c, "workOrders:create") ? [{ key: "job", one: "Make job", all: "Approve all" }] : undefined,
         rows: s.install.map((v) => ({ id: v.id, cells: [v.plate, v.transporter || "No transporter", s.reserved.has(v.id) ? `Device ${s.reserved.get(v.id)} reserved` : "No device reserved"], href: page(v.id) })),
+      });
+    if (s.fitted.length)
+      tasks.push({
+        key: "fitted",
+        title: `Check the device of ${count(s.fitted.length, "vehicle")}`,
+        hint: "DriveSense has a device on them, but the register does not. No installation is needed.",
+        rows: s.fitted.map(({ v, tower }) => ({
+          id: v.id,
+          cells: [v.plate, `Device ${tower.deviceId}`, tower.lastSeenAt ? `Last online ${formatIn(tower.lastSeenAt, TZ, "d MMM yyyy")}` : "Never online"],
+          href: page(v.id),
+        })),
       });
     if (s.unknown.length)
       tasks.push({

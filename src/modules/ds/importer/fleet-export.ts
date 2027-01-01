@@ -18,7 +18,14 @@ export type ExportVehicle = {
   sim: string;
   /** "YYYY-MM-DD" or "". */
   installedOn: string;
+  /** When this vehicle was last online, "YYYY-MM-DD HH:mm:ss". Not in an uploaded file. */
+  lastAt?: string;
+  /** An old entry: its device is on this other vehicle of the same client now (see newestPerDevice). */
+  movedTo?: string;
 };
+
+/** DriveSense's own group for what was taken out. */
+export const isRemovedGroup = (g: string) => /^remo\w*ed[_ ]devices/i.test(g.trim());
 
 export type GroupTarget = { customerId: string; fleet: string; transporter: string };
 
@@ -38,7 +45,7 @@ export function groupTarget(group: string, account: Account = "ul"): GroupTarget
   // Magnum fleets that are still kept in the Unilever account.
   if (account === "ul" && /^((MS|MFG|TSD)_|Walls-Pool$|Celerity_Primary$)/i.test(g)) account = "mg";
   if (account !== "ul") {
-    if (!g || /^remo\w*ed[_ ]devices/i.test(g) || /demo/i.test(g)) return null;
+    if (!g || isRemovedGroup(g) || /demo/i.test(g)) return null;
     if (account === "ne") return { customerId: "ne", fleet: "Dedicated", transporter: g };
     // Magnum: its groups are "TSD_Primary", "Walls-Pool", "Magnum_PC_KHI"; every other one is a distributor.
     const fleet = /primary/i.test(g) ? "Primary" : /pool|(^|_)PC(_|$)/i.test(g) ? "Pool Car" : "Secondary";
@@ -59,16 +66,29 @@ export function groupTarget(group: string, account: Account = "ul"): GroupTarget
 /**
  * A device is on one vehicle only, but an account can still list it where it was before. Of the entries at different
  * clients the newest one counts (same day: the client's own account before Unilever's). The newest rows come first.
+ * Of two vehicles of one client, the device is on the one that was online or fitted last; the other is marked `movedTo`.
  */
 export function newestPerDevice(rows: ExportVehicle[]): ExportVehicle[] {
   const own = (r: ExportVehicle) => (r.account && r.account !== "ul" ? 1 : 0);
   const sorted = [...rows].sort((a, b) => b.installedOn.localeCompare(a.installedOn) || own(b) - own(a) || a.plate.localeCompare(b.plate));
   const at = new Map<string, string>();
-  return sorted.filter((r) => {
+  const left = sorted.filter((r) => {
     const client = groupTarget(r.group, r.account)?.customerId;
     if (!client || !r.device) return true;
     if (!at.has(r.device)) at.set(r.device, client);
     return at.get(r.device) === client;
+  });
+  const proof = (r: ExportVehicle) => Date.parse(`${(r.lastAt && r.lastAt > r.installedOn ? r.lastAt : r.installedOn || "1970-01-01").replace(" ", "T").padEnd(19, "T00:00:00")}Z`) || 0;
+  const now = new Map<string, ExportVehicle>();
+  for (const r of left) {
+    if (!r.device || !groupTarget(r.group, r.account)) continue;
+    const had = now.get(r.device);
+    // Within an hour of each other both are still reporting: the first stays, so that the device does not go to and fro.
+    if (!had || proof(r) - proof(had) > 3_600_000) now.set(r.device, r);
+  }
+  return left.map((r) => {
+    const on = now.get(r.device);
+    return on && groupTarget(r.group, r.account) && plateId(on.plate) !== plateId(r.plate) ? { ...r, movedTo: on.plate } : r;
   });
 }
 
@@ -134,6 +154,8 @@ export function planFleetExport(
   /** Same device, other plate: taken as the vehicle the portal knows, not added as a second one. */
   plateDiffers: { inFile: string; code: string }[];
   activeNotInFile: string[];
+  /** Active vehicles whose device is on another vehicle now, and that have no other device. */
+  left: { code: string; serial: string; movedTo: string }[];
   /** In the export, but a person archived it: left archived for someone to decide. */
   keptArchived: string[];
 } {
@@ -147,6 +169,7 @@ export function planFleetExport(
     placeholders: [],
     plateDiffers: [],
     activeNotInFile: [],
+    left: [],
     keptArchived: [],
   };
   const done = new Set<string>();
@@ -154,7 +177,7 @@ export function planFleetExport(
   for (const r of rows) {
     const target = groupTarget(r.group, r.account);
     let code = plateId(r.plate);
-    if (!target || !code || !r.device) continue;
+    if (!target || !code || !r.device || r.movedTo) continue;
     if (!vmap.has(code)) {
       const on = dmap.get(r.device)?.vid;
       if (on && vmap.has(on) && !inFile.has(on)) {
@@ -196,6 +219,14 @@ export function planFleetExport(
     if (!d.vid || !now || now === d.serial || d.stage !== "Installed" || current.has(d.serial)) continue;
     if (isPlaceholder(d.serial)) out.placeholders.push({ serial: d.serial, became: now });
     else out.takenOut.push({ serial: d.serial, vid: d.vid, replacedBy: now });
+  }
+  for (const r of rows) {
+    const code = plateId(r.plate);
+    const v = vmap.get(code);
+    if (!r.movedTo || !v?.inRegister || v.archived || v.status !== "Active" || done.has(code)) continue;
+    if (devices.some((d) => d.vid === code && d.stage === "Installed" && !current.has(d.serial))) continue;
+    done.add(code);
+    out.left.push({ code, serial: r.device, movedTo: r.movedTo });
   }
   out.activeNotInFile = vehicles
     .filter((v) => v.inRegister && v.status === "Active" && !done.has(v.code))

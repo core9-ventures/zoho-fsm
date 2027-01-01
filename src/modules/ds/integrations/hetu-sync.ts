@@ -11,7 +11,7 @@ export type HetuSummary = {
   at: string;
   vehiclesRead: number;
   changed: boolean;
-  clients: { client: string; added: number; madeActive: number; devicesAdded: number; devicesTakenOut: number }[];
+  clients: { client: string; added: number; madeActive: number; devicesAdded: number; devicesTakenOut: number; movedAway: string[]; notInDriveSense: string[]; removedThere: string[] }[];
   clashes: string[];
   error?: string;
 };
@@ -20,9 +20,9 @@ export type HetuSummary = {
  * Scheduled ADMS (Hetu) sync: reads the vehicle list of every account that is set up (read-only logins) and brings each vehicle's device, SIM and active
  * status up to date, adding new installations, exactly as an uploaded "Vehicle Information" file would (Admin ›
  * DriveSense files). It first plans without writing and writes only when something changed. An account that does not
- * answer is named in `error`; the others go on.
+ * answer is named in `error`; the others go on. `preview` only tells what would change.
  */
-export async function syncHetu(client: JobsClient): Promise<HetuSummary | null> {
+export async function syncHetu(client: JobsClient, preview = false): Promise<HetuSummary | null> {
   const accounts = hetuAccounts();
   if (!accounts.length) return null;
   const summary: HetuSummary = {
@@ -60,7 +60,7 @@ export async function syncHetu(client: JobsClient): Promise<HetuSummary | null> 
       clashes: await clashes(tx, true),
     }));
     summary.changed = plan.fleet.reports.some((r) => fleetChanges(r) > 0) || plan.clashes.plan.length > 0;
-    const done = summary.changed
+    const done = summary.changed && !preview
       ? await systemTx(reason, null, async (tx) => ({
           fleet: await applyFleetExport(tx, client.companyId, rows, false),
           clashes: await clashes(tx, false),
@@ -72,13 +72,16 @@ export async function syncHetu(client: JobsClient): Promise<HetuSummary | null> 
       madeActive: r.madeActive,
       devicesAdded: r.devicesAdded,
       devicesTakenOut: r.devicesTakenOut.length,
+      movedAway: r.deviceMovedAway,
+      notInDriveSense: r.activeButNotInFile,
+      removedThere: r.removedThere,
     }));
     summary.clashes = done.clashes.plan.map(describeClash);
-    if (summary.changed) logger.info({ clients: summary.clients, clashes: summary.clashes.length }, "hetu.synced");
+    if (summary.changed && !preview) logger.info({ clients: summary.clients, clashes: summary.clashes.length }, "hetu.synced");
   } catch (err) {
     summary.error = String(err instanceof Error ? err.message : err);
     logger.error({ err: summary.error }, "hetu.sync_failed");
   }
-  await saveLast(createDb(tenantContext(client, null, null)), client, "hetu_last", summary);
+  if (!preview) await saveLast(createDb(tenantContext(client, null, null)), client, "hetu_last", summary);
   return summary;
 }

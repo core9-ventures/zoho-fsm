@@ -38,6 +38,9 @@ export type HetuAlert = {
   files: number | null;
 };
 
+/** One device as Hetu has it now: the vehicle it is bound to ("" when none) and when it was last online. */
+export type HetuDevice = { serial: string; plate: string; company: string; lastAt: string | null; online: boolean };
+
 export class HetuError extends Error {
   /** Hetu itself says that the vehicle is offline. */
   offline = false;
@@ -210,6 +213,28 @@ export function createHetuClient(settings: HetuSettings, fetchImpl: typeof fetch
     return (Array.isArray(rows) ? rows : []).filter((r) => r.alarmNo === alert.alarmNo).length;
   }
 
+  /** Every device of this account. Throws when Hetu does not answer: an unread list is never an empty one. */
+  async function devices(retried = false): Promise<HetuDevice[]> {
+    const auth = await currentToken(retried);
+    const body = await call(`${base}device/list`, {
+      method: "POST",
+      headers: { Authorization: auth, "content-type": "application/json", accept: "application/json", "Accept-Language": "en-US" },
+      body: "{}",
+    });
+    if (body.code === 401 && !retried) return devices(true);
+    if (body.code !== 200 || !Array.isArray(body.data)) throw new HetuError(`Hetu answered with an error (${body.code ?? "no code"}).`);
+    type Raw = { deviceNum?: string | null; licenseNum?: string | null; companyName?: string | null; lastPositionTime?: string | null; onlineStatus?: number | null };
+    return (body.data as Raw[])
+      .filter((d) => d.deviceNum?.trim())
+      .map((d) => ({
+        serial: d.deviceNum!.trim(),
+        plate: d.licenseNum?.trim() ?? "",
+        company: d.companyName?.trim() ?? "",
+        lastAt: stamp(d.lastPositionTime),
+        online: d.onlineStatus === 1,
+      }));
+  }
+
   /** Signs in, and counts the devices this account may read (null: signed in, but the list did not answer). */
   async function check(): Promise<number | null> {
     const auth = await currentToken(true);
@@ -227,7 +252,7 @@ export function createHetuClient(settings: HetuSettings, fetchImpl: typeof fetch
       typeof u === "string" && u ? u : null,
     );
 
-  return { alerts, fileCount, check, liveUrl };
+  return { alerts, fileCount, check, devices, liveUrl };
 }
 
 export type HetuClient = ReturnType<typeof createHetuClient>;
