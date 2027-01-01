@@ -454,7 +454,7 @@ async function stock(c: OverviewContext): Promise<Dash> {
     );
   }
   if (c.open("/devices")) {
-    const groups = await dbFor(c.user).device.groupBy({ by: ["status"], _count: true });
+    const groups = await dbFor(c.user).device.groupBy({ by: ["status"], where: { archived: false }, _count: true });
     const of = (s: string) => groups.find((g) => g.status === s)?._count ?? 0;
     n.add("/devices", "status=FREE", { label: "Installation stock", value: of("FREE"), hint: "In stock, all clients" });
     n.add("/devices", "status=FAULTY", { label: "Faulty", value: of("FAULTY"), hint: "Marked faulty, all clients", tone: "r", todo: "Repair or scrap them", shared: true });

@@ -44,6 +44,7 @@ export const BOT_STEPS: Record<BotKey, Record<string, Steps>> = {
   },
   fleet: {
     install: { button: true, do: "Make an installation job for the vehicle.", next: "Once the device is fitted, the vehicle becomes active and is watched." },
+    fitted: { do: "Compare the device number with the one on the vehicle.", next: "The next vehicle sync puts the device on this vehicle." },
     unknown: { button: true, do: "Check the number plate, then press Add.", next: "The vehicle appears in the fleet list with its visits." },
     wrong: { do: "Open the vehicle and compare its number with the real plate.", next: "With the right number, monitoring can find the vehicle." },
     double: { do: "Open both and decide which one is right.", next: "With only one left, visits and counters are correct." },

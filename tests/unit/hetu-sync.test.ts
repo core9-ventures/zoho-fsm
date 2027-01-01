@@ -86,10 +86,13 @@ describe("Hetu vehicle list → Vehicle Information rows", () => {
       serialsFilledIn: 0,
       sameDeviceOtherPlate: [],
       activeButNotInFile: ["X1"],
+      removedThere: [],
+      deviceMovedAway: [],
       keptArchived: [],
     };
     expect(fleetChanges(none)).toBe(0);
     expect(fleetChanges({ ...none, added: 1 })).toBe(1);
     expect(fleetChanges({ ...none, devicesTakenOut: ["D on V"] })).toBe(1);
+    expect(fleetChanges({ ...none, deviceMovedAway: ["A: D is on B"] })).toBe(1);
   });
 });

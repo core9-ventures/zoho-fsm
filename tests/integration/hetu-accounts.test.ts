@@ -79,6 +79,32 @@ describe("ADMS sync over three accounts", () => {
     expect((await sync())?.changed).toBe(false);
   });
 
+  it("puts a device that DriveSense lists on two vehicles on the one that was online last, and keeps the stock status right", async () => {
+    const two = (a: string, b: string): HetuVehicleRow[] => [
+      { ...row("MG-A", "TSD_Primary", "D20", "2026-01-16"), LastAt: a },
+      { ...row("MG-B", "TSD_Primary", "D20", "2026-01-16"), LastAt: b },
+    ];
+    const mg = lists.mg as HetuVehicleRow[];
+    lists.mg = [...mg, ...two("2026-02-01 08:00:00", "2026-01-20 08:00:00")];
+    await sync();
+    expect(await deviceAt("D20")).toEqual(["mg:MGA"]);
+    lists.mg = [...mg, ...two("2026-05-21 17:10:00", "2026-12-23 16:00:00")];
+    const preview = await syncHetu({ id: ids.ul, key: "ul", companyId }, true);
+    expect(preview?.clients.find((c) => c.client === "mg")?.movedAway).toEqual(["MGA: D20 is on MG-B"]);
+    expect(await deviceAt("D20")).toEqual(["mg:MGA"]);
+    await sync();
+    expect(await deviceAt("D20")).toEqual(["mg:MGB"]);
+    expect([...(await where("MG-A")), ...(await where("MG-B"))]).toEqual(["mg:Permanently Uninstalled", "mg:Active"]);
+    expect((await sync())?.changed).toBe(false);
+    // Both still reporting, minutes apart: it stays where it is listed first, whatever the minute.
+    lists.mg = [...mg, ...two("2027-01-01 10:00:00", "2027-01-01 10:05:00")];
+    await sync();
+    lists.mg = [...mg, ...two("2027-01-01 10:20:00", "2027-01-01 10:15:00")];
+    expect((await sync())?.changed).toBe(false);
+    const all = await owner.device.findMany({ where: { companyId }, select: { stage: true, status: true } });
+    expect(all.every((d) => d.status === (d.stage === "Installed" ? "USED" : "FAULTY"))).toBe(true);
+  });
+
   it("follows a POC vehicle that ADMS puts in its own fleet, once and without flapping", async () => {
     lists.mg = [row("MG-1", "TSD_Primary", "D2", "2026-01-01"), row("MG-2", "BSL_Sargodha", "D3", "2026-01-01"), row("PC-1", "BSL_Sargodha", "D4", "2026-02-01")];
     // The old entry is still in another account.

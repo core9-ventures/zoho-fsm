@@ -7,11 +7,16 @@
 import ExcelJS from "exceljs";
 import type { Prisma } from "@prisma/client";
 import { KNOWN_CLIENTS, ownDevices } from "@/lib/ds/clients";
+import { statusFromStage } from "@/lib/ds/devices-map";
 import { planDeviceClashes, type DeviceClash } from "./device-clashes";
-import { groupTarget, planFleetExport, type ExportVehicle } from "./fleet-export";
+import { groupTarget, isRemovedGroup, planFleetExport, type ExportVehicle } from "./fleet-export";
 import { fleetMoved, movedTo } from "@/modules/ds/moves/moves.rules";
+import { plateId, UNINSTALLED } from "@/modules/ds/vehicles/vehicles.rules";
 
 type Tx = Prisma.TransactionClient;
+
+/** `tx` does not pass the ds db layer, which keeps the FSM status in step with the stage: done here. */
+const staged = (stage: "Installed" | "Removed") => ({ stage, status: statusFromStage(stage) });
 
 const COLS = {
   plate: "Vehicle Number",
@@ -67,6 +72,10 @@ export type FleetReport = {
   serialsFilledIn: number;
   sameDeviceOtherPlate: string[];
   activeButNotInFile: string[];
+  /** Those of them that DriveSense has in its group of removed devices. Only reported. */
+  removedThere: string[];
+  /** "JW9066: 67152501737 is on JV-9128": marked as uninstalled. */
+  deviceMovedAway: string[];
   keptArchived: string[];
 };
 
@@ -105,6 +114,7 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
   });
   const nowAt = movedTo(all.map((v) => ({ ...v, client: clients.keyOf.get(v.customerId) ?? "" })).filter((v) => v.client));
   const byGroup = new Set<string>();
+  const removed = new Set(rows.filter((r) => isRemovedGroup(r.group)).map((r) => plateId(r.plate)));
   for (const r of rows) {
     const t = groupTarget(r.group, r.account);
     const moved = t && nowAt(t.customerId, r.plate);
@@ -159,6 +169,8 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
       sameDeviceOtherPlate: plan.plateDiffers.map((p) => `${p.inFile} = ${p.code}`),
       // A client that only has moved vehicles in this file: its others were never meant to be in it.
       activeButNotInFile: byGroup.has(key) ? plan.activeNotInFile : [],
+      removedThere: byGroup.has(key) ? plan.activeNotInFile.filter((c) => removed.has(c)) : [],
+      deviceMovedAway: plan.left.map((l) => `${l.code}: ${l.serial} is on ${l.movedTo}`),
       keptArchived: plan.keptArchived,
     });
     if (dry) continue;
@@ -189,7 +201,7 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
       await tx.device.updateMany({
         where: { ...scope, deviceId: t.serial },
         data: {
-          stage: "Removed",
+          ...staged("Removed"),
           vid: null,
           location: null,
           notes: `Was on ${t.vid}; DriveSense shows device ${t.replacedBy} on it now. Where it went is not recorded.`,
@@ -232,7 +244,7 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
     for (const d of plan.devices) {
       const data = {
         unconfirmed: false,
-        stage: "Installed",
+        ...staged("Installed"),
         vid: d.vid,
         location: "Installed in vehicle",
         ...(d.sim ? { simNo: d.sim } : {}),
@@ -255,6 +267,15 @@ export async function applyFleetExport(tx: Tx, companyId: string, rows: ExportVe
             ownership: ownDevices(key),
             source: "LEGACY",
           },
+        });
+    }
+    // Kept with its records, and active again as soon as DriveSense shows a device on it.
+    for (const l of plan.left) {
+      await tx.vehicle.updateMany({ where: { ...scope, code: l.code }, data: { status: UNINSTALLED, device: null } });
+      const code = `mv-left-${l.serial}-${l.code}`;
+      if (!(await tx.deviceMove.findFirst({ where: { customerId, code } })))
+        await tx.deviceMove.create({
+          data: { companyId, customerId, code, at: new Date(), byName: "DriveSense", serial: l.serial, from: "Installed", to: "Installed", vid: l.code, reason: `Now on ${l.movedTo}`, event: "Moved" },
         });
     }
   }
@@ -308,7 +329,7 @@ export async function applyDeviceClashes(tx: Tx, companyId: string, rows: Export
         const to = c.keep ? `${clientName(c.keep.customerId)} ${c.keep.plate}` : "no vehicle";
         await tx.device.updateMany({
           where: { ...scope, deviceId: d.serial },
-          data: { stage: "Removed", vid: null, location: null, notes: `Was on ${d.plate}; now on ${to}. ${c.why}.` },
+          data: { ...staged("Removed"), vid: null, location: null, notes: `Was on ${d.plate}; now on ${to}. ${c.why}.` },
         });
         // One move per device and client (ds-job key in the code), so running it again adds nothing.
         const code = `mv-clash-${d.customerId}-${d.serial}`;
@@ -334,7 +355,7 @@ export async function applyDeviceClashes(tx: Tx, companyId: string, rows: Export
         if (!other) {
           await tx.vehicle.updateMany({
             where: { ...scope, code: d.vid },
-            data: { status: "Permanently Uninstalled", device: null },
+            data: { status: UNINSTALLED, device: null },
           });
           uninstalled++;
         }

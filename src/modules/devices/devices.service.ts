@@ -297,6 +297,8 @@ async function readUpload(file: File): Promise<SheetRow[]> {
 /** The filter of the stock list (also used by the Excel export). */
 export function deviceListWhere(q: Pick<DeviceListQuery, "status" | "search" | "from" | "to">): Prisma.DeviceWhereInput {
   return {
+    // A device archived in the device register has left the stock.
+    archived: false,
     ...(q.status ? { status: q.status } : {}),
     ...(q.search
       ? {
@@ -396,9 +398,9 @@ export const devicesService = {
   /** How many devices are in stock, installed and faulty (the numbers on top of the stock page). */
   async counts(db: AppDb): Promise<{ free: number; used: number; faulty: number }> {
     const [free, used, faulty] = await Promise.all([
-      db.device.count({ where: { status: "FREE" } }),
-      db.device.count({ where: { status: "USED" } }),
-      db.device.count({ where: { status: "FAULTY" } }),
+      db.device.count({ where: { archived: false, status: "FREE" } }),
+      db.device.count({ where: { archived: false, status: "USED" } }),
+      db.device.count({ where: { archived: false, status: "FAULTY" } }),
     ]);
     return { free, used, faulty };
   },
