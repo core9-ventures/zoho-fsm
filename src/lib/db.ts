@@ -5,6 +5,7 @@ import {
   AUDITED_MODELS,
   auditSnapshot,
   CrossTenantWriteError,
+  limitedToClient,
   rewriteOperation,
   scopeWhere,
   type DbContext,
@@ -104,9 +105,12 @@ export function createDb(ctx: DbContext) {
     query: {
       $allModels: {
         async $allOperations({ model, operation, args }) {
+          let assets: string[] = [];
+          if (model === "Device" && limitedToClient(model, operation, ctx))
+            assets = (await inContext(ctx, (tx) => tx.asset.findMany({ where: { customerId: { in: [...ctx.customers!] }, deletedAt: null }, select: { id: true } }))).map((a) => a.id);
           let rewritten;
           try {
-            rewritten = rewriteOperation(model, operation, args, ctx);
+            rewritten = rewriteOperation(model, operation, args, ctx, assets);
           } catch (e) {
             if (e instanceof CrossTenantWriteError) throw new ForbiddenError(e.message);
             throw e;
@@ -165,16 +169,18 @@ export function createDb(ctx: DbContext) {
 
 export type AppDb = ReturnType<typeof createDb>;
 
-export const tenantContext = (companyId: string, userId: string | null): DbContext => ({
+export const tenantContext = (companyId: string, userId: string | null, customers?: readonly string[]): DbContext => ({
   kind: "tenant",
   companyId,
   userId,
+  customers,
 });
 
-export const systemContext = (reason: string, userId: string | null = null): DbContext => ({
+export const systemContext = (reason: string, userId: string | null = null, customers?: readonly string[]): DbContext => ({
   kind: "system",
   userId,
   reason,
+  customers,
 });
 
 /** System-context client (RLS bypass). Every caller states why — it shows up in code review. */

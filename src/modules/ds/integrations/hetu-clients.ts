@@ -2,6 +2,7 @@ import "server-only";
 import { withSaved } from "@/lib/saved-settings";
 import type { Account } from "@/modules/ds/importer/fleet-export";
 import { createHetuClient, type HetuClient, type HetuSettings } from "@/modules/nd/nd.hetu";
+import type { SeenDevice } from "./hetu-compare";
 import { hetuAccounts, hetuRead } from "./hetu-sql";
 
 /**
@@ -31,6 +32,29 @@ export function clientHetuSettings(key: Account, e: Env = withSaved(process.env)
   if (appCid && appSecret) return { url, token: { kind: "login", loginPath: "sys/login", appCid, appSecret } };
   return hetuAccounts(e).some((a) => a.key === key) ? { url, token: { kind: "borrow", load: () => clientHetuToken(key) } } : null;
 }
+
+/** The device lists of these Hetu accounts (saved at Hetu: no SIM data is used). One that does not answer is named in `failed`. */
+export async function readHetuDevices(accounts: { key: string; hetu: () => HetuClient | null }[]) {
+  const read: Record<string, number> = {};
+  const failed: string[] = [];
+  const seen: SeenDevice[] = [];
+  await Promise.all(
+    accounts.map(async ({ key, hetu }) => {
+      try {
+        const list = await hetu()?.devices();
+        if (!list) throw new Error("not connected");
+        if (!list.length) throw new Error("returned no devices");
+        read[key] = list.length;
+        for (const d of list) seen.push({ ...d, account: key });
+      } catch (err) {
+        failed.push(`${key}: ${err instanceof Error ? err.message : err}`);
+      }
+    }),
+  );
+  return { read, failed, seen };
+}
+
+export const CLIENT_HETU = (["ul", "mg", "ne"] as const).map((key) => ({ key, hetu: () => clientHetu(key) }));
 
 const kept = new Map<Account, { key: string; client: HetuClient }>();
 

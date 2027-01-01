@@ -20,6 +20,8 @@ export type ExportVehicle = {
   installedOn: string;
   /** When this vehicle was last online, "YYYY-MM-DD HH:mm:ss". Not in an uploaded file. */
   lastAt?: string;
+  /** Hetu itself has this device on this vehicle. */
+  bound?: boolean;
   /** An old entry: its device is on this other vehicle of the same client now (see newestPerDevice). */
   movedTo?: string;
 };
@@ -66,7 +68,8 @@ export function groupTarget(group: string, account: Account = "ul"): GroupTarget
 /**
  * A device is on one vehicle only, but an account can still list it where it was before. Of the entries at different
  * clients the newest one counts (same day: the client's own account before Unilever's). The newest rows come first.
- * Of two vehicles of one client, the device is on the one that was online or fitted last; the other is marked `movedTo`.
+ * Of two vehicles of one client, the device is on the one Hetu has it on, else on the one that was online or fitted last;
+ * the other is marked `movedTo`.
  */
 export function newestPerDevice(rows: ExportVehicle[]): ExportVehicle[] {
   const own = (r: ExportVehicle) => (r.account && r.account !== "ul" ? 1 : 0);
@@ -84,7 +87,7 @@ export function newestPerDevice(rows: ExportVehicle[]): ExportVehicle[] {
     if (!r.device || !groupTarget(r.group, r.account)) continue;
     const had = now.get(r.device);
     // Within an hour of each other both are still reporting: the first stays, so that the device does not go to and fro.
-    if (!had || proof(r) - proof(had) > 3_600_000) now.set(r.device, r);
+    if (!had || (!!r.bound !== !!had.bound ? r.bound : proof(r) - proof(had) > 3_600_000)) now.set(r.device, r);
   }
   return left.map((r) => {
     const on = now.get(r.device);

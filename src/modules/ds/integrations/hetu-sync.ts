@@ -3,6 +3,8 @@ import { createDb, systemTx, tenantContext } from "@/lib/ds/db";
 import { logger } from "@/lib/ds/logger";
 import { newestPerDevice, type ExportVehicle } from "@/modules/ds/importer/fleet-export";
 import { applyDeviceClashes, applyFleetExport, describeClash } from "@/modules/ds/importer/vehicle-info";
+import { CLIENT_HETU, readHetuDevices } from "./hetu-clients";
+import { markBound } from "./hetu-compare";
 import { fleetChanges, HETU_VEHICLES_SQL, hetuToExportRows, type HetuVehicleRow } from "./hetu-rows";
 import { hetuAccounts, hetuRead } from "./hetu-sql";
 import { saveLast, type JobsClient } from "./jobtracker";
@@ -50,7 +52,10 @@ export async function syncHetu(client: JobsClient, preview = false): Promise<Het
       logger.error({ err: summary.error }, "hetu.account_failed");
     }
     summary.vehiclesRead = read.length;
-    const rows = newestPerDevice(read);
+    // Where DriveSense lists one device twice, Hetu decides; without an answer, the last time online does.
+    const hetu = await readHetuDevices(CLIENT_HETU);
+    if (hetu.failed.length) logger.warn({ failed: hetu.failed }, "hetu.devices_not_read");
+    const rows = newestPerDevice(markBound(read, hetu.seen));
     // Which client a device is at now can only be told with every list at hand.
     const clashes = (tx: Parameters<typeof applyDeviceClashes>[0], dry: boolean) =>
       failed.length ? { plan: [], uninstalled: 0 } : applyDeviceClashes(tx, client.companyId, rows, dry);

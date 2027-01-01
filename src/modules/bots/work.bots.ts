@@ -2,6 +2,7 @@ import "server-only";
 import { count, type BotTask } from "./bots.types";
 import { daysSince, each, may, unknownButton, type BotContext, type BotDef } from "./bots.kit";
 import { nextSlot, suggest, VISIT_MIN, type OpenJob, type Tech } from "./dispatch.rules";
+import { dbFor, everyClient } from "@/lib/auth";
 import { ConflictError } from "@/lib/errors";
 import { formatIn, fromCompanyTime } from "@/lib/tz";
 import { inScope } from "@/modules/ds/fleet/derive";
@@ -40,7 +41,8 @@ export async function technicians(c: BotContext, tz: string): Promise<Tech[]> {
       orderBy: { fullName: "asc" },
       select: { id: true, fullName: true, transporters: true, technicianProfile: { select: { workStart: true, workEnd: true, workingDays: true } } },
     }),
-    c.db.appointment.findMany({
+    // A technician who is at another client then is busy too.
+    dbFor(everyClient(c.user)).appointment.findMany({
       where: { status: { in: [...ACTIVE] }, scheduledEnd: { gt: new Date() } },
       select: { technicianId: true, scheduledStart: true, scheduledEnd: true },
     }),

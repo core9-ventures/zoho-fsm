@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { ZodError, type z } from "zod";
 import type { ActionResult } from "./action-result";
-import { dbFor, requireBuiltinRole, requirePermission, requireRole, requireUser, type CurrentUser } from "./auth";
+import { dbFor, everyClient, requireBuiltinRole, requirePermission, requireRole, requireUser, type CurrentUser } from "./auth";
 import type { AppDb } from "./db";
 import { AppError, type FieldErrors } from "./errors";
 import { logger } from "./logger";
@@ -28,7 +28,8 @@ export async function runAction<TInput, TOut>(
   handler: (ctx: { input: TInput; user: CurrentUser; db: AppDb }) => Promise<TOut>,
 ): Promise<ActionResult<TOut>> {
   try {
-    const user = await requireUser();
+    // Saving works on the record itself, whichever client is open.
+    const user = everyClient(await requireUser());
     if (opts.builtinOnly && opts.roles) requireBuiltinRole(user, opts.roles);
     else if (opts.roles) requireRole(user, opts.roles);
     requirePermission(user, opts.permission ?? null);

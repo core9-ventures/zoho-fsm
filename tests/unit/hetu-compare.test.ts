@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createHetuClient } from "@/modules/nd/nd.hetu";
-import { compareWithHetu, type RegisterVehicle, type SeenDevice } from "@/modules/ds/integrations/hetu-compare";
+import { newestPerDevice, type ExportVehicle } from "@/modules/ds/importer/fleet-export";
+import { compareWithHetu, markBound, type RegisterVehicle, type SeenDevice } from "@/modules/ds/integrations/hetu-compare";
 
 const car = (client: string, plate: string, ...serials: string[]): RegisterVehicle => ({ client, code: plate.replace(/\W/g, ""), plate, fleet: null, installedOn: "", serials });
 const dev = (serial: string, plate: string, lastAt: string | null = "2027-01-01 10:00:00", account = "ul"): SeenDevice => ({ serial, plate, company: "", lastAt, online: !!lastAt, account });
@@ -31,6 +32,22 @@ describe("the register against Hetu", () => {
     expect(r.vehicles).toEqual([]);
     expect(r.loose.map((d) => [d.serial, d.hetu.plate, d.registeredAt])).toEqual([["7", "P-1", ["poc"]]]);
     expect(r.missing.map((d) => d.plate)).toEqual(["X-1"]);
+  });
+});
+
+describe("one device on two vehicles in DriveSense", () => {
+  const row = (plate: string, lastAt: string): ExportVehicle => ({ account: "mg", plate, group: "POC", device: "724", sim: "", installedOn: "2026-12-01", lastAt });
+  const left = (rows: ExportVehicle[]) => newestPerDevice(rows).filter((r) => r.movedTo).map((r) => r.plate);
+  const rows = [row("QN-1", "2026-12-14 10:00:00"), row("TEMP-2", "2026-12-20 10:00:00")];
+
+  it("is on the one Hetu has it on, even when the other was online later", () => {
+    expect(left(markBound(rows, [dev("0724", "QN 1", null)]))).toEqual(["TEMP-2"]);
+    expect(left(markBound([...rows].reverse(), [dev("724", "QN-1", null)]))).toEqual(["TEMP-2"]);
+  });
+
+  it("is on the one online last when Hetu gives no answer, or names neither", () => {
+    expect(left(markBound(rows, []))).toEqual(["QN-1"]);
+    expect(left(markBound(rows, [dev("724", "OTHER")]))).toEqual(["QN-1"]);
   });
 });
 
