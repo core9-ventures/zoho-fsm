@@ -2,8 +2,8 @@ import "server-only";
 import { systemDb } from "@/lib/ds/db";
 import { NOT_REMOVED } from "@/modules/ds/vehicles/vehicles.rules";
 import { hetuNow } from "@/modules/nd/nd.drivesense";
-import { clientHetu } from "./hetu-clients";
-import { compareWithHetu, type SeenDevice } from "./hetu-compare";
+import { CLIENT_HETU, readHetuDevices } from "./hetu-clients";
+import { compareWithHetu } from "./hetu-compare";
 import { syncHetu } from "./hetu-sync";
 import type { JobsClient } from "./jobtracker";
 
@@ -13,28 +13,7 @@ import type { JobsClient } from "./jobtracker";
  * account that does not answer is named in `failed`.
  */
 export async function checkWithHetu(client: JobsClient) {
-  const accounts = [
-    { key: "ul", hetu: () => clientHetu("ul") },
-    { key: "mg", hetu: () => clientHetu("mg") },
-    { key: "ne", hetu: () => clientHetu("ne") },
-    { key: "nd", hetu: hetuNow },
-  ];
-  const failed: string[] = [];
-  const read: Record<string, number> = {};
-  const seen: SeenDevice[] = [];
-  await Promise.all(
-    accounts.map(async ({ key, hetu }) => {
-      try {
-        const list = await hetu()?.devices();
-        if (!list) throw new Error("not connected");
-        if (!list.length) throw new Error("returned no devices");
-        read[key] = list.length;
-        for (const d of list) seen.push({ ...d, account: key });
-      } catch (err) {
-        failed.push(`${key}: ${err instanceof Error ? err.message : err}`);
-      }
-    }),
-  );
+  const { read, failed, seen } = await readHetuDevices([...CLIENT_HETU, { key: "nd", hetu: hetuNow }]);
 
   const db = systemDb("Check of all clients against Hetu (reads only)");
   const { companyId } = client;

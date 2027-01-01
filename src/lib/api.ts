@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { NextResponse, type NextRequest } from "next/server";
 import { z, ZodError } from "zod";
-import { dbFor, requirePermission, requireRole, requireUser, type CurrentUser } from "./auth";
+import { dbFor, everyClient, requirePermission, requireRole, requireUser, type CurrentUser } from "./auth";
 import type { AppDb } from "./db";
 import { AppError, type FieldErrors } from "./errors";
 import { idempotency } from "./idempotency";
@@ -61,7 +61,9 @@ export function route<TBody = undefined, TQuery = undefined>(
   handler: (ctx: AuthedCtx<TBody, TQuery>) => Promise<Result>,
 ) {
   return wrap<TBody, TQuery>(opts, async (base) => {
-    const user = await requireUser(base.req.headers);
+    const caller = await requireUser(base.req.headers);
+    // Lists and exports follow the open client; saving works on the record itself.
+    const user = base.req.method === "GET" ? caller : everyClient(caller);
     if (opts.roles) requireRole(user, opts.roles);
     requirePermission(user, permissionForApi(base.req.nextUrl.pathname, base.req.method));
     const run = () => handler({ ...base, user, db: dbFor(user) });

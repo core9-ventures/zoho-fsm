@@ -5,8 +5,9 @@
  */
 
 export type DbContext =
-  | { kind: "tenant"; companyId: string; userId: string | null }
-  | { kind: "system"; userId: string | null; reason: string };
+  /** `customers`: the client that is open (its Customer ids). Lists and counts then hold only that client's rows. */
+  | { kind: "tenant"; companyId: string; userId: string | null; customers?: readonly string[] }
+  | { kind: "system"; userId: string | null; reason: string; customers?: readonly string[] };
 
 /** Models whose rows belong to exactly one company (non-null companyId). */
 export const TENANT_MODELS = new Set<string>([
@@ -130,6 +131,25 @@ const READ_OPS = new Set([
 ]);
 const SCOPED_WRITE_OPS = new Set(["update", "updateMany", "updateManyAndReturn", "delete", "deleteMany", "upsert"]);
 
+/** Lists and counts. One row read by its id is not limited: a link to it still opens. */
+const LIST_OPS = new Set(["findMany", "count", "aggregate", "groupBy"]);
+
+/** How a row belongs to a client. Device has no relations: db.ts adds the client's assets for devices with no client. */
+const CLIENT_OF: Record<string, (ids: string[], assets: readonly string[]) => Record<string, unknown>> = {
+  Customer: (ids) => ({ id: { in: ids } }),
+  ...Object.fromEntries(
+    ["Project", "ServiceAddress", "Asset", "ServiceRequest", "Estimate", "WorkOrder", "Invoice", "MaintenancePlan", "Installation"].map((m) => [
+      m,
+      (ids: string[]) => ({ customerId: { in: ids } }),
+    ]),
+  ),
+  Appointment: (ids) => ({ workOrder: { customerId: { in: ids } } }),
+  Payment: (ids) => ({ invoice: { customerId: { in: ids } } }),
+  Device: (ids, assets) => ({ OR: [{ customerId: { in: ids } }, { customerId: null, assetId: { in: [...assets] } }] }),
+};
+
+export const limitedToClient = (model: string, operation: string, ctx: DbContext) => !!ctx.customers && LIST_OPS.has(operation) && model in CLIENT_OF;
+
 type Args = Record<string, unknown> & { where?: Record<string, unknown>; data?: unknown };
 
 export function isTenantModel(model: string) {
@@ -190,11 +210,15 @@ export type RewrittenOp = { operation: string; args: Args };
  * Rewrites one model operation. `delete`/`deleteMany` on soft-delete models become
  * `update`/`updateMany` that set deletedAt.
  */
-export function rewriteOperation(model: string, operation: string, rawArgs: unknown, ctx: DbContext): RewrittenOp {
+export function rewriteOperation(model: string, operation: string, rawArgs: unknown, ctx: DbContext, assets: readonly string[] = []): RewrittenOp {
   const args: Args = { ...((rawArgs as Args | undefined) ?? {}) };
 
   if (READ_OPS.has(operation)) {
     args.where = scopeWhere(model, ctx, args.where);
+    if (limitedToClient(model, operation, ctx)) {
+      const own = args.where.AND;
+      args.where.AND = [...(Array.isArray(own) ? own : own ? [own] : []), CLIENT_OF[model]([...ctx.customers!], assets)];
+    }
     return { operation, args };
   }
 

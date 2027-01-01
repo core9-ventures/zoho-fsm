@@ -1,9 +1,9 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
-import { getCurrentUser as getFsmUser, type CurrentUser as FsmUser } from "@/lib/auth";
+import { getAccount as getFsmUser, type CurrentUser as FsmUser } from "@/lib/auth";
 import { accessOf, core9DomainsFor, tickOf } from "./client-access";
-import { fleetTypes, registerClientKey } from "./clients";
+import { fleetTypes, isSameClient, registerClientKey } from "./clients";
 import { fleetsByType, type FleetTree } from "./fleet-types";
 import { createDb, systemDb, tenantContext, type AppDb } from "./db";
 import { env } from "./env";
@@ -126,6 +126,26 @@ const liveAccount = cache(async (userId: string, fsmRole: FsmUser["role"], compa
   return { u, access, clients: all.filter((c) => access.clients.includes(c.key)) };
 });
 
+/** The client that is open: the one picked, else the first. Always one: clients are never mixed. */
+async function openOf(clients: ClientRef[]): Promise<ClientRef> {
+  const wanted = (await headers()).get(CLIENT_HEADER) || (await cookies()).get(CLIENT_COOKIE)?.value;
+  // The cookie holds a Customer id; a ds-job client id ("ul") left from the old portal is accepted too.
+  return clients.find((c) => c.id === wanted || c.key === wanted) ?? clients[0];
+}
+
+/** FSM's own customers from before the clients came in (no ds-job id). */
+const olderCustomers = cache((companyId: string) =>
+  systemDb("ds-older-customers").customer.findMany({ where: { companyId, legacyId: null }, select: { id: true, name: true } }),
+);
+
+/** The Customer ids of the client that is open, with its older FSM customer. Undefined: this person has no clients to pick from. */
+export async function openCustomers(user: FsmUser): Promise<string[] | undefined> {
+  const account = await liveAccount(user.id, user.role, user.companyId);
+  if (!account?.clients.length) return undefined;
+  const open = await openOf(account.clients);
+  return [open.id, ...(await olderCustomers(open.companyId)).filter((c) => isSameClient(open, c.name)).map((c) => c.id)];
+}
+
 /** The fleets a client's register really holds, most vehicles first; null when none is recorded (once per request). */
 const fleetsInUse = cache(async (customerId: string): Promise<string[] | null> => {
   const rows = await systemDb("ds-fleet-choices").vehicle.groupBy({
@@ -146,10 +166,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
   const jar = await cookies();
   const h = await headers();
-  const wanted = h.get(CLIENT_HEADER) || jar.get(CLIENT_COOKIE)?.value;
-  // The cookie holds a Customer id; a ds-job client id ("ul") left from the old portal is accepted too.
-  // Always one client: clients are never mixed.
-  const client = clients.find((c) => c.id === wanted || c.key === wanted) ?? clients[0];
+  const client = await openOf(clients);
   const fleets = access.fleets(client);
   const fleetsIn = async (c: ClientRef) => access.fleets(c) ?? (await fleetsInUse(c.id)) ?? fleetTypes(c);
   const fleetTree: FleetTree = [{ client: client.name, types: fleetsByType(client, await fleetsIn(client), (f) => f) }];

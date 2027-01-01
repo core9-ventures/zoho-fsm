@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { cache } from "react";
 import { auth } from "@/auth";
 import { createDb, systemContext, systemDb, tenantContext, type AppDb } from "./db";
+import { openCustomers } from "./ds/auth";
 import { ForbiddenError, UnauthorizedError } from "./errors";
 import {
   hasPermission,
@@ -25,7 +26,12 @@ export type CurrentUser = {
   fullName: string;
   email: string;
   via: "bearer" | "session";
+  /** The client an office person has open, as Customer ids: pages, counters and exports show only its rows. */
+  openClient?: readonly string[];
 };
+
+/** The same person without the limit to the open client: saving, and questions about the whole team's time. */
+export const everyClient = (user: CurrentUser): CurrentUser => ({ ...user, openClient: undefined });
 
 /**
  * The account as stored right now (once per request). A deactivated user or disabled company is
@@ -52,6 +58,14 @@ const liveAccount = cache(async (userId: string) => {
 });
 
 export async function getCurrentUser(reqHeaders?: Headers): Promise<CurrentUser | null> {
+  const user = await getAccount(reqHeaders);
+  // The phone app and technicians work across clients.
+  if (!user || user.via === "bearer" || user.role === "TECHNICIAN") return user;
+  return { ...user, openClient: await openCustomers(user) };
+}
+
+/** Who is signed in, without looking at which client is open. */
+export async function getAccount(reqHeaders?: Headers): Promise<CurrentUser | null> {
   const h = reqHeaders ?? (await headers());
   const bearer = bearerFrom(h);
 
@@ -115,7 +129,7 @@ export function requirePagePermission(user: CurrentUser, pathname: string) {
  * a SUPER_ADMIN, who has no company.
  */
 export function dbFor(user: CurrentUser): AppDb {
-  if (user.companyId) return createDb(tenantContext(user.companyId, user.id));
-  if (user.role === "SUPER_ADMIN") return createDb(systemContext("super-admin", user.id));
+  if (user.companyId) return createDb(tenantContext(user.companyId, user.id, user.openClient));
+  if (user.role === "SUPER_ADMIN") return createDb(systemContext("super-admin", user.id, user.openClient));
   throw new ForbiddenError("Your account is not linked to a company.");
 }

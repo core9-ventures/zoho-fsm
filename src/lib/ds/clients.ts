@@ -65,6 +65,11 @@ const infoOf = (c: ClientKey) => KNOWN_CLIENTS[keyOf(c)];
 
 export const clientTag = (c: { id: string; name: string; key?: string | null }) => infoOf(c)?.tag ?? c.name;
 export const clientShortName = (c: { id: string; name: string; key?: string | null }) => infoOf(c)?.shortName ?? c.name;
+/** FSM had some clients as customers before ("Magnum" for Magnum (Wall's) Pakistan): the same name, short name or tag. */
+export const isSameClient = (c: { id: string; name: string; shortName?: string | null; key?: string | null }, name: string) => {
+  const plain = (s: string) => s.normalize("NFD").replace(/[^a-z0-9]/gi, "").toLowerCase();
+  return !!plain(name) && [c.name, c.shortName ?? "", clientShortName(c), clientTag(c)].some((n) => plain(n) === plain(name));
+};
 export const ownDevices = (c: ClientKey) => infoOf(c)?.ownDevices ?? GENERAL.ownDevices;
 /** The same on a device that is in use at another client: "Client-owned" would name the wrong client there. */
 export const ownDevicesElsewhere = (c: { id: string; name: string; key?: string | null }) =>

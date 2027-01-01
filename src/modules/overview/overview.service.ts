@@ -193,9 +193,9 @@ async function register(c: OverviewContext): Promise<Dash> {
     };
   }
   if (c.open("/customers"))
-    n.add("/customers", "", { label: "Customers", value: await dbFor(c.user).customer.count({ where: { isActive: true } }), hint: "All active customers" });
+    n.add("/customers", "", { label: "Customers", value: await dbFor(c.user).customer.count({ where: { isActive: true } }), hint: "Of this client" });
   if (c.open("/assets"))
-    n.add("/assets", "", { label: "Assets", value: await dbFor(c.user).asset.count(), hint: "All customers" });
+    n.add("/assets", "", { label: "Assets", value: await dbFor(c.user).asset.count(), hint: "Of this client" });
   return { counters: n.list, charts, list };
 }
 

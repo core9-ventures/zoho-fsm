@@ -15,7 +15,7 @@ export type RegisterDevice = { client: string; serial: string; stage: string; vi
  */
 export type VehicleVerdict = "SAME" | "OTHER_PLATE" | "OTHER_DEVICE" | "NO_PLATE" | "NO_DEVICE" | "NOT_IN_HETU";
 
-const letters = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const letters = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 /** Hetu fills some numbers up with zeros in front. */
 export const serialKey = (s: string) => letters(s).replace(/^0+(?=.)/, "");
 
@@ -29,6 +29,15 @@ function newest(list: SeenDevice[], key: (d: SeenDevice) => string) {
     if (k && (!had || seen(d) > seen(had) || (seen(d) === seen(had) && !had.plate && !!d.plate))) out.set(k, d);
   }
   return out;
+}
+
+/** Marks the DriveSense entries that Hetu confirms: this device, on this vehicle. */
+export function markBound<T extends { plate: string; device: string }>(rows: T[], seen: SeenDevice[]): (T & { bound?: boolean })[] {
+  const bySerial = newest(seen, (d) => serialKey(d.serial));
+  return rows.map((r) => {
+    const plate = letters(bySerial.get(serialKey(r.device))?.plate ?? "");
+    return plate && plate === letters(r.plate) ? { ...r, bound: true } : r;
+  });
 }
 
 export function compareWithHetu(vehicles: RegisterVehicle[], devices: RegisterDevice[], seen: SeenDevice[]) {

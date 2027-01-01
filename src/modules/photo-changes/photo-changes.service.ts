@@ -156,8 +156,10 @@ export const photoChangesService = {
     return out;
   },
 
-  waiting: (db: AppDb, record?: { type: "INSTALLATION" | "WORK_ORDER"; id: string }) =>
-    db.photoChange.count({ where: { status: "PENDING", ...(record ? { entityType: record.type, entityId: record.id } : {}) } }),
+  waiting: async (db: AppDb, record?: { type: "INSTALLATION" | "WORK_ORDER"; id: string }) =>
+    !record && db.$dbContext().customers
+      ? (await photoChangesService.list(db, true)).length
+      : db.photoChange.count({ where: { status: "PENDING", ...(record ? { entityType: record.type, entityId: record.id } : {}) } }),
 
   /** The approval list: what waits (oldest first), or the last hundred decisions. */
   async list(db: AppDb, waitingOnly: boolean): Promise<PhotoChangeRow[]> {
@@ -173,7 +175,9 @@ export const photoChangesService = {
       // The approved picture carries the label now; the replaced one is hidden.
       db.attachment.findMany({ where: { id: { in: rows.flatMap((r) => [r.attachmentId, r.newAttachmentId]) } }, select: { id: true, slot: true, phase: true } }),
     ]);
-    return rows.map((r) => {
+    // With a client open, a record of another client was not read above.
+    const ours = db.$dbContext().customers ? rows.filter((r) => [...installs, ...jobs].some((x) => x.id === r.entityId)) : rows;
+    return ours.map((r) => {
       const i = installs.find((x) => x.id === r.entityId);
       const j = jobs.find((x) => x.id === r.entityId);
       const p = photos.find((x) => x.id === (r.status === "APPROVED" ? r.newAttachmentId : r.attachmentId));
